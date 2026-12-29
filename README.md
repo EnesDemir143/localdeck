@@ -20,7 +20,7 @@ Operating-system tools answer those questions with unrelated PIDs and sockets. L
 
 ## Features
 
-- **Automatic discovery** — scans local processes and listening TCP sockets about every 2 seconds. Nothing to configure; start a dev server and it shows up.
+- **Automatic discovery** — scans local processes and listening TCP sockets about every 2 seconds while its window is in sight, less often in the background. Nothing to configure; start a dev server and it shows up.
 - **Deterministic project roots** — nearest Git root (`.git` directory *or* worktree/submodule `.git` file) → workspace root (pnpm, Turborepo, Nx, Lerna, Go, Cargo, npm/Bun workspaces) → nearest manifest. A Tauri app with a nested `src-tauri/Cargo.toml` stays one project. No marker, no project.
 - **Process trees, not PID soup** — `bun → sh → vite → esbuild` is one logical component. Interactive shells, terminal hosts and editor/language-server tooling are never mistaken for project runtime.
 - **Stack and component detection** — React, Vue, Svelte, Vite, Next.js, Nuxt, Astro, Remix, Tauri, Bun, Node.js, TypeScript, Rust, PHP/Laravel, Python (Django/FastAPI/Flask), Go, Docker/Compose markers. Components are normalised to Web, API, Worker, Database, Cache, Queue, Bundler, Watcher, Desktop, CLI, Runtime or Other — and you can correct a classification.
@@ -28,16 +28,16 @@ Operating-system tools answer those questions with unrelated PIDs and sockets. L
 - **Safe HTTP detection** — known dev servers are recognised directly; otherwise only already-discovered loopback endpoints are probed with a short-timeout `HEAD`/`GET`. No range scanning, no external hosts, redirects are never followed.
 - **Primary URL** — explicit override → Web component → known dev server → first confirmed HTTP endpoint. Wildcard listeners open as `localhost`.
 - **Project actions** — open URL / folder / editor (VS Code, Cursor, Zed, JetBrains) / terminal (Terminal, iTerm2, Warp, Ghostty, kitty, Alacritty, WezTerm on macOS; the common emulators on Linux; chosen per project or globally); start, stop, restart; graceful terminate **separate from** an explicit force kill.
-- **Start commands from many sources** — `package.json` scripts (bun/pnpm/yarn/npm), Makefile targets, `just` recipes, Composer scripts, `cargo run`, `docker compose up` and Python (`uv`/`poetry`) scripts. LocalDeck persists only `program + args[] + cwd`, spawns without a shell, and re-derives every command from the project's files.
+- **Start commands from many sources** — `package.json` scripts (bun/pnpm/yarn/npm), Makefile targets, `just` recipes, Composer scripts, `cargo run`, `docker compose up` and Python (`uv`/`poetry`) scripts. A project without a start command is offered the one it is already running. LocalDeck persists only `program + args[] + cwd`, spawns without a shell, and re-derives every command from the project's files.
 - **Launch profiles** — named sets of commands started together ("web + api + worker"), all-or-nothing.
 - **Start on a free port** — port-conflict help: see who holds a port, get the next free one, and start with `PORT` (and `--port` for known dev servers).
 - **Optional auto-restart** — per project, for commands LocalDeck started: bounded exponential backoff (up to 5 attempts), then it gives up and tells you.
-- **Notifications and tray quick actions** — native alerts for crashes, port conflicts and lost components; the tray menu can open, restart, stop and start projects.
+- **Notifications and tray quick actions** — native alerts for crashes, port conflicts and lost components; the tray can open, restart, stop and start projects (a glass panel on macOS, a native menu on Linux).
 - **Global shortcut** — an optional system-wide hotkey that opens the command palette.
 - **Activity** — a bounded global timeline (≈500 events) with project and kind filters.
 - **Add project manually** and **export/import overrides** — a secondary escape hatch and a portable backup. Exported files reference commands by script id only; importing never accepts a raw program or arguments.
 - **Memory** — projects, overrides, favourites, ignored projects, settings and a bounded activity history (≈500 events) live in a Rust-owned SQLite database. CPU/RAM/process/socket samples are never persisted.
-- **Native shell** — tray / menu-bar item with a running-project summary, launch at login, light/dark/system themes, global search and a command palette (`⌘K` on macOS, `Ctrl+K` on Linux).
+- **Native shell** — tray / menu-bar item with a running-project summary, launch at login, light/dark/system themes, a command palette (`⌘K` on macOS, `Ctrl+K` on Linux) and shortcuts for search, projects and settings. The window remembers its size and place; once closed it gives its memory back.
 
 ## How it works
 
