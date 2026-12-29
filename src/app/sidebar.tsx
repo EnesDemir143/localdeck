@@ -1,92 +1,146 @@
-import { History, LayoutGrid, Network, PanelLeftClose, PanelLeftOpen, Settings, type LucideIcon } from "lucide-react";
+import { History, Plug, Search, Settings, ShieldAlert, X, type LucideIcon } from "lucide-react";
+import type { KeyboardEvent } from "react";
 import { Link, useLocation } from "react-router";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { usePlatform } from "@/hooks/use-platform";
+import { paletteShortcutLabel } from "@/lib/platform";
+import { getLimitedAccessReasons } from "@/lib/scanner";
 import { cn } from "@/lib/utils";
-import { selectVisibleProjects, useRuntimeStore } from "@/stores/runtime-store";
+import { useRuntimeStore } from "@/stores/runtime-store";
 import { useUiStore } from "@/stores/ui-store";
+import { ITEM, ON_ACCENT } from "./sidebar-item";
+import { SidebarProjects } from "./sidebar-projects";
 
-interface NavItemProps {
-  to: string;
-  label: string;
-  icon: LucideIcon;
-  active: boolean;
-  collapsed: boolean;
-  /** Small mono counter shown after the label. */
-  badge?: number;
+const PLACES: readonly { to: string; label: string; icon: LucideIcon }[] = [
+  { to: "/ports", label: "Ports", icon: Plug },
+  { to: "/activity", label: "Activity", icon: History },
+  { to: "/settings", label: "Settings", icon: Settings },
+];
+
+/**
+ * ↑/↓ open the row above or below, as in a macOS sidebar. From the search field ↓ opens the first
+ * match, and so does Enter; ↑ on the first row leads back to the field.
+ */
+function walk(event: KeyboardEvent<HTMLElement>): void {
+  const field = event.currentTarget.querySelector("input");
+  const rows = [...event.currentTarget.querySelectorAll("a")];
+  const at = rows.findIndex((row) => row === event.target);
+  const inField = event.target === field;
+  if (at === -1 && !inField) return;
+
+  let next: number;
+  if (event.key === "ArrowDown" || (event.key === "Enter" && inField && field?.value !== "")) next = at + 1;
+  else if (event.key === "ArrowUp" && !inField) next = at - 1;
+  else return;
+  event.preventDefault();
+  if (next === -1) field?.focus();
+  rows[next]?.focus();
+  rows[next]?.click();
 }
 
-function NavItem({ to, label, icon: Icon, active, collapsed, badge }: NavItemProps) {
-  const link = (
-    <Link
-      to={to}
-      aria-label={collapsed ? label : undefined}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        "relative flex h-8 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring/50",
-        active && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
-        collapsed && "justify-center px-0",
-      )}
-    >
-      <Icon aria-hidden className="size-4 shrink-0" />
-      {!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
-      {badge !== undefined && badge > 0 && !collapsed && (
-        <span className="font-mono text-xs tabular-nums text-muted-foreground">{badge}</span>
-      )}
-      {badge !== undefined && badge > 0 && collapsed && (
-        <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-success" />
-      )}
-    </Link>
-  );
-  if (!collapsed) return link;
+/** Narrows the list by name, path, port or stack; Escape clears it. ⌘K searches everything. */
+function SidebarSearch() {
+  const platform = usePlatform();
+  const query = useUiStore((state) => state.searchQuery);
+  const setQuery = useUiStore((state) => state.setSearchQuery);
+  const setPaletteOpen = useUiStore((state) => state.setPaletteOpen);
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>{link}</TooltipTrigger>
-      <TooltipContent side="right">
-        {label}
-        {badge ? ` · ${badge} running` : ""}
-      </TooltipContent>
-    </Tooltip>
+    <InputGroup className="h-7.5">
+      <InputGroupAddon>
+        <Search aria-hidden className="size-3.5" />
+      </InputGroupAddon>
+      <InputGroupInput
+        type="text"
+        value={query}
+        placeholder="Search"
+        aria-label="Search projects"
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && query !== "") {
+            event.preventDefault();
+            setQuery("");
+          }
+        }}
+      />
+      <InputGroupAddon align="inline-end">
+        {query === "" ? (
+          <InputGroupButton
+            aria-label="Search projects, ports and actions"
+            title="Search projects, ports and actions"
+            onClick={() => setPaletteOpen(true)}
+          >
+            <kbd className="font-sans text-xs font-normal">{paletteShortcutLabel(platform)}</kbd>
+          </InputGroupButton>
+        ) : (
+          <InputGroupButton size="icon-xs" aria-label="Clear search" title="Clear search" onClick={() => setQuery("")}>
+            <X />
+          </InputGroupButton>
+        )}
+      </InputGroupAddon>
+    </InputGroup>
   );
 }
 
-/** Left navigation: Projects, Ports, Activity, ── , Settings. Icon-only when `collapsed`. */
-export function Sidebar({ collapsed, autoCollapsed }: { collapsed: boolean; autoCollapsed: boolean }) {
-  const { pathname } = useLocation();
-  const runningCount = useRuntimeStore(
-    (state) => selectVisibleProjects(state).filter((project) => project.runtimeStatus !== "stopped").length,
+/** Only there while the OS keeps something from LocalDeck; Settings explains what. */
+function LimitedAccess() {
+  const scanner = useRuntimeStore((state) => state.snapshot?.scanner);
+  const reasons = scanner ? getLimitedAccessReasons(scanner) : [];
+  if (reasons.length === 0) return null;
+  return (
+    <li>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Link to="/settings" draggable={false} className={cn(ITEM, "text-warning")}>
+            <ShieldAlert aria-hidden className="mx-0.5 size-4 shrink-0" />
+            Limited access
+          </Link>
+        </TooltipTrigger>
+        <TooltipContent side="right" className="flex-col items-start gap-0.5">
+          {reasons.map((reason) => (
+            <span key={reason.id}>
+              <span className="font-medium">{reason.title}.</span> {reason.detail}
+            </span>
+          ))}
+        </TooltipContent>
+      </Tooltip>
+    </li>
   );
-  const setSidebarCollapsed = useUiStore((state) => state.setSidebarCollapsed);
+}
 
-  const projectsActive = pathname === "/" || pathname.startsWith("/projects/");
-
+/**
+ * Every project at hand, and the few places that are not a project. The empty strip on top moves the
+ * window and, on macOS, holds its traffic lights.
+ */
+export function Sidebar() {
+  const { pathname } = useLocation();
+  const ready = useRuntimeStore((state) => state.status === "ready");
   return (
     <nav
       aria-label="Primary"
-      className={cn(
-        "flex shrink-0 flex-col gap-0.5 border-r bg-sidebar p-1.5",
-        collapsed ? "w-12" : "w-48",
-      )}
+      className="flex w-60 shrink-0 flex-col border-r select-none"
+      onKeyDown={walk}
+      // WebKit doesn't focus a link that is clicked, and the arrow keys go on from the focused row.
+      onClick={(event) => (event.target as Element).closest("a")?.focus({ focusVisible: false })}
     >
-      <NavItem to="/" label="Projects" icon={LayoutGrid} active={projectsActive} collapsed={collapsed} badge={runningCount} />
-      <NavItem to="/ports" label="Ports" icon={Network} active={pathname === "/ports"} collapsed={collapsed} />
-      <NavItem to="/activity" label="Activity" icon={History} active={pathname === "/activity"} collapsed={collapsed} />
-      <Separator className="my-1.5" />
-      <NavItem to="/settings" label="Settings" icon={Settings} active={pathname === "/settings"} collapsed={collapsed} />
-
-      {!autoCollapsed && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className={cn("mt-auto text-muted-foreground", collapsed ? "self-center" : "self-start")}
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          onClick={() => setSidebarCollapsed(!collapsed)}
-        >
-          {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-        </Button>
-      )}
+      <div data-tauri-drag-region className="h-3 shrink-0 in-data-[platform=macos]:h-12" />
+      <div className="px-2.5 pb-3">
+        <SidebarSearch />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2.5">{ready && <SidebarProjects />}</div>
+      <ul className="space-y-px border-t px-2.5 py-2">
+        <LimitedAccess />
+        {PLACES.map(({ to, label, icon: Icon }) => (
+          <li key={to}>
+            <Link to={to} draggable={false} aria-current={pathname === to ? "page" : undefined} className={ITEM}>
+              <Icon aria-hidden className={cn("mx-0.5 size-4 shrink-0 text-muted-foreground", ON_ACCENT)} />
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
     </nav>
   );
 }

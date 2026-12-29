@@ -1,4 +1,4 @@
-import { FolderPlus } from "lucide-react";
+import { FolderPlus, Plus } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
@@ -7,9 +7,10 @@ import { pickAndAddProject } from "@/lib/tauri";
 
 /**
  * Opens the native folder picker (owned by the backend), remembers the chosen folder as a
- * project and opens its detail page. Cancelling the picker does nothing.
+ * project and opens its page. Cancelling the picker does nothing. `compact` is the icon-only form
+ * beside a heading; the label is then its accessible name and tooltip.
  */
-export function AddProjectButton({ variant = "outline" }: { variant?: "default" | "outline" | "secondary" }) {
+export function AddProjectButton({ compact = false }: { compact?: boolean }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
 
@@ -23,8 +24,24 @@ export function AddProjectButton({ variant = "outline" }: { variant?: "default" 
     }
   };
 
+  if (compact) {
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        className="text-muted-foreground"
+        aria-label="Add project"
+        title="Add project"
+        disabled={busy}
+        onClick={() => void add()}
+      >
+        <Plus aria-hidden />
+      </Button>
+    );
+  }
   return (
-    <Button type="button" variant={variant} size="sm" disabled={busy} onClick={() => void add()}>
+    <Button type="button" size="sm" disabled={busy} onClick={() => void add()}>
       <FolderPlus aria-hidden />
       Add project
     </Button>

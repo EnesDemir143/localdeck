@@ -2,17 +2,17 @@ import { HashRouter, Navigate, Route, Routes } from "react-router";
 import { ActivityPage } from "@/features/activity/ActivityPage";
 import { ProjectDetailPage } from "@/features/project-detail/ProjectDetailPage";
 import { PortsPage } from "@/features/ports/PortsPage";
-import { ProjectsPage } from "@/features/projects/ProjectsPage";
+import { HomePage } from "@/features/projects/HomePage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { Providers } from "./providers";
 import { Shell } from "./shell";
 
-/** The app's top-level routes (plus project detail) inside the shell. Unknown paths fall back to Projects. */
+/** Every page inside the shell. Unknown paths fall back to `/`, which opens the first project. */
 export function AppRoutes() {
   return (
     <Routes>
       <Route element={<Shell />}>
-        <Route index element={<ProjectsPage />} />
+        <Route index element={<HomePage />} />
         <Route path="projects/:projectId" element={<ProjectDetailPage />} />
         <Route path="ports" element={<PortsPage />} />
         <Route path="activity" element={<ActivityPage />} />

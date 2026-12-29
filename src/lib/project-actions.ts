@@ -93,7 +93,7 @@ const NO_COMMAND = "No start command configured";
 const NOT_RUNNING = "Not running";
 
 /**
- * Single source of truth for per-project actions, consumed by the card overflow menu,
+ * Single source of truth for per-project actions, consumed by the row overflow menu,
  * the detail header and the command palette. Force Stop is only listed while a graceful
  * stop is pending.
  */

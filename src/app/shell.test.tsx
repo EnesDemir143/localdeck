@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { backend } from "@/test/backend";
-import { makeProject, makeScanner, makeSettings, makeSnapshot } from "@/test/fixtures";
+import { makeProject, makeRunningProject, makeScanner, makeSettings, makeSnapshot } from "@/test/fixtures";
 import { useRuntimeStore } from "@/stores/runtime-store";
 import { useUiStore } from "@/stores/ui-store";
 import type { AppSnapshot, Settings } from "@/types";
@@ -28,13 +28,16 @@ function renderApp(route = "/") {
 }
 
 const alpha = makeProject({ id: 1, name: "Alpha", rootPath: "/home/dev/alpha" });
+const beta = makeProject({ id: 2, name: "Beta", rootPath: "/home/dev/beta" });
+/** What `/` says while there is no project to open. */
+const HOME = "No projects yet";
 
 describe("bootstrap states", () => {
   test("shows a loading skeleton, then the routed page once snapshot and settings arrive", async () => {
     backendReturns(makeSnapshot({ projects: [alpha] }));
     renderApp();
     expect(screen.getByRole("status", { name: "Loading projects" })).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: /^Projects/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Alpha" })).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "Loading projects" })).not.toBeInTheDocument();
     expect(useRuntimeStore.getState().status).toBe("ready");
   });
@@ -47,18 +50,18 @@ describe("bootstrap states", () => {
     expect(await screen.findByRole("heading", { name: "Local storage error" })).toBeInTheDocument();
     expect(screen.getByText("Database error: database is locked")).toBeInTheDocument();
     expect(useRuntimeStore.getState()).toMatchObject({ status: "error", error: { code: "DATABASE_ERROR" } });
-    expect(screen.queryByRole("heading", { name: /^Projects/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: HOME })).not.toBeInTheDocument();
 
     backendReturns();
     await user.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByRole("heading", { name: /^Projects/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: HOME })).toBeInTheDocument();
     expect(useRuntimeStore.getState()).toMatchObject({ status: "ready", error: null });
   });
 
   test("runtime://updated events replace the snapshot and unmounting removes every listener", async () => {
     backendReturns(makeSnapshot({ projects: [alpha], updatedAt: 1000 }));
     const { unmount } = renderApp();
-    await screen.findByRole("heading", { name: /^Projects/ });
+    await screen.findByRole("heading", { level: 1, name: "Alpha" });
 
     act(() => {
       backend.emit("runtime://updated", makeSnapshot({ projects: [alpha, makeProject({ id: 2, name: "Beta" })], updatedAt: 3000 }));
@@ -74,64 +77,48 @@ describe("bootstrap states", () => {
 });
 
 describe("routing", () => {
-  test("navigation is exactly Projects, Ports, Activity, Settings: no Processes page", async () => {
+  test("besides projects the sidebar leads to Ports, Activity and Settings: no Processes page", async () => {
     backendReturns();
-    const { user } = renderApp();
-    await screen.findByRole("heading", { name: /^Projects/ });
-
-    const nav = screen.getByRole("navigation", { name: "Primary" });
-    expect(within(nav).getAllByRole("link").map((link) => link.textContent?.replace(/\d+$/, ""))).toEqual([
-      "Projects",
-      "Ports",
-      "Activity",
-      "Settings",
-    ]);
-    expect(within(nav).getByRole("link", { name: /^Projects/ })).toHaveAttribute("aria-current", "page");
-
-    await user.click(within(nav).getByRole("link", { name: /^Ports/ }));
-    expect(await screen.findByRole("heading", { name: /^Ports/ })).toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: /^Ports/ })).toHaveAttribute("aria-current", "page");
-
     backend.reply("list_activity", []);
-    await user.click(within(nav).getByRole("link", { name: "Activity" }));
-    expect(await screen.findByRole("heading", { name: /^Activity/ })).toBeInTheDocument();
-    expect(within(nav).getByRole("link", { name: "Activity" })).toHaveAttribute("aria-current", "page");
+    const { user } = renderApp();
+    await screen.findByRole("heading", { name: HOME });
 
-    await user.click(within(nav).getByRole("link", { name: "Settings" }));
-    expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
-
-    await user.click(within(nav).getByRole("link", { name: /^Projects/ }));
-    expect(await screen.findByRole("heading", { name: /^Projects/ })).toBeInTheDocument();
+    const nav = within(screen.getByRole("navigation", { name: "Primary" }));
+    expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual(["Ports", "Activity", "Settings"]);
+    for (const name of ["Ports", "Activity", "Settings"]) {
+      await user.click(nav.getByRole("link", { name }));
+      expect(await screen.findByRole("heading", { name })).toBeInTheDocument();
+      expect(nav.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
+    }
   });
 
-  test("/projects/:id renders that project and keeps Projects highlighted; unknown ids say so", async () => {
-    backendReturns(makeSnapshot({ projects: [alpha] }));
-    const { unmount } = renderApp("/projects/1");
-    expect(await screen.findByRole("heading", { name: "Alpha" })).toBeInTheDocument();
-    expect(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: /^Projects/ })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    unmount();
+  test("/ opens the first running project, /projects/:id that one; unknown ids say so", async () => {
+    backendReturns(makeSnapshot({ projects: [alpha, makeRunningProject({ id: 3, name: "Gamma" })] }));
+    const home = renderApp();
+    expect(await screen.findByRole("heading", { level: 1, name: "Gamma" })).toBeInTheDocument();
+    home.unmount();
 
-    backendReturns(makeSnapshot({ projects: [alpha] }));
+    const page = renderApp("/projects/1");
+    expect(await screen.findByRole("heading", { level: 1, name: "Alpha" })).toBeInTheDocument();
+    page.unmount();
+
     renderApp("/projects/99");
     expect(await screen.findByRole("heading", { name: "Project not found" })).toBeInTheDocument();
   });
 
-  test("unknown paths fall back to Projects", async () => {
+  test("unknown paths fall back to /", async () => {
     backendReturns();
     renderApp("/processes");
-    expect(await screen.findByRole("heading", { name: /^Projects/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: HOME })).toBeInTheDocument();
   });
 
   test("a tray click (ui://open-project) navigates to that project", async () => {
-    backendReturns(makeSnapshot({ projects: [alpha] }));
+    backendReturns(makeSnapshot({ projects: [alpha, beta] }));
     renderApp();
-    await screen.findByRole("heading", { name: /^Projects/ });
+    await screen.findByRole("heading", { level: 1, name: "Alpha" });
 
-    act(() => backend.emit("ui://open-project", 1));
-    expect(await screen.findByRole("heading", { name: "Alpha" })).toBeInTheDocument();
+    act(() => backend.emit("ui://open-project", 2));
+    expect(await screen.findByRole("heading", { level: 1, name: "Beta" })).toBeInTheDocument();
   });
 });
 
@@ -139,7 +126,7 @@ describe("backend events", () => {
   test("ui://open-palette (global shortcut) opens the palette, and again leaves it open", async () => {
     backendReturns();
     renderApp();
-    await screen.findByRole("heading", { name: /^Projects/ });
+    await screen.findByRole("heading", { name: HOME });
     expect(useUiStore.getState().paletteOpen).toBe(false);
 
     act(() => backend.emit("ui://open-palette", null));
@@ -153,7 +140,7 @@ describe("backend events", () => {
   test("ui://action-failed (tray quick action) shows an error toast with the backend's reason", async () => {
     backendReturns();
     renderApp();
-    await screen.findByRole("heading", { name: /^Projects/ });
+    await screen.findByRole("heading", { name: HOME });
 
     act(() =>
       backend.emit("ui://action-failed", { code: "PROCESS_PERMISSION_DENIED", message: "Operation not permitted" }),
@@ -165,9 +152,9 @@ describe("backend events", () => {
   test("a malformed ui://action-failed payload is ignored rather than crashing the app", async () => {
     backendReturns();
     renderApp();
-    await screen.findByRole("heading", { name: /^Projects/ });
+    await screen.findByRole("heading", { name: HOME });
     act(() => backend.emit("ui://action-failed", "boom"));
-    expect(screen.getByRole("heading", { name: /^Projects/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: HOME })).toBeInTheDocument();
     expect(screen.queryByText("boom")).not.toBeInTheDocument();
   });
 
@@ -178,7 +165,7 @@ describe("backend events", () => {
     await screen.findByRole("heading", { name: "Local storage error" });
     backendReturns();
     await user.click(screen.getByRole("button", { name: "Retry" }));
-    await screen.findByRole("heading", { name: /^Projects/ });
+    await screen.findByRole("heading", { name: HOME });
     expect(backend.listenerCount("ui://open-palette")).toBe(1);
     expect(backend.listenerCount("ui://action-failed")).toBe(1);
   });
@@ -188,7 +175,7 @@ describe("command palette shortcut", () => {
   test("Cmd+K opens the palette on macOS; Ctrl+K does not", async () => {
     backendReturns(makeSnapshot({ scanner: makeScanner({ platform: "macos" }) }));
     renderApp();
-    await screen.findByRole("heading", { name: /^Projects/ });
+    await screen.findByRole("heading", { name: HOME });
 
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     expect(useUiStore.getState().paletteOpen).toBe(false);
@@ -201,20 +188,20 @@ describe("command palette shortcut", () => {
     expect(useUiStore.getState().paletteOpen).toBe(false);
   });
 
-  test("Ctrl+K opens it elsewhere, and the top bar hint matches the platform", async () => {
+  test("Ctrl+K opens it elsewhere, and the sidebar's hint matches the platform", async () => {
     backendReturns(makeSnapshot({ scanner: makeScanner({ platform: "linux" }) }));
     renderApp();
-    await screen.findByRole("heading", { name: /^Projects/ });
+    await screen.findByRole("heading", { name: HOME });
 
     expect(screen.getByRole("button", { name: /search projects, ports and actions/i })).toHaveTextContent("Ctrl+K");
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     expect(useUiStore.getState().paletteOpen).toBe(true);
   });
 
-  test("the top bar search trigger opens the palette", async () => {
+  test("the sidebar's shortcut hint opens the palette when clicked", async () => {
     backendReturns();
     const { user } = renderApp();
-    await screen.findByRole("heading", { name: /^Projects/ });
+    await screen.findByRole("heading", { name: HOME });
     await user.click(screen.getByRole("button", { name: /search projects, ports and actions/i }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
@@ -224,16 +211,16 @@ describe("platform and limited access", () => {
   test("the scanner's platform is mirrored onto <html data-platform>", async () => {
     backendReturns(makeSnapshot({ scanner: makeScanner({ platform: "linux" }) }));
     renderApp();
-    await screen.findByRole("heading", { name: /^Projects/ });
+    await screen.findByRole("heading", { name: HOME });
     expect(document.documentElement.dataset.platform).toBe("linux");
   });
 
-  test("a healthy scanner shows Live and no banner", async () => {
+  test("a healthy scanner shows neither a banner nor a marker in the sidebar", async () => {
     backendReturns();
     renderApp();
-    await screen.findByRole("heading", { name: /^Projects/ });
-    expect(screen.queryByText("Limited access", { selector: "[data-slot=alert-title]" })).not.toBeInTheDocument();
-    expect(document.querySelector("[data-slot=scanner-indicator]")).toHaveAttribute("data-limited", "false");
+    await screen.findByRole("heading", { name: HOME });
+    expect(document.querySelector("[data-slot=limited-access-banner]")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Limited access" })).not.toBeInTheDocument();
   });
 
   test("unreadable sockets surface a calm banner and an indicator, without breaking the page", async () => {
@@ -246,10 +233,10 @@ describe("platform and limited access", () => {
       }),
     );
     renderApp();
-    expect(await screen.findByRole("heading", { name: /^Projects/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: HOME })).toBeInTheDocument();
     const banner = document.querySelector("[data-slot=limited-access-banner]");
     expect(banner).toHaveTextContent("Listening ports unavailable");
     expect(banner).toHaveTextContent("Socket discovery failed: permission denied");
-    expect(document.querySelector("[data-slot=scanner-indicator]")).toHaveAttribute("data-limited", "true");
+    expect(screen.getByRole("link", { name: "Limited access" })).toHaveAttribute("href", "/settings");
   });
 });

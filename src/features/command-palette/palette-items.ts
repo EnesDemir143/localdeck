@@ -2,7 +2,6 @@ import {
   ExternalLink,
   FolderPlus,
   History,
-  LayoutGrid,
   Network,
   Settings as SettingsIcon,
   type LucideIcon,
@@ -65,7 +64,6 @@ export interface PaletteInput {
 }
 
 const NAVIGATION: ReadonlyArray<{ to: string; label: string; icon: LucideIcon }> = [
-  { to: "/", label: "Go to Projects", icon: LayoutGrid },
   { to: "/ports", label: "Go to Ports", icon: Network },
   { to: "/activity", label: "Open Activity", icon: History },
   { to: "/settings", label: "Go to Settings", icon: SettingsIcon },
