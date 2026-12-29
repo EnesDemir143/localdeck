@@ -17,9 +17,9 @@ export function LimitedAccessBanner({ className }: { className?: string }) {
   return (
     <Alert
       data-slot="limited-access-banner"
-      className={cn("border-warning/40 bg-warning/10", className)}
+      className={cn("border-transparent bg-warning/10 *:[svg]:text-warning", className)}
     >
-      <ShieldAlert className="text-warning" />
+      <ShieldAlert />
       <AlertTitle>Limited access</AlertTitle>
       <AlertDescription>
         <ul className="space-y-0.5">

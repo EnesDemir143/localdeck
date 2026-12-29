@@ -3,8 +3,8 @@ import { cn } from "@/lib/utils";
 import type { RuntimeStatus } from "@/types";
 
 const STATUS_STYLE: Record<RuntimeStatus, { label: string; dot: string; text: string }> = {
-  running: { label: "Running", dot: "bg-success", text: "text-success" },
-  partial: { label: "Partial", dot: "bg-warning", text: "text-warning" },
+  running: { label: "Running", dot: "bg-live", text: "text-success" },
+  partial: { label: "Partial", dot: "bg-partial", text: "text-warning" },
   stopped: {
     label: "Stopped",
     dot: "border border-muted-foreground/60",
@@ -36,9 +36,27 @@ export function StatusDot({
 }
 
 /**
- * Runtime status as dot + label. `stopPending` reads "Stopping…" (processes still alive
- * after a graceful stop). `attention` adds an amber marker; it is independent of status.
+ * Runtime status as a word. `stopPending` reads "Stopping…" (processes still alive after a
+ * graceful stop).
  */
+function StatusLabel({
+  status,
+  stopPending = false,
+  className,
+}: {
+  status: RuntimeStatus;
+  stopPending?: boolean;
+  className?: string;
+}) {
+  const { label, text } = STATUS_STYLE[status];
+  return (
+    <span className={cn(stopPending ? "text-muted-foreground" : text, className)}>
+      {stopPending ? "Stopping…" : label}
+    </span>
+  );
+}
+
+/** Dot + label. `attention` adds an amber marker; it is independent of status. */
 export function StatusBadge({
   status,
   stopPending = false,
@@ -50,15 +68,14 @@ export function StatusBadge({
   attention?: boolean;
   className?: string;
 }) {
-  const style = STATUS_STYLE[status];
   return (
     <span
       data-slot="status-badge"
       data-status={status}
-      className={cn("inline-flex items-center gap-1.5 text-xs font-medium", style.text, className)}
+      className={cn("inline-flex items-center gap-1.5 text-xs font-medium", className)}
     >
       <StatusDot status={status} pulse={stopPending} />
-      {stopPending ? "Stopping…" : style.label}
+      <StatusLabel status={status} stopPending={stopPending} />
       {attention && (
         <TriangleAlert
           role="img"
