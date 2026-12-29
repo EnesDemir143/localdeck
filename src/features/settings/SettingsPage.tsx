@@ -275,6 +275,7 @@ export function SettingsPage() {
               platform={platform}
               invalid={shortcutError !== null}
               describedBy={shortcutError ? "setting-global-shortcut-error" : undefined}
+              onProblem={setShortcutError}
               onCapture={(accelerator) => void saveShortcut(accelerator)}
               onClear={() => void saveShortcut(null)}
             />

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 import { useRuntimeStore } from "@/stores/runtime-store";
 import { backend } from "@/test/backend";
@@ -224,6 +224,32 @@ describe("global shortcut", () => {
     await user.click(screen.getByRole("button", { name: "Global shortcut" }));
     await user.keyboard("{Meta>}k{/Meta}");
     await waitFor(() => expect(savedSettings()?.globalShortcut).toBe("CommandOrControl+K"));
+  });
+
+  test("a click alone gives the field the keyboard (WebKit doesn't focus a clicked button)", async () => {
+    backendSavesSettings();
+    const { user } = await setup({ snapshot: macSnapshot() });
+    const field = screen.getByRole("button", { name: "Global shortcut" });
+    fireEvent.click(field);
+    expect(field).toHaveFocus();
+    await user.keyboard("{Meta>}{Shift>}k{/Shift}{/Meta}");
+    await waitFor(() => expect(savedSettings()?.globalShortcut).toBe("CommandOrControl+Shift+K"));
+  });
+
+  test("a key that can't be used is explained, and recording goes on", async () => {
+    backendSavesSettings();
+    const { user } = await setup({ snapshot: macSnapshot() });
+    const field = screen.getByRole("button", { name: "Global shortcut" });
+    await user.click(field);
+    await user.keyboard("k");
+    expect(screen.getByRole("alert")).toHaveTextContent("Hold ⌘, ⌃ or ⌥ as well.");
+    // The Turkish İ, where a US keyboard has the quote.
+    fireEvent.keyDown(field, { key: "i", code: "Quote", metaKey: true });
+    expect(screen.getByRole("alert")).toHaveTextContent("That key can't be used");
+    expect(field).toHaveTextContent("Press a shortcut…");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(backend.callsTo("update_settings")).toHaveLength(0);
   });
 
   test("leaving the field cancels recording", async () => {
