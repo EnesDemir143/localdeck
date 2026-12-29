@@ -39,6 +39,8 @@ export function LifecycleMenu({
     (action) => action.profileId !== undefined && action.id.startsWith(`${mode}-profile:`),
   );
   const primaryCommand = project.primaryCommand;
+  const profileName = ({ profileId }: ProjectAction) =>
+    project.launchProfiles.find((profile) => profile.id === profileId)?.name;
 
   return (
     <DropdownMenu>
@@ -68,14 +70,14 @@ export function LifecycleMenu({
             onSelect={() => onInvoke(action)}
           >
             <Icon aria-hidden />
-            <span className="min-w-0 flex-1 truncate">{action.label}</span>
+            <span className="min-w-0 flex-1 truncate">{profileName(action)}</span>
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
-        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">On a free port…</DropdownMenuLabel>
+        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{verb} on a free port</DropdownMenuLabel>
         <DropdownMenuItem disabled={primary?.disabled ?? true} onSelect={() => onFreePort(null)}>
           <Icon aria-hidden />
-          <span className="min-w-0 flex-1 truncate">{verb} primary command on a free port…</span>
+          <span className="min-w-0 flex-1 truncate">Primary command…</span>
         </DropdownMenuItem>
         {profileActions.map((action) => (
           <DropdownMenuItem
@@ -84,7 +86,7 @@ export function LifecycleMenu({
             onSelect={() => action.profileId !== undefined && onFreePort(action.profileId)}
           >
             <Icon aria-hidden />
-            <span className="min-w-0 flex-1 truncate">{action.label} on a free port…</span>
+            <span className="min-w-0 flex-1 truncate">{profileName(action)}…</span>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

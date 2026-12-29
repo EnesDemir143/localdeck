@@ -1,5 +1,5 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Mono } from "@/components/shared/mono";
 import { SectionHeader } from "@/components/shared/section-header";
@@ -60,6 +60,7 @@ export function LaunchProfilesSection({ project }: { project: Project }) {
             type="button"
             variant="ghost"
             size="xs"
+            className="-mr-2.5"
             disabled={full}
             title={full ? `At most ${MAX_PROFILES} profiles per project` : undefined}
             onClick={() => openEditor(null)}
@@ -70,19 +71,21 @@ export function LaunchProfilesSection({ project }: { project: Project }) {
         }
       />
       {profiles.length === 0 ? (
-        <p className="rounded-lg border px-3 py-2 text-muted-foreground">
-          A profile starts several commands together, such as a web server and its API. Create one to get a
-          Start menu with your profiles.
+        <p className="text-muted-foreground">
+          A profile starts several commands together, such as a web server and its API.
         </p>
       ) : (
-        <ul className="divide-y rounded-lg border">
+        <ul className="panel">
           {profiles.map((profile) => (
-            <li key={profile.id} className="flex items-start gap-2 px-3 py-2">
+            <li key={profile.id} className="flex items-start gap-2 px-3.5 py-3">
               <div className="min-w-0 flex-1 space-y-0.5">
                 <p className="font-medium">{profile.name}</p>
                 <p className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                   {profile.commands.map((command, index) => (
-                    <Mono key={`${command.label}-${index}`}>{command.label}</Mono>
+                    <Fragment key={`${command.label}-${index}`}>
+                      {index > 0 && <span aria-hidden>+</span>}
+                      <Mono>{command.label}</Mono>
+                    </Fragment>
                   ))}
                 </p>
               </div>

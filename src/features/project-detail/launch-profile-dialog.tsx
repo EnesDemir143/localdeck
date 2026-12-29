@@ -174,7 +174,7 @@ function ProfileForm({
           </p>
         )}
         {scripts.status === "ready" && (available.length > 0 || missing.length > 0) && (
-          <div className="max-h-56 space-y-2 overflow-y-auto rounded-md border p-1">
+          <div className="max-h-56 space-y-2 overflow-y-auto rounded-xl bg-muted p-1.5">
             {groupBySource(available).map((group) => (
               <div key={group.source} role="group" aria-label={SOURCE_LABEL[group.source]} className="space-y-0.5">
                 <p aria-hidden className="px-1.5 text-xs font-medium text-muted-foreground">

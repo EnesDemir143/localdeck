@@ -79,11 +79,11 @@ describe("launch profile start/restart menus", () => {
     const { user } = await setup(stoppedWithProfiles());
 
     await user.click(screen.getByRole("button", { name: "Start options" }));
-    await user.click(screen.getByRole("menuitem", { name: /Start “Web \+ API”$/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Web + API" }));
     await waitFor(() => expect(backend.callsTo("start_project")).toEqual([{ projectId: 1, profileId: "p-web-api", port: null }]));
 
     await user.click(screen.getByRole("button", { name: "Start options" }));
-    await user.click(screen.getByRole("menuitem", { name: /Primary command/ }));
+    await user.click(screen.getByRole("menuitem", { name: /^Primary command bun/ }));
     await waitFor(() => expect(backend.callsTo("start_project")).toHaveLength(2));
     expect(backend.callsTo("start_project")[1]).toEqual({ projectId: 1, profileId: null, port: null });
   });
@@ -104,14 +104,14 @@ describe("launch profile start/restart menus", () => {
     backend.reply("restart_project", undefined);
     const { user } = await setup(makeRunningProject({ id: 1, name: "LocalDeck", launchProfiles: [webApi, worker] }));
     await user.click(screen.getByRole("button", { name: "Restart options" }));
-    await user.click(screen.getByRole("menuitem", { name: /Restart “Worker”$/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Worker" }));
     await waitFor(() => expect(backend.callsTo("restart_project")).toEqual([{ projectId: 1, profileId: "p-worker", port: null }]));
   });
 
   test("a profile without commands can't be started", async () => {
     const { user } = await setup(stoppedWithProfiles({ launchProfiles: [{ id: "empty", name: "Empty", commands: [] }] }));
     await user.click(screen.getByRole("button", { name: "Start options" }));
-    expect(screen.getByRole("menuitem", { name: /Start “Empty”$/ })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("menuitem", { name: "Empty" })).toHaveAttribute("aria-disabled", "true");
   });
 });
 
@@ -181,7 +181,7 @@ describe("Start on a free port", () => {
       [own],
     );
     await user.click(screen.getByRole("button", { name: "Restart options" }));
-    await user.click(screen.getByRole("menuitem", { name: /Restart “Web \+ API” on a free port…/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Web + API…" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Restart on a free port" }));
     await waitFor(() => expect(dialog.getByLabelText("Port")).toHaveValue("3000"));
     expect(dialog.queryByText(/already in use/)).not.toBeInTheDocument();
