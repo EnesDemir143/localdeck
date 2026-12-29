@@ -47,7 +47,10 @@ pub async fn update_settings<R: TauriRuntime>(
     }
     let to_save = wanted.clone();
     match blocking(&runtime, move |rt| rt.update_settings(to_save)).await {
-        Ok(saved) => Ok(saved),
+        Ok(saved) => {
+            crate::appearance::apply(&app, saved.theme);
+            Ok(saved)
+        }
         Err(err) => {
             if autostart_changed {
                 let _ = set_autostart(&app, previous.launch_at_login);

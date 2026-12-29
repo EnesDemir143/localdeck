@@ -4,6 +4,7 @@
 //! `services` (orchestration) → `engine` (discovery) / `persistence`
 //! (SQLite) / `platform` (OS actions).
 
+pub mod appearance;
 pub mod commands;
 pub mod engine;
 pub mod error;

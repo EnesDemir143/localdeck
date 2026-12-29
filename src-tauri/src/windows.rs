@@ -6,7 +6,7 @@
 
 use crate::models::ProjectId;
 use crate::services::runtime::{lock, Runtime};
-use crate::{OPEN_PALETTE_EVENT, OPEN_PROJECT_EVENT, RUNTIME_EVENT};
+use crate::{appearance, OPEN_PALETTE_EVENT, OPEN_PROJECT_EVENT, RUNTIME_EVENT};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -72,6 +72,7 @@ fn create<R: TauriRuntime>(app: &AppHandle<R>, page: &str) -> tauri::Result<Webv
         .cloned()
         .ok_or(tauri::Error::WindowNotFound)?;
     config.url = WebviewUrl::App(format!("index.html#{page}").into());
+    config.theme = appearance::initial(app);
     WebviewWindowBuilder::from_config(app, &config)?.build()
 }
 

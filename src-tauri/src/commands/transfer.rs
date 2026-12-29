@@ -111,6 +111,7 @@ pub async fn import_overrides<R: TauriRuntime>(
                 });
             }
         }
+        crate::appearance::apply(&app, runtime.settings().theme);
         Ok(Some(report))
     })
     .await
