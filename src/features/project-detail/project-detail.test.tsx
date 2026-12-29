@@ -110,14 +110,12 @@ describe("rendering", () => {
     expect(components.getByText("Managed by LocalDeck")).toBeInTheDocument();
     expect(components.getByText("node server.js")).toBeInTheDocument();
 
-    const portsTable = within(screen.getByRole("region", { name: "Ports" }));
-    const row3000 = within(portsTable.getByText(":3000").closest("tr")!);
-    expect(row3000.getByText("HTTP")).toBeInTheDocument();
-    expect(row3000.getByText("Frontend")).toBeInTheDocument();
-    expect(row3000.getByText("http://localhost:3000")).toBeInTheDocument();
-    const row4000 = within(portsTable.getByText(":4000").closest("tr")!);
-    expect(row4000.getByText("TCP")).toBeInTheDocument();
-    expect(row4000.getByText("Several components")).toBeInTheDocument();
+    const [http, tcp] = within(screen.getByRole("region", { name: "Ports" })).getAllByRole("listitem");
+    expect(http).toHaveTextContent("localhost:3000");
+    expect(http).toHaveTextContent("node · Frontend");
+    expect(tcp).toHaveTextContent(":4000");
+    expect(tcp).toHaveTextContent("node · Several components");
+    expect(tcp).toHaveTextContent("TCP");
   });
 
   test("never shows numeric confidence and lists recent activity newest first", async () => {
@@ -142,13 +140,14 @@ describe("rendering", () => {
     expect(screen.getByText("No activity yet")).toBeInTheDocument();
   });
 
-  test("a port chip opens its HTTP endpoint; non-HTTP chips are not buttons", async () => {
+  test("a port opens its HTTP endpoint; a non-HTTP port offers nothing to open", async () => {
     backend.reply("open_port_url", undefined);
     const { user } = await setup(runningProject(), [httpPort, tcpPort]);
-    const overview = within(screen.getByRole("region", { name: "Overview" }));
-    expect(overview.queryByRole("button", { name: /4000/ })).not.toBeInTheDocument();
-    await user.click(overview.getByRole("button", { name: "Open http://localhost:3000" }));
-    expect(backend.callsTo("open_port_url")).toEqual([{ portId: "tcp:3000" }]);
+    const ports = within(screen.getByRole("region", { name: "Ports" }));
+    expect(ports.queryByRole("button", { name: /4000/ })).not.toBeInTheDocument();
+    await user.click(ports.getByRole("button", { name: "localhost:3000" }));
+    await user.click(ports.getByRole("button", { name: "Open http://localhost:3000" }));
+    expect(backend.callsTo("open_port_url")).toEqual([{ portId: "tcp:3000" }, { portId: "tcp:3000" }]);
   });
 
   test("not-found state for an unknown or malformed project id", async () => {

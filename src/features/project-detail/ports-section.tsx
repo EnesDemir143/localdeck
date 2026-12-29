@@ -1,82 +1,70 @@
 import { ExternalLink } from "lucide-react";
 import { memo, useMemo } from "react";
-import { Link } from "react-router";
 import { CopyButton } from "@/components/shared/copy-button";
-import { Mono } from "@/components/shared/mono";
 import { SectionHeader } from "@/components/shared/section-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { runAction } from "@/lib/actions";
 import { openPortUrl } from "@/lib/tauri";
-import type { Component as ProjectComponent, HttpState, PortInfo } from "@/types";
-
-const HTTP_LABEL: Record<HttpState, string> = {
-  confirmed: "HTTP",
-  likely: "HTTP (likely)",
-  probing: "Checking…",
-  none: "TCP",
-};
+import type { Component as ProjectComponent, PortInfo } from "@/types";
 
 const SHARED_HINT = "Shared by several components of this project";
+const HIDDEN_OWNER = "Hidden by OS permissions";
 
-function processLabel(port: PortInfo): string {
-  if (!port.ownerVisible || port.processes.length === 0) return "Hidden by OS permissions";
-  return port.processes.map((process) => `${process.name ?? "unknown"} (${process.pid})`).join(", ");
+/** `node · Frontend`: who listens, and which component that belongs to. */
+function owner(port: PortInfo, componentName: string | null): string {
+  const visible = port.ownerVisible && port.processes.length > 0;
+  const processes = visible
+    ? [...new Set(port.processes.map((process) => process.name ?? "unknown"))].join(", ")
+    : HIDDEN_OWNER;
+  const component = componentName ?? (port.ownership === "shared" ? "Several components" : null);
+  return component ? `${processes} · ${component}` : processes;
 }
 
-const PortRow = memo(function PortRow({
-  port,
-  componentName,
-}: {
-  port: PortInfo;
-  componentName: string | null;
-}) {
-  const { url } = port;
-  const shared = port.ownership === "shared";
+/** For the rare case the row isn't enough: listening addresses and pids. */
+function details(port: PortInfo): string {
+  const pids = port.processes.map((process) => `${process.name ?? "unknown"} (pid ${process.pid})`);
+  return [port.addresses.join(", "), ...pids].join("\n");
+}
+
+const PortRow = memo(function PortRow({ port, componentName }: { port: PortInfo; componentName: string | null }) {
+  const { id, url } = port;
+  const open = () => void runAction("Open URL", () => openPortUrl(id), { success: `Opened ${url}` });
   return (
-    <TableRow data-port={port.port}>
-      <TableCell>
-        <Mono className="font-medium tabular-nums">:{port.port}</Mono>
-        {shared && (
-          <Badge variant="outline" className="ml-1.5" title={SHARED_HINT}>
-            Shared
-          </Badge>
-        )}
-      </TableCell>
-      <TableCell>
-        <Mono className="text-muted-foreground">{port.addresses.join(", ")}</Mono>
-      </TableCell>
-      <TableCell className={port.ownerVisible ? undefined : "text-muted-foreground"}>
-        {port.ownerVisible ? <Mono>{processLabel(port)}</Mono> : processLabel(port)}
-      </TableCell>
-      <TableCell>{componentName ?? (shared ? "Several components" : <span className="text-muted-foreground">—</span>)}</TableCell>
-      <TableCell>{HTTP_LABEL[port.http]}</TableCell>
-      <TableCell>
-        {url ? (
-          <span className="inline-flex items-center gap-0.5">
-            <Mono className="max-w-56 truncate" title={url}>
-              {url}
-            </Mono>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Open ${url}`}
-              title={`Open ${url}`}
-              onClick={() =>
-                void runAction("Open URL", () => openPortUrl(port.id), { success: `Opened ${url}` })
-              }
-            >
-              <ExternalLink aria-hidden />
-            </Button>
-            <CopyButton value={url} label={`Copy ${url}`} />
-          </span>
-        ) : (
-          <span className="text-muted-foreground">—</span>
-        )}
-      </TableCell>
-    </TableRow>
+    <li data-port={port.port} className="flex min-h-10.5 items-center gap-3 py-1.5 pr-2 pl-3.5">
+      {url ? (
+        <button
+          type="button"
+          title={`Open ${url}`}
+          className="shrink-0 rounded-sm text-link tabular-nums underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-ring/50"
+          onClick={open}
+        >
+          {url.replace(/^https?:\/\//, "")}
+        </button>
+      ) : (
+        <span className="shrink-0 tabular-nums">:{port.port}</span>
+      )}
+      <span className="min-w-0 flex-1 truncate text-muted-foreground" title={details(port)}>
+        {owner(port, componentName)}
+      </span>
+      {port.ownership === "shared" && (
+        <Badge variant="outline" title={SHARED_HINT}>
+          Shared
+        </Badge>
+      )}
+      {!url && (
+        <span className="shrink-0 text-xs text-muted-foreground">{port.http === "probing" ? "Checking…" : "TCP"}</span>
+      )}
+      {url && (
+        <span className="flex shrink-0 items-center gap-1">
+          <CopyButton value={url} label={`Copy ${url}`} />
+          <Button type="button" variant="outline" size="sm" aria-label={`Open ${url}`} onClick={open}>
+            <ExternalLink aria-hidden />
+            Open
+          </Button>
+        </span>
+      )}
+    </li>
   );
 });
 
@@ -93,47 +81,19 @@ export const PortsSection = memo(function PortsSection({
 
   return (
     <section aria-label="Ports" className="space-y-2">
-      <SectionHeader
-        title="Ports"
-        count={sorted.length}
-        description={
-          <>
-            Ports this project owns. Unassigned or ambiguous ports are on the{" "}
-            <Link to="/ports" className="underline underline-offset-2 hover:text-foreground">
-              Ports
-            </Link>{" "}
-            screen.
-          </>
-        }
-      />
+      <SectionHeader title="Ports" count={sorted.length} />
       {sorted.length === 0 ? (
-        <p className="rounded-lg border border-dashed px-3 py-4 text-center text-muted-foreground">
-          No listening ports
-        </p>
+        <p className="text-muted-foreground">No listening ports</p>
       ) : (
-        <div className="rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow className="text-xs text-muted-foreground hover:bg-transparent">
-                <TableHead>Port</TableHead>
-                <TableHead>Address</TableHead>
-                <TableHead>Process</TableHead>
-                <TableHead>Component</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>URL</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sorted.map((port) => (
-                <PortRow
-                  key={port.id}
-                  port={port}
-                  componentName={port.componentId === null ? null : (names.get(port.componentId) ?? null)}
-                />
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <ul className="panel">
+          {sorted.map((port) => (
+            <PortRow
+              key={port.id}
+              port={port}
+              componentName={port.componentId === null ? null : (names.get(port.componentId) ?? null)}
+            />
+          ))}
+        </ul>
       )}
     </section>
   );
