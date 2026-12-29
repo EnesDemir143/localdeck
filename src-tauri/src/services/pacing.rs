@@ -1,9 +1,10 @@
 //! Adaptive scan pacing. A scan costs real CPU and wakes the machine, so the
 //! cadence follows what can actually be seen:
 //!
-//! * **Window** — the window is visible: live UI, fastest cadence.
+//! * **Window** — the main window or the tray panel is on screen: live UI,
+//!   fastest cadence.
 //! * **Tray** — the user just interacted with the tray icon/menu: a medium
-//!   cadence for a short boost period, so the menu they are about to open is
+//!   cadence for a short boost period, so what they are about to open is
 //!   fresh.
 //! * **Background** — only the tray exists: slowest cadence. Crash detection,
 //!   notifications and activity still work, just with a longer delay.
@@ -53,7 +54,7 @@ impl Default for Pacing {
 }
 
 impl Pacing {
-    /// Window visible and not minimized.
+    /// A LocalDeck window is visible and not minimized.
     pub fn set_window_active(&self, active: bool) {
         self.window_active.store(active, Ordering::Relaxed);
     }

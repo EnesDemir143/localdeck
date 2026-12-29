@@ -15,6 +15,7 @@ pub mod platform;
 pub mod services;
 pub mod shortcut;
 pub mod tray;
+pub mod tray_panel;
 pub mod windows;
 
 use engine::project_detector::DetectorConfig;
@@ -171,7 +172,11 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
         commands::import_overrides,
         commands::list_activity,
         commands::clear_activity,
+        commands::show_main_window,
         commands::page_visibility_changed,
+        commands::hide_tray_panel,
+        commands::resize_tray_panel,
+        commands::quit_app,
     ])
 }
 
@@ -203,6 +208,8 @@ pub fn run() {
                 (windows::MAIN, WindowEvent::Focused(false) | WindowEvent::Resized(_)) => {
                     windows::sync(app);
                 }
+                // Like a menu, the panel goes away when the user turns to something else.
+                (tray_panel::LABEL, WindowEvent::Focused(false)) => tray_panel::blurred(app),
                 _ => {}
             }
         })

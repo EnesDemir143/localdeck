@@ -1,12 +1,12 @@
-//! LocalDeck's main window. A web page takes about 100 MB even while nobody looks at it, so the
-//! window is created when it is needed and let go of once it hasn't been used for a while. The
-//! scanner is told whether it can be seen.
+//! LocalDeck's windows: the main one and the tray panel. A web page takes about 100 MB even while
+//! nobody looks at it, so each window is created when it is needed and let go of once it hasn't
+//! been used for a while. The scanner is told whether any of them can be seen.
 //!
 //! Windows are opened and let go of on the main thread only.
 
 use crate::models::ProjectId;
 use crate::services::runtime::{lock, Runtime};
-use crate::{appearance, OPEN_PALETTE_EVENT, OPEN_PROJECT_EVENT, RUNTIME_EVENT};
+use crate::{appearance, tray_panel, OPEN_PALETTE_EVENT, OPEN_PROJECT_EVENT, RUNTIME_EVENT};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -54,10 +54,11 @@ fn state<R: TauriRuntime, T>(app: &AppHandle<R>, work: impl FnOnce(&mut State) -
     work(&mut lock(&app.state::<Windows>().0))
 }
 
-/// Remembers the main window's size and place.
+/// Remembers the main window's size and place. The tray panel always opens under its icon.
 pub fn memory<R: TauriRuntime>() -> TauriPlugin<R> {
     tauri_plugin_window_state::Builder::default()
         .with_state_flags(REMEMBERED)
+        .with_denylist(&[tray_panel::LABEL])
         .build()
 }
 
@@ -192,7 +193,7 @@ pub fn sync<R: TauriRuntime>(app: &AppHandle<R>) {
         })
     };
     let covered = state(app, |state| state.covered);
-    let active = !covered && on_screen(MAIN);
+    let active = (!covered && on_screen(MAIN)) || on_screen(tray_panel::LABEL);
     let was = runtime.pacing.window_active();
     runtime.pacing.set_window_active(active);
     if active && !was {
@@ -259,7 +260,7 @@ mod tests {
         state.unused_since.insert(MAIN, now);
         state
             .unused_since
-            .insert("another", now + Duration::from_secs(30));
+            .insert(tray_panel::LABEL, now + Duration::from_secs(30));
         assert!(state.overdue(now + KEEP_UNUSED / 2).is_empty());
         assert_eq!(state.overdue(now + KEEP_UNUSED), [MAIN]);
         assert_eq!(state.overdue(now + KEEP_UNUSED * 2).len(), 2);

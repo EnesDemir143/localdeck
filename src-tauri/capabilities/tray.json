@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "tray",
+  "description": "Capability for the macOS tray panel: runtime events only. Everything else goes through LocalDeck's own narrow commands.",
+  "windows": ["tray"],
+  "platforms": ["macOS"],
+  "permissions": ["core:event:default"]
+}

@@ -15,7 +15,7 @@ use std::sync::Arc;
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, INVOKE_KEY};
 use tauri::webview::InvokeRequest;
-use tauri::{Manager, WebviewWindow};
+use tauri::{Listener, Manager, WebviewWindow};
 use tempfile::TempDir;
 
 struct Harness {
@@ -257,6 +257,26 @@ fn stop_report_and_forget_counts_have_the_documented_shapes() {
     assert_eq!(forced, json!({ "signaled": [], "failed": [] }));
     let removed = call(&h, "forget_stopped_projects", json!({})).unwrap();
     assert_eq!(removed, 1);
+}
+
+#[test]
+fn the_tray_panel_can_open_a_project_in_the_main_window_and_resize_or_hide_itself() {
+    let h = harness();
+    let (opened, projects) = std::sync::mpsc::channel();
+    h.webview
+        .app_handle()
+        .listen_any(localdeck_lib::OPEN_PROJECT_EVENT, move |event| {
+            opened.send(event.payload().to_string()).unwrap();
+        });
+    let id = h.project_id;
+    call(&h, "show_main_window", json!({ "projectId": id })).unwrap();
+    call(&h, "show_main_window", json!({ "projectId": null })).unwrap();
+    let projects: Vec<String> = projects.try_iter().collect();
+    assert_eq!(projects, [id.to_string()], "only when a project was named");
+
+    // Before the panel exists these are no-ops, not errors.
+    call(&h, "resize_tray_panel", json!({ "height": 320.5 })).unwrap();
+    call(&h, "hide_tray_panel", json!({})).unwrap();
 }
 
 #[test]

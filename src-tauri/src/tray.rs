@@ -1,17 +1,19 @@
-//! Native tray / menu-bar item: a glance surface with quick actions, not a
-//! second UI. The menu is described by a pure [`MenuEntry`] model (tested
-//! without native menus) and rebuilt only when that model changes. Failure to
-//! create a tray (some Linux desktops) is non-fatal.
+//! Tray / menu-bar item: a glance surface with quick actions, not a second UI.
+//! Where the platform allows it (macOS) a left click opens LocalDeck's own
+//! [`tray_panel`]; everywhere else, and on right click, there is a native menu.
+//! That menu is described by a pure [`MenuEntry`] model (tested without native
+//! menus) and rebuilt only when the model changes. Failure to create a tray
+//! (some Linux desktops) is non-fatal.
 
 use crate::error::{AppError, ErrorPayload};
 use crate::models::{AppSnapshot, Project, ProjectId, RuntimeStatus};
 use crate::services::runtime::Runtime;
-use crate::{windows, ACTION_FAILED_EVENT};
+use crate::{platform, tray_panel, windows, ACTION_FAILED_EVENT};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::tray::{TrayIcon, TrayIconBuilder};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
 
 const MAX_TRAY_PROJECTS: usize = 8;
@@ -213,8 +215,8 @@ pub fn is_available(app: &AppHandle) -> bool {
         .is_some_and(|state| state.available.load(Ordering::Relaxed))
 }
 
-/// Hovering or clicking the tray icon: the menu is probably about to open, so
-/// scan now and keep a medium cadence for a while.
+/// Hovering or clicking the tray icon: the menu or panel is probably about to
+/// open, so scan now and keep a medium cadence for a while.
 fn tray_interacted(app: &AppHandle) {
     let Some(runtime) = app.try_state::<Arc<Runtime>>() else {
         return;
@@ -305,6 +307,28 @@ fn model_key(model: &[MenuEntry]) -> String {
     format!("{model:?}")
 }
 
+fn handle_icon_event(app: &AppHandle, event: TrayIconEvent) {
+    if matches!(
+        event,
+        TrayIconEvent::Enter { .. } | TrayIconEvent::Click { .. }
+    ) {
+        tray_interacted(app);
+    }
+    if !platform::HAS_TRAY_PANEL {
+        return;
+    }
+    match event {
+        TrayIconEvent::Enter { rect, .. } => tray_panel::prepare(app, rect),
+        TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: MouseButtonState::Up,
+            rect,
+            ..
+        } => tray_panel::toggle(app, rect),
+        _ => {}
+    }
+}
+
 /// Creates the tray icon. Returns whether it exists afterwards.
 pub fn install(app: &AppHandle, snapshot: &AppSnapshot) -> bool {
     let state = TrayState::default();
@@ -317,16 +341,9 @@ pub fn install(app: &AppHandle, snapshot: &AppSnapshot) -> bool {
             .icon_as_template(true)
             .tooltip("LocalDeck")
             .menu(&menu)
+            .show_menu_on_left_click(!platform::HAS_TRAY_PANEL)
             .on_menu_event(|app, event| handle_menu_event(app, event.id().as_ref()))
-            .on_tray_icon_event(|tray, event| {
-                use tauri::tray::TrayIconEvent;
-                if matches!(
-                    event,
-                    TrayIconEvent::Enter { .. } | TrayIconEvent::Click { .. }
-                ) {
-                    tray_interacted(tray.app_handle());
-                }
-            })
+            .on_tray_icon_event(|tray, event| handle_icon_event(tray.app_handle(), event))
             .build(app)
     })();
     match built {
