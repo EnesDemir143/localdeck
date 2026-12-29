@@ -47,7 +47,7 @@ function ProjectDetail({ project }: { project: Project }) {
     <div className="flex flex-col gap-5">
       <ProjectHeader project={project} actions={actions} onOpenSettings={openSettings} />
       <AttentionList projectId={project.id} items={project.attention} />
-      <OverviewSection project={project} ports={ports} actions={actions} onChooseCommand={openSettings} />
+      <OverviewSection project={project} onChooseCommand={openSettings} />
       <LaunchProfilesSection project={project} />
       <ComponentsSection projectId={project.id} components={project.components} processes={project.processes} />
       <PortsSection ports={ports} components={project.components} />

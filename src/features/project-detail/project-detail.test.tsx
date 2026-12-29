@@ -292,6 +292,22 @@ describe("a project that disappears while it is on screen", () => {
   });
 });
 
+describe("a project without a start command", () => {
+  test("offers the one LocalDeck suggests, a click away", async () => {
+    const dev = { id: "pkg:dev", source: "packageJson", name: "dev", label: "bun run dev", detail: "vite" };
+    backend.reply("list_project_scripts", { options: [dev], suggestedOption: "pkg:dev" });
+    backend.reply("set_primary_command", undefined);
+    const { user } = await setup(runningProject({ primaryCommand: null }));
+    await user.click(screen.getByRole("button", { name: "Use bun run dev" }));
+    expect(backend.callsTo("set_primary_command")).toEqual([{ projectId: 1, option: "pkg:dev" }]);
+  });
+
+  test("with one already there is nothing to suggest, so nothing is asked", async () => {
+    await setup(runningProject());
+    expect(backend.callsTo("list_project_scripts")).toHaveLength(0);
+  });
+});
+
 describe("attention", () => {
   test("dismissible items can be dismissed; others have no button", async () => {
     backend.reply("dismiss_attention", undefined);
