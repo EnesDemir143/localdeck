@@ -13,7 +13,6 @@ export function ShortcutField({
   id,
   value,
   platform,
-  disabled,
   invalid,
   describedBy,
   onCapture,
@@ -22,7 +21,6 @@ export function ShortcutField({
   id: string;
   value: string | null;
   platform: Platform;
-  disabled: boolean;
   invalid: boolean;
   describedBy?: string;
   onCapture: (accelerator: string) => void;
@@ -52,7 +50,6 @@ export function ShortcutField({
         type="button"
         variant="outline"
         size="sm"
-        disabled={disabled}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
         className="min-w-36 justify-start font-mono"
@@ -74,7 +71,6 @@ export function ShortcutField({
           type="button"
           variant="ghost"
           size="icon-sm"
-          disabled={disabled}
           aria-label="Clear shortcut"
           title="Clear shortcut"
           onClick={onClear}

@@ -9,11 +9,9 @@ const SYSTEM_DEFAULT = "default";
 /** Terminal used by “Open terminal”; `null` = the platform default. Projects can override it. */
 export function TerminalRow({
   settings,
-  saving,
   onChange,
 }: {
   settings: Settings;
-  saving: boolean;
   onChange: (terminalId: string | null) => void;
 }) {
   const { terminals, error, loading } = useTerminals();
@@ -38,7 +36,7 @@ export function TerminalRow({
       control={
         <Select
           value={current ?? SYSTEM_DEFAULT}
-          disabled={saving || (loading && terminals === null)}
+          disabled={loading && terminals === null}
           onValueChange={(value) => onChange(value === SYSTEM_DEFAULT ? null : value)}
         >
           <SelectTrigger id="setting-terminal" className="w-44">

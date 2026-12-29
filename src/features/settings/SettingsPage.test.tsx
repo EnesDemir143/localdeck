@@ -166,6 +166,21 @@ describe("notifications", () => {
   });
 });
 
+describe("saving", () => {
+  test("a second change waits for the first, and both are kept", async () => {
+    const answers: (() => void)[] = [];
+    backend.handle("update_settings", (args) => new Promise((done) => answers.push(() => done(args?.settings))));
+    const { user } = await setup();
+    await user.click(screen.getByRole("switch", { name: "Desktop notifications" }));
+    await user.click(screen.getByRole("radio", { name: "Dark" }));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    answers[0]();
+    await waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]();
+    await waitFor(() => expect(savedSettings()).toEqual(makeSettings({ notificationsEnabled: false, theme: "dark" })));
+  });
+});
+
 describe("global shortcut", () => {
   const macSnapshot = () => makeSnapshot({ scanner: makeScanner({ platform: "macos" }) });
   const linuxSnapshot = () => makeSnapshot({ scanner: makeScanner({ platform: "linux" }) });

@@ -1,5 +1,5 @@
-import { Loader2, Monitor, Moon, Sun, Trash2, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { Monitor, Moon, Sun, Trash2, type LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared";
 import { Button } from "@/components/ui/button";
@@ -61,11 +61,9 @@ function useEditors(): EditorsState {
 
 function EditorRow({
   settings,
-  saving,
   onChange,
 }: {
   settings: Settings;
-  saving: boolean;
   onChange: (editorId: string | null) => void;
 }) {
   const state = useEditors();
@@ -91,7 +89,6 @@ function EditorRow({
       control={
         <Select
           value={current ?? AUTO_EDITOR}
-          disabled={saving}
           onValueChange={(value) => onChange(value === AUTO_EDITOR ? null : value)}
         >
           <SelectTrigger id="setting-editor" className="w-44">
@@ -128,35 +125,38 @@ export function SettingsPage() {
       ).length,
   );
   const platform = usePlatform();
-  const [saving, setSaving] = useState(false);
   const [confirmForget, setConfirmForget] = useState(false);
   const [shortcutError, setShortcutError] = useState<string | null>(null);
 
   /**
-   * Full-object replace. The controls are driven by the store, so on failure they simply
-   * stay on the last value the backend accepted (and the toast says why).
+   * Full-object replace, one at a time: each has to build on what the one before left. The controls
+   * are driven by the store, so on failure they simply stay on the last value the backend accepted
+   * (and the toast says why).
    */
+  const lastSave = useRef<Promise<unknown>>(Promise.resolve());
   const save = useCallback(
-    async (patch: Partial<Settings>, label: string, success: string): Promise<ErrorPayload | null> => {
-      const current = useRuntimeStore.getState().settings;
-      if (!current) return null;
-      setSaving(true);
-      let failure: ErrorPayload | null = null;
-      const saved = await runAction(
-        label,
-        async () => {
-          try {
-            return await updateSettings({ ...current, ...patch });
-          } catch (error) {
-            failure = toErrorPayload(error);
-            throw error;
-          }
-        },
-        { success },
-      );
-      setSaving(false);
-      if (saved) setSettings(saved);
-      return failure;
+    (patch: Partial<Settings>, label: string, success: string): Promise<ErrorPayload | null> => {
+      const saving = lastSave.current.then(async () => {
+        const current = useRuntimeStore.getState().settings;
+        if (!current) return null;
+        let failure: ErrorPayload | null = null;
+        const saved = await runAction(
+          label,
+          async () => {
+            try {
+              return await updateSettings({ ...current, ...patch });
+            } catch (error) {
+              failure = toErrorPayload(error);
+              throw error;
+            }
+          },
+          { success },
+        );
+        if (saved) setSettings(saved);
+        return failure;
+      });
+      lastSave.current = saving;
+      return saving;
     },
     [setSettings],
   );
@@ -203,11 +203,6 @@ export function SettingsPage() {
     <div className="flex max-w-2xl flex-col gap-5">
       <header className="flex items-center justify-between gap-3">
         <h1 className="text-base font-semibold">Settings</h1>
-        {saving && (
-          <span role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Loader2 aria-hidden className="size-3.5 animate-spin" /> Saving…
-          </span>
-        )}
       </header>
 
       <SettingsSection title="Appearance">
@@ -222,7 +217,6 @@ export function SettingsPage() {
               spacing={0}
               aria-label="Theme"
               value={settings.theme}
-              disabled={saving}
               onValueChange={(value) => {
                 if (isTheme(value) && value !== settings.theme) {
                   void save(
@@ -252,7 +246,6 @@ export function SettingsPage() {
             <Switch
               id="setting-launch-at-login"
               checked={settings.launchAtLogin}
-              disabled={saving}
               onCheckedChange={(checked) =>
                 void save(
                   { launchAtLogin: checked },
@@ -280,7 +273,6 @@ export function SettingsPage() {
               id="setting-global-shortcut"
               value={settings.globalShortcut}
               platform={platform}
-              disabled={saving}
               invalid={shortcutError !== null}
               describedBy={shortcutError ? "setting-global-shortcut-error" : undefined}
               onCapture={(accelerator) => void saveShortcut(accelerator)}
@@ -299,7 +291,6 @@ export function SettingsPage() {
             <Switch
               id="setting-notifications"
               checked={settings.notificationsEnabled}
-              disabled={saving}
               onCheckedChange={(checked) =>
                 void save(
                   { notificationsEnabled: checked },
@@ -315,7 +306,6 @@ export function SettingsPage() {
       <SettingsSection title="Editor and terminal">
         <EditorRow
           settings={settings}
-          saving={saving}
           onChange={(editorId) =>
             void save(
               { preferredEditor: editorId },
@@ -326,7 +316,6 @@ export function SettingsPage() {
         />
         <TerminalRow
           settings={settings}
-          saving={saving}
           onChange={(terminalId) =>
             void save(
               { preferredTerminal: terminalId },
@@ -345,7 +334,6 @@ export function SettingsPage() {
           control={
             <Select
               value={retentionValue}
-              disabled={saving}
               onValueChange={(value) =>
                 void save(
                   { forgetAfterDays: value === FOREVER ? null : Number(value) },
