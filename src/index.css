@@ -3,6 +3,8 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+/* Focus shows only while the keyboard moves it (`lib/focus-modality.ts`), never after a click. */
+@custom-variant focus-visible (&:is([data-keyboard] *):focus-visible);
 
 /*
  * LocalDeck design tokens.
@@ -169,6 +171,9 @@
   body {
     @apply bg-background text-foreground overflow-hidden text-sm antialiased;
     overscroll-behavior: none;
+  }
+  :root:not([data-keyboard]) :focus-visible {
+    outline: none;
   }
   button,
   [role="button"] {
