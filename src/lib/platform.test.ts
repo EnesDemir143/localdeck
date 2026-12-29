@@ -1,13 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { detectPlatform, isPaletteShortcut, paletteShortcutLabel } from "./platform";
+import { detectPlatform, isCommandKeyHeld, shortcutLabel } from "./platform";
 
-const key = (overrides: Partial<Parameters<typeof isPaletteShortcut>[0]>) => ({
-  key: "k",
+const held = (keys: Partial<Parameters<typeof isCommandKeyHeld>[0]>) => ({
   metaKey: false,
   ctrlKey: false,
   altKey: false,
   shiftKey: false,
-  ...overrides,
+  ...keys,
 });
 
 describe("platform helpers", () => {
@@ -17,19 +16,17 @@ describe("platform helpers", () => {
     expect(detectPlatform("Mozilla/5.0 (Windows NT 10.0)")).toBe("other");
   });
 
-  test("the palette shortcut is Cmd+K on macOS and Ctrl+K elsewhere, nothing else", () => {
-    expect(isPaletteShortcut(key({ metaKey: true }), "macos")).toBe(true);
-    expect(isPaletteShortcut(key({ key: "K", metaKey: true }), "macos")).toBe(true);
-    expect(isPaletteShortcut(key({ ctrlKey: true }), "macos")).toBe(false);
-    expect(isPaletteShortcut(key({ ctrlKey: true }), "linux")).toBe(true);
-    expect(isPaletteShortcut(key({ metaKey: true }), "linux")).toBe(false);
-    expect(isPaletteShortcut(key({ metaKey: true, shiftKey: true }), "macos")).toBe(false);
-    expect(isPaletteShortcut(key({ key: "j", metaKey: true }), "macos")).toBe(false);
-    expect(isPaletteShortcut(key({}), "linux")).toBe(false);
+  test("shortcuts use ⌘ on macOS and Ctrl elsewhere, without other modifiers", () => {
+    expect(isCommandKeyHeld(held({ metaKey: true }), "macos")).toBe(true);
+    expect(isCommandKeyHeld(held({ ctrlKey: true }), "macos")).toBe(false);
+    expect(isCommandKeyHeld(held({ ctrlKey: true }), "linux")).toBe(true);
+    expect(isCommandKeyHeld(held({ metaKey: true }), "linux")).toBe(false);
+    expect(isCommandKeyHeld(held({ metaKey: true, shiftKey: true }), "macos")).toBe(false);
+    expect(isCommandKeyHeld(held({}), "linux")).toBe(false);
   });
 
-  test("the hint matches the platform's shortcut", () => {
-    expect(paletteShortcutLabel("macos")).toBe("⌘K");
-    expect(paletteShortcutLabel("linux")).toBe("Ctrl+K");
+  test("a shortcut's label matches the platform", () => {
+    expect(shortcutLabel("macos", "K")).toBe("⌘K");
+    expect(shortcutLabel("linux", ",")).toBe("Ctrl+,");
   });
 });

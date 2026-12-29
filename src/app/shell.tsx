@@ -1,30 +1,13 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router";
 import { CommandPalette } from "@/features/command-palette/CommandPalette";
 import { ErrorState } from "@/components/shared/error-state";
 import { LimitedAccessBanner } from "@/components/shared/limited-access-banner";
 import { Skeleton } from "@/components/ui/skeleton";
-import { usePlatform } from "@/hooks/use-platform";
-import { isPaletteShortcut } from "@/lib/platform";
 import { useRuntimeStore } from "@/stores/runtime-store";
-import { useUiStore } from "@/stores/ui-store";
 import { useRetryBootstrap } from "./bootstrap";
 import { Sidebar } from "./sidebar";
-
-/** ⌘K / Ctrl+K toggles the command palette anywhere in the window. */
-function useGlobalPaletteShortcut() {
-  const platform = usePlatform();
-  const togglePalette = useUiStore((state) => state.togglePalette);
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!isPaletteShortcut(event, platform)) return;
-      event.preventDefault();
-      togglePalette();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [platform, togglePalette]);
-}
+import { useShortcuts } from "./use-shortcuts";
 
 /** Every page scrolls inside the same `<main>`: start each one at the top, not at the previous page's offset. */
 function useScrollReset() {
@@ -51,7 +34,7 @@ function LoadingSkeleton() {
 
 /** App frame: the sidebar, and the routed page (or the loading / fatal-error state) beside it. */
 export function Shell() {
-  useGlobalPaletteShortcut();
+  useShortcuts();
   const scroller = useScrollReset();
   const status = useRuntimeStore((state) => state.status);
   const error = useRuntimeStore((state) => state.error);

@@ -8,15 +8,14 @@ export function detectPlatform(userAgent: string): Platform {
 }
 
 /** `⌘K` on macOS, `Ctrl+K` elsewhere. */
-export function paletteShortcutLabel(platform: Platform): string {
-  return platform === "macos" ? "⌘K" : "Ctrl+K";
+export function shortcutLabel(platform: Platform, key: string): string {
+  return platform === "macos" ? `⌘${key}` : `Ctrl+${key}`;
 }
 
-type KeyEventLike = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;
+type Modifiers = Pick<KeyboardEvent, "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;
 
-/** True for ⌘K (macOS) / Ctrl+K (elsewhere) with no other modifiers. */
-export function isPaletteShortcut(event: KeyEventLike, platform: Platform): boolean {
+/** True for ⌘ (macOS) / Ctrl (elsewhere) with no other modifiers. */
+export function isCommandKeyHeld(event: Modifiers, platform: Platform): boolean {
   if (event.altKey || event.shiftKey) return false;
-  const modifier = platform === "macos" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-  return modifier && event.key.toLowerCase() === "k";
+  return platform === "macos" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
 }

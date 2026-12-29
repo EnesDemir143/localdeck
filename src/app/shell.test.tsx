@@ -220,6 +220,45 @@ describe("command palette shortcut", () => {
   });
 });
 
+describe("window shortcuts", () => {
+  const press = (key: string, code = "") => fireEvent.keyDown(window, { key, code, metaKey: true });
+
+  test("⌘, opens the settings and ⌘1–9 the projects as listed, also when the digit needs Shift", async () => {
+    backendReturns(makeSnapshot({ projects: [alpha, beta, makeRunningProject({ id: 3, name: "Gamma" })] }));
+    renderApp();
+    await screen.findByRole("heading", { level: 1, name: "Gamma" });
+    press(",");
+    expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+    press("é", "Digit2");
+    expect(await screen.findByRole("heading", { level: 1, name: "Alpha" })).toBeInTheDocument();
+    press("9", "Digit9");
+    expect(screen.getByRole("heading", { level: 1, name: "Alpha" })).toBeInTheDocument();
+  });
+
+  test("⌘F goes to the page's own search field, or else to the sidebar's", async () => {
+    backendReturns(makeSnapshot({ projects: [alpha] }));
+    const { user } = renderApp();
+    await screen.findByRole("heading", { level: 1, name: "Alpha" });
+    press("f");
+    expect(screen.getByRole("textbox", { name: "Search projects" })).toHaveFocus();
+    await user.click(screen.getByRole("link", { name: "Ports" }));
+    press("f");
+    expect(screen.getByRole("searchbox", { name: "Search ports" })).toHaveFocus();
+  });
+
+  test("an open dialog keeps the keyboard, apart from ⌘K, which closes the palette", async () => {
+    backendReturns(makeSnapshot({ projects: [alpha] }));
+    renderApp();
+    await screen.findByRole("heading", { level: 1, name: "Alpha" });
+    press("k");
+    await screen.findByRole("dialog");
+    press(",");
+    press("k");
+    expect(useUiStore.getState().paletteOpen).toBe(false);
+    expect(screen.getByRole("heading", { level: 1, name: "Alpha", hidden: true })).toBeInTheDocument();
+  });
+});
+
 describe("platform and limited access", () => {
   test("the scanner's platform is mirrored onto <html data-platform>", async () => {
     backendReturns(makeSnapshot({ scanner: makeScanner({ platform: "linux" }) }));

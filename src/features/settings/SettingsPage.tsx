@@ -16,6 +16,7 @@ import { selectProjects, selectSettings, useRuntimeStore } from "@/stores/runtim
 import type { EditorInfo, ErrorPayload, Settings, Theme } from "@/types";
 import { BackupSection } from "./BackupSection";
 import { IgnoredProjectsSection } from "./IgnoredProjectsSection";
+import { KeyboardSection } from "./KeyboardSection";
 import { SettingRow, SettingsSection } from "./settings-layout";
 import { ShortcutField } from "./ShortcutField";
 import { SystemAccessSection } from "./SystemAccessSection";
@@ -374,6 +375,7 @@ export function SettingsPage() {
       <IgnoredProjectsSection />
       <BackupSection />
       <SystemAccessSection />
+      <KeyboardSection />
 
       <SettingsSection title="About">
         <div className="space-y-1">

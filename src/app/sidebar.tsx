@@ -4,7 +4,7 @@ import { Link, useLocation } from "react-router";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { usePlatform } from "@/hooks/use-platform";
-import { paletteShortcutLabel } from "@/lib/platform";
+import { shortcutLabel } from "@/lib/platform";
 import { getLimitedAccessReasons } from "@/lib/scanner";
 import { cn } from "@/lib/utils";
 import { useRuntimeStore } from "@/stores/runtime-store";
@@ -72,7 +72,7 @@ function SidebarSearch() {
             title="Search projects, ports and actions"
             onClick={() => setPaletteOpen(true)}
           >
-            <kbd className="font-sans text-xs font-normal">{paletteShortcutLabel(platform)}</kbd>
+            <kbd className="font-sans text-xs font-normal">{shortcutLabel(platform, "K")}</kbd>
           </InputGroupButton>
         ) : (
           <InputGroupButton size="icon-xs" aria-label="Clear search" title="Clear search" onClick={() => setQuery("")}>

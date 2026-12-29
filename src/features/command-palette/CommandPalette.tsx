@@ -11,7 +11,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { usePlatform } from "@/hooks/use-platform";
-import { paletteShortcutLabel } from "@/lib/platform";
+import { shortcutLabel } from "@/lib/platform";
 import { listEditors } from "@/lib/tauri";
 import {
   selectPorts,
@@ -98,13 +98,10 @@ function PaletteBody({
           );
         })}
       </CommandList>
-      <div className="flex items-center justify-between gap-3 border-t px-2 py-1.5 text-xs text-muted-foreground">
+      <div className="flex items-center justify-between gap-3 border-t px-3 py-2 text-xs text-muted-foreground">
         <span>↑↓ navigate · ↵ run · esc close</span>
         <span>
-          <kbd className="rounded border bg-muted px-1 font-mono text-[11px]">
-            {paletteShortcutLabel(platform)}
-          </kbd>{" "}
-          toggles
+          <kbd className="font-sans">{shortcutLabel(platform, "K")}</kbd> toggles
         </span>
       </div>
     </Command>
