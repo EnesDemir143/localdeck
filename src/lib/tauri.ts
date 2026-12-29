@@ -88,6 +88,10 @@ export const refreshProject = (projectId: number): Promise<void> =>
 export const listProjectScripts = (projectId: number): Promise<ProjectScripts> =>
   call("list_project_scripts", { projectId });
 
+/** The project's own icon as a `data:` URL, or `null` when it has none. */
+export const getProjectIcon = (projectId: number): Promise<string | null> =>
+  call("get_project_icon", { projectId });
+
 /** Pick a start option (`ProjectScripts.options[].id`, e.g. `pkg:dev`) as the primary command; `null` clears it. */
 export const setPrimaryCommand = (projectId: number, option: string | null): Promise<void> =>
   call("set_primary_command", { projectId, option });

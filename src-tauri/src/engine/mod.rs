@@ -8,6 +8,7 @@
 pub mod classifier;
 pub mod grouping;
 pub mod http_probe;
+pub mod icon;
 pub mod ports;
 pub mod process_tree;
 pub mod project_detector;

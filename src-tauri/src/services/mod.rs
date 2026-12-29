@@ -7,6 +7,7 @@ pub mod free_port;
 mod managed;
 pub mod pacing;
 mod process_service;
+mod project_icon;
 mod project_service;
 pub mod runtime;
 pub mod scanner;

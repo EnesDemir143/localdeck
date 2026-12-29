@@ -80,6 +80,12 @@ pub async fn list_project_scripts(
     blocking(&runtime, move |rt| rt.list_project_scripts(project_id)).await
 }
 
+/// The project's own icon as a `data:` URL, or `null` when it has none.
+#[tauri::command]
+pub async fn get_project_icon(runtime: Rt<'_>, project_id: ProjectId) -> AppResult<Option<String>> {
+    blocking(&runtime, move |rt| rt.project_icon(project_id)).await
+}
+
 #[tauri::command]
 pub async fn set_primary_command(
     runtime: Rt<'_>,

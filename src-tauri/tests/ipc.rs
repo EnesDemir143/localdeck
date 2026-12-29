@@ -22,7 +22,7 @@ struct Harness {
     webview: WebviewWindow<tauri::test::MockRuntime>,
     runtime: Arc<Runtime>,
     project_id: i64,
-    _tmp: TempDir,
+    tmp: TempDir,
 }
 
 fn harness() -> Harness {
@@ -70,7 +70,7 @@ fn harness() -> Harness {
         webview,
         runtime,
         project_id: record.id,
-        _tmp: tmp,
+        tmp,
     }
 }
 
@@ -181,6 +181,22 @@ fn scripts_and_editors_have_the_documented_shapes() {
         .unwrap()
         .iter()
         .any(|e| e["id"] == "vscode"));
+}
+
+#[test]
+fn a_projects_own_icon_arrives_as_a_data_url_or_null() {
+    let h = harness();
+    let args = json!({ "projectId": h.project_id });
+    let none = call(&h, "get_project_icon", args.clone()).unwrap();
+    assert_eq!(none, Value::Null);
+
+    let root = h.tmp.path().join("IPC Project ñ");
+    std::fs::write(root.join("icon.svg"), "<svg/>").unwrap();
+    let icon = call(&h, "get_project_icon", args).unwrap();
+    assert_eq!(icon, "data:image/svg+xml;base64,PHN2Zy8+");
+
+    let missing = call(&h, "get_project_icon", json!({ "projectId": 9999 })).unwrap_err();
+    assert_eq!(missing["code"], "PROJECT_NOT_FOUND");
 }
 
 #[test]

@@ -146,6 +146,7 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
         commands::forget_stopped_projects,
         commands::refresh_project,
         commands::list_project_scripts,
+        commands::get_project_icon,
         commands::set_primary_command,
         commands::dismiss_attention,
         commands::start_project,
