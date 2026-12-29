@@ -366,7 +366,8 @@ describe("port-conflict help and copy helpers", () => {
     expect(await navigator.clipboard.readText()).toBe("5432");
     await user.click(within(panel).getByRole("button", { name: "Copy lsof command" }));
     expect(await navigator.clipboard.readText()).toBe("lsof -nP -iTCP:5432 -sTCP:LISTEN");
-    expect(backend.calls.map((call) => call.command).filter((command) => command !== "suggest_free_port")).toEqual([]);
+    const lookups = ["suggest_free_port", "get_project_icon"];
+    expect(backend.calls.map((call) => call.command).filter((command) => !lookups.includes(command))).toEqual([]);
   });
 
   test("every PID gets Copy kill command (TERM) and a clearly labelled force-kill command (KILL)", async () => {

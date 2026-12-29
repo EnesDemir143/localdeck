@@ -1,4 +1,4 @@
-import { ChevronDown, Copy, ExternalLink, FolderSearch, OctagonX, ShieldAlert, Square, Terminal } from "lucide-react";
+import { ChevronDown, CircleStop, Copy, ExternalLink, FolderSearch, OctagonX, ShieldAlert, Terminal } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ConfirmDialog, CopyButton, Mono } from "@/components/shared";
@@ -121,7 +121,7 @@ function ProcessLine({
             )
           }
         >
-          <Square /> Terminate
+          <CircleStop /> Terminate
         </Button>
         <Button
           variant="destructive"
@@ -147,7 +147,7 @@ export function PortDetail({ row, onReveal }: { row: PortRow; onReveal: (project
     <div
       role="region"
       aria-label={`Port ${port.port} details`}
-      className="space-y-3 px-3 py-3 text-sm"
+      className="space-y-3 px-2 py-3 text-sm"
     >
       <dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5">
         <Field label="Address">
@@ -207,7 +207,7 @@ export function PortDetail({ row, onReveal }: { row: PortRow; onReveal: (project
       </p>
 
       <div>
-        <h3 className="mb-0.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        <h3 className="mb-0.5 text-xs font-medium text-muted-foreground">
           {port.processes.length > 1 ? `Processes (${port.processes.length})` : "Process"}
         </h3>
         {port.processes.length > 0 ? (
@@ -226,7 +226,7 @@ export function PortDetail({ row, onReveal }: { row: PortRow; onReveal: (project
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+      <div className="flex flex-wrap items-center gap-2">
         {port.url && (
           <>
             <Button

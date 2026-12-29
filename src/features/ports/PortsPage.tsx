@@ -1,7 +1,7 @@
 import { CircleHelp, Network, Search, ShieldAlert, X } from "lucide-react";
 import { memo, useCallback, useMemo } from "react";
 import { Link, useNavigate } from "react-router";
-import { EmptyState } from "@/components/shared";
+import { EmptyState, PageHeader, ProjectIcon } from "@/components/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { describeError } from "@/lib/errors";
+import { formatListCount } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   selectPorts,
@@ -17,7 +18,7 @@ import {
   useRuntimeStore,
 } from "@/stores/runtime-store";
 import { useUiStore, type PortsFilter } from "@/stores/ui-store";
-import type { ErrorPayload, PortInfo } from "@/types";
+import type { ErrorPayload, HttpState, PortInfo } from "@/types";
 import { PortDetail } from "./PortDetail";
 import {
   answersForPort,
@@ -44,7 +45,7 @@ const AMBIGUOUS_EXPLANATION =
 
 /* ── Cells ─────────────────────────────────────────────────────────────── */
 
-const Dash = () => <span className="text-muted-foreground">—</span>;
+const Dash = () => <span className="text-muted-foreground/40">—</span>;
 
 function ProjectCell({ row }: { row: PortRow }) {
   const { port, project } = row;
@@ -55,7 +56,7 @@ function ProjectCell({ row }: { row: PortRow }) {
           <Badge
             tabIndex={0}
             variant="outline"
-            className="border-warning/50 bg-warning/10 text-warning"
+            className="border-transparent bg-warning/10 text-warning"
           >
             ambiguous
           </Badge>
@@ -66,7 +67,8 @@ function ProjectCell({ row }: { row: PortRow }) {
   }
   if (!project) return <Dash />;
   return (
-    <span className="flex min-w-0 items-center gap-1.5">
+    <span className="flex min-w-0 items-center gap-2">
+      <ProjectIcon projectId={project.id} className="size-4.5" />
       <Link
         to={`/projects/${project.id}`}
         onClick={(event) => event.stopPropagation()}
@@ -75,7 +77,7 @@ function ProjectCell({ row }: { row: PortRow }) {
         {project.name}
       </Link>
       {project.ignored && (
-        <span className="shrink-0 rounded border px-1 text-[11px] leading-4 text-muted-foreground">
+        <span className="shrink-0 rounded-sm bg-muted px-1 text-[11px] leading-4 text-muted-foreground">
           ignored
         </span>
       )}
@@ -91,7 +93,13 @@ function ComponentCell({ row }: { row: PortRow }) {
       </span>
     );
   }
-  return row.component ? <span className="truncate">{row.component.name}</span> : <Dash />;
+  const name = row.component?.name;
+  if (!name) return <Dash />;
+  return (
+    <span className="block truncate" title={name}>
+      {name}
+    </span>
+  );
 }
 
 function ProcessCell({ port }: { port: PortInfo }) {
@@ -100,7 +108,7 @@ function ProcessCell({ port }: { port: PortInfo }) {
     return port.ownerVisible ? (
       <Dash />
     ) : (
-      <span className="inline-flex items-center gap-1 text-muted-foreground">
+      <span className="flex min-w-0 items-center gap-1 text-muted-foreground" title="Owner not visible (limited access)">
         <ShieldAlert aria-hidden className="size-3.5 shrink-0 text-warning" />
         <span className="truncate">Owner not visible (limited access)</span>
       </span>
@@ -109,7 +117,7 @@ function ProcessCell({ port }: { port: PortInfo }) {
   if (processes.length > 1) {
     return (
       <span
-        className="truncate"
+        className="block truncate"
         title={processes.map((process) => `${process.name ?? "unnamed"} (${process.pid})`).join(", ")}
       >
         {processes.length} processes
@@ -125,31 +133,20 @@ function ProcessCell({ port }: { port: PortInfo }) {
   );
 }
 
-function TypeBadge({ port }: { port: PortInfo }) {
-  if (port.http === "probing") {
-    return (
-      <Badge variant="outline" className="text-muted-foreground" title="Checking whether this port speaks HTTP">
-        probing…
-      </Badge>
-    );
-  }
-  if (port.http === "confirmed" || port.http === "likely") {
-    return (
-      <Badge
-        variant="secondary"
-        title={port.http === "confirmed" ? "Answered an HTTP request" : "Probably HTTP, not yet confirmed"}
-        className={cn(port.http === "likely" && "border-dashed border-border")}
-      >
-        HTTP
-      </Badge>
-    );
-  }
-  return (
-    <Badge variant="outline" className="text-muted-foreground">
-      TCP
-    </Badge>
-  );
-}
+const TYPE_LABEL: Record<HttpState, { label: string; hint?: string; className?: string }> = {
+  confirmed: { label: "HTTP", hint: "Answered an HTTP request" },
+  likely: {
+    label: "HTTP",
+    hint: "Probably HTTP, not yet confirmed",
+    className: "underline decoration-dotted underline-offset-4",
+  },
+  probing: {
+    label: "probing…",
+    hint: "Checking whether this port speaks HTTP",
+    className: "text-muted-foreground",
+  },
+  none: { label: "TCP", className: "text-muted-foreground" },
+};
 
 /* ── Rows ──────────────────────────────────────────────────────────────── */
 
@@ -183,6 +180,7 @@ function sameRow(a: PortTableRowProps, b: PortTableRowProps): boolean {
 const PortTableRow = memo(function PortTableRow({ row, selected, onToggle, onReveal }: PortTableRowProps) {
   const { port } = row;
   const detailId = `port-detail-${port.id}`;
+  const type = TYPE_LABEL[port.http];
   return (
     <>
       <TableRow
@@ -197,7 +195,7 @@ const PortTableRow = memo(function PortTableRow({ row, selected, onToggle, onRev
             aria-expanded={selected}
             aria-controls={selected ? detailId : undefined}
             aria-label={`Port ${port.port}`}
-            className="-mx-1 rounded px-1 font-mono font-medium tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="-mx-1 rounded px-1 font-mono font-medium text-link tabular-nums outline-none focus-visible:ring-1 focus-visible:ring-ring/50"
           >
             {port.port}
           </button>
@@ -212,7 +210,9 @@ const PortTableRow = memo(function PortTableRow({ row, selected, onToggle, onRev
           <ProcessCell port={port} />
         </TableCell>
         <TableCell>
-          <TypeBadge port={port} />
+          <span title={type.hint} className={type.className}>
+            {type.label}
+          </span>
         </TableCell>
       </TableRow>
       {selected && (
@@ -234,7 +234,7 @@ function AnswerLine({ answers }: { answers: readonly PortAnswer[] }) {
       role="status"
       aria-label="Port owner"
       data-slot="port-answer"
-      className="space-y-1 rounded-md border bg-muted/40 px-3 py-2"
+      className="space-y-1 rounded-xl bg-card px-3.5 py-3 ring-1 ring-border"
     >
       {answers.map((answer, index) => (
         <p
@@ -312,60 +312,55 @@ export function PortsPage() {
   const socketProblem = scanner !== null && !socketsReadable;
 
   return (
-    <section className="flex flex-col gap-3">
-      <header>
-        <h1 className="flex items-baseline gap-2 text-base font-semibold">
-          Ports
-          <span className="font-mono text-xs font-normal text-muted-foreground tabular-nums">{rows.length}</span>
-        </h1>
-        <p className="text-muted-foreground">
-          Every listening endpoint and the project that owns it, when that can be proven.
-        </p>
-      </header>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <InputGroup className="h-8 max-w-sm min-w-48 flex-1">
-          <InputGroupAddon>
-            <Search aria-hidden />
-          </InputGroupAddon>
-          <InputGroupInput
-            type="search"
-            aria-label="Search ports"
-            placeholder="Port, project, process… (try :3000)"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-          {search !== "" && (
-            <InputGroupAddon align="inline-end">
-              <button
-                type="button"
-                aria-label="Clear search"
-                className="rounded p-0.5 text-muted-foreground hover:text-foreground"
-                onClick={() => setSearch("")}
-              >
-                <X className="size-3.5" />
-              </button>
+    <section className="flex flex-col gap-4">
+      <PageHeader
+        title="Ports"
+        count={rows.length > 0 ? formatListCount(visible.length, rows.length, "port") : undefined}
+        filters={
+          <ToggleGroup
+            type="single"
+            size="sm"
+            aria-label="Filter ports"
+            value={filter}
+            onValueChange={(value) => {
+              if (isPortsFilter(value)) setFilter(value);
+            }}
+          >
+            {FILTERS.map(({ value, label }) => (
+              <ToggleGroupItem key={value} value={value}>
+                {label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        }
+        actions={
+          <InputGroup className="h-7 max-w-72">
+            <InputGroupAddon>
+              <Search aria-hidden className="size-3.5" />
             </InputGroupAddon>
-          )}
-        </InputGroup>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
-          spacing={0}
-          aria-label="Filter ports"
-          value={filter}
-          onValueChange={(value) => {
-            if (isPortsFilter(value)) setFilter(value);
-          }}
-        >
-          {FILTERS.map(({ value, label }) => (
-            <ToggleGroupItem key={value} value={value} className="px-2.5 text-xs">
-              {label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </div>
+            <InputGroupInput
+              type="search"
+              className="[&::-webkit-search-cancel-button]:hidden"
+              aria-label="Search ports"
+              placeholder="Port, project, process… (try :3000)"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            {search !== "" && (
+              <InputGroupAddon align="inline-end">
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+                  onClick={() => setSearch("")}
+                >
+                  <X className="size-3.5" />
+                </button>
+              </InputGroupAddon>
+            )}
+          </InputGroup>
+        }
+      />
 
       {answers && <AnswerLine answers={answers} />}
 
@@ -404,18 +399,12 @@ export function PortsPage() {
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-md border">
+        <div className="panel px-1.5">
           <Table className="table-fixed">
-            <TableHeader className="bg-muted/40">
+            <TableHeader>
               <TableRow className="hover:bg-transparent">
                 {COLUMNS.map(({ label, width }) => (
-                  <TableHead
-                    key={label}
-                    className={cn(
-                      "h-7 text-xs font-medium tracking-wide text-muted-foreground uppercase",
-                      width,
-                    )}
-                  >
+                  <TableHead key={label} className={width}>
                     {label}
                   </TableHead>
                 ))}

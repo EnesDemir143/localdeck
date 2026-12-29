@@ -132,3 +132,9 @@ export function formatPortList(ports: readonly number[], max?: number): string {
 export function formatProcessCount(count: number): string {
   return `${count} ${count === 1 ? "process" : "processes"}`;
 }
+
+/** What a list holds: `7 events`, or `3 of 7 events` while some are filtered out. */
+export function formatListCount(shown: number, total: number, noun: string): string {
+  const all = `${total} ${noun}${total === 1 ? "" : "s"}`;
+  return shown === total ? all : `${shown} of ${all}`;
+}
