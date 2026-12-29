@@ -73,16 +73,25 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn new(home: Option<PathBuf>) -> Self {
-        Self::with_prober(home, Box::new(ThreadedProber::new()))
+    /// `config` says which folders can be projects at all.
+    pub fn new(config: DetectorConfig) -> Self {
+        Self::build(config, Box::new(ThreadedProber::new()))
     }
 
     pub fn with_prober(home: Option<PathBuf>, prober: Box<dyn HttpProber>) -> Self {
+        Self::build(DetectorConfig::new(home), prober)
+    }
+
+    fn build(config: DetectorConfig, prober: Box<dyn HttpProber>) -> Self {
         Self {
-            detector: ProjectDetector::new(DetectorConfig::new(home), PROJECT_ROOT_TTL),
+            detector: ProjectDetector::new(config, PROJECT_ROOT_TTL),
             stacks: StackCache::default(),
             prober,
         }
+    }
+
+    pub fn detector_config(&self) -> &DetectorConfig {
+        self.detector.config()
     }
 
     /// Cached stack fingerprint (also used for remembered, stopped projects).

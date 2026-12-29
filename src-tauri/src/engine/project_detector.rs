@@ -64,6 +64,27 @@ const SYSTEM_LOCATIONS: &[&str] = &[
     "/snap",
 ];
 
+/// Package-manager caches in the home directory. A build runs processes inside the sources of its
+/// dependencies (`~/.cargo/registry/src/…`); those are not projects of their own.
+const HOME_CACHES: &[&str] = &[
+    ".cargo",
+    ".rustup",
+    ".bun",
+    ".npm",
+    ".cache",
+    "go/pkg",
+    "Library/Caches",
+];
+
+/// Temporary folders, spelled canonically (macOS keeps them under `/private`).
+const TEMP_LOCATIONS: &[&str] = &[
+    "/tmp",
+    "/var/tmp",
+    "/private/tmp",
+    "/private/var/tmp",
+    "/private/var/folders",
+];
+
 #[derive(Debug, Clone)]
 pub struct DetectorConfig {
     home: Option<PathBuf>,
@@ -78,10 +99,28 @@ impl Default for DetectorConfig {
 
 impl DetectorConfig {
     pub fn new(home: Option<PathBuf>) -> Self {
+        let home = home.map(|h| canonicalize_lenient(&h));
+        let caches = home
+            .iter()
+            .flat_map(|home| HOME_CACHES.iter().map(move |cache| home.join(cache)));
+        let system_locations = SYSTEM_LOCATIONS
+            .iter()
+            .map(PathBuf::from)
+            .chain(caches)
+            .collect();
         Self {
-            home: home.map(|h| canonicalize_lenient(&h)),
-            system_locations: SYSTEM_LOCATIONS.iter().map(PathBuf::from).collect(),
+            home,
+            system_locations,
         }
+    }
+
+    /// Also rules out temporary folders: what tools check out there comes and goes.
+    pub fn without_temp_folders(mut self) -> Self {
+        self.system_locations
+            .extend(TEMP_LOCATIONS.iter().map(PathBuf::from));
+        self.system_locations
+            .push(canonicalize_lenient(&std::env::temp_dir()));
+        self
     }
 
     /// Paths that must never become a project root, even by explicit choice:
@@ -242,6 +281,10 @@ impl ProjectDetector {
             ttl,
             cache: HashMap::new(),
         }
+    }
+
+    pub fn config(&self) -> &DetectorConfig {
+        &self.config
     }
 
     pub fn detect(&mut self, cwd: &Path, now: Instant) -> Option<ProjectRoot> {
@@ -461,6 +504,32 @@ mod tests {
     #[test]
     fn filesystem_root_is_never_a_project() {
         assert_eq!(detect_root(Path::new("/"), &cfg(None)), None);
+    }
+
+    #[test]
+    fn package_caches_are_never_projects_but_their_neighbours_are() {
+        let tmp = TempDir::new().unwrap();
+        let home = tmp.path().join("home/dev");
+        let library = home.join(".cargo/registry/src/index/adler2-2.0.1");
+        let app = home.join("code/app");
+        for dir in [&library, &app] {
+            fs::create_dir_all(dir).unwrap();
+            fs::write(dir.join("Cargo.toml"), "[package]\nname = \"x\"").unwrap();
+        }
+        let config = cfg(Some(&home));
+        assert_eq!(detect_root(&library, &config), None);
+        assert!(config.is_forbidden_root(&canonicalize_lenient(&library)));
+        assert!(detect_root(&app, &config).is_some());
+    }
+
+    #[test]
+    fn temporary_folders_are_ruled_out_only_when_asked() {
+        let tmp = TempDir::new().unwrap();
+        let app = tmp.path().join("app");
+        fs::create_dir_all(&app).unwrap();
+        fs::write(app.join("package.json"), "{}").unwrap();
+        assert!(detect_root(&app, &cfg(None)).is_some());
+        assert_eq!(detect_root(&app, &cfg(None).without_temp_folders()), None);
     }
 
     #[test]

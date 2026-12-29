@@ -2,6 +2,7 @@
 //! names on the wire (camelCase), state injection, structured error payloads
 //! and result shapes — exactly what the React `invoke` wrappers rely on.
 
+use localdeck_lib::engine::project_detector::DetectorConfig;
 use localdeck_lib::engine::raw::{RawProcess, SocketScan};
 use localdeck_lib::engine::Engine;
 use localdeck_lib::models::AccessLevel;
@@ -37,7 +38,8 @@ fn harness() -> Harness {
 
     let mut db = Database::open_in_memory().unwrap();
     let record = db.upsert_project(&root.to_string_lossy(), 1_000).unwrap();
-    let runtime = Arc::new(Runtime::new(db, Engine::new(None)).unwrap());
+    let engine = Engine::new(DetectorConfig::default());
+    let runtime = Arc::new(Runtime::new(db, engine).unwrap());
     runtime.apply_scan(ScanResult {
         processes: vec![RawProcess {
             pid: 1,

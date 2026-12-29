@@ -15,7 +15,7 @@ use crate::models::{
 use crate::platform;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub const MAX_IMPORT_BYTES: usize = 2 * 1024 * 1024;
 const FILE_VERSION: u32 = 1;
@@ -73,11 +73,12 @@ fn skip(subject: impl Into<String>, reason: impl Into<String>) -> ImportSkip {
     }
 }
 
-fn detector_config() -> DetectorConfig {
-    DetectorConfig::new(std::env::var_os("HOME").map(PathBuf::from))
-}
-
 impl Runtime {
+    /// The rules discovery follows: a folder it skips would never show as running if added by hand.
+    fn detector_config(&self) -> DetectorConfig {
+        lock(&self.engine).detector_config().clone()
+    }
+
     /// Remember `path` as a project (resolved to its project root when it has
     /// one). Idempotent. The path comes from a native dialog, never from React.
     pub fn add_project_path(&self, path: &Path) -> AppResult<ProjectId> {
@@ -86,10 +87,10 @@ impl Runtime {
         }
         let canonical = std::fs::canonicalize(path)
             .map_err(|_| AppError::PathNotFound(path.display().to_string()))?;
-        let config = detector_config();
+        let config = self.detector_config();
         if config.is_forbidden_root(&canonical) {
             return Err(AppError::InvalidInput(
-                "That folder is your home directory or a system location; choose a project folder"
+                "That folder is your home directory, or a system, cache or temporary location; choose a project folder"
                     .to_string(),
             ));
         }
@@ -245,10 +246,11 @@ impl Runtime {
             return Err("folder does not exist on this machine".to_string());
         }
         let canonical = canonicalize_lenient(path);
-        if detector_config().is_forbidden_root(&canonical) {
+        let config = self.detector_config();
+        if config.is_forbidden_root(&canonical) {
             return Err("not an allowed project location".to_string());
         }
-        let kind = detect_root(&canonical, &detector_config())
+        let kind = detect_root(&canonical, &config)
             .map(|r| r.kind)
             .unwrap_or(RootKind::Manifest);
         let id = self
@@ -336,6 +338,7 @@ mod tests {
     use crate::persistence::Database;
     use std::collections::HashSet;
     use std::fs;
+    use std::path::PathBuf;
     use std::time::Instant;
     use tempfile::TempDir;
 
@@ -414,12 +417,17 @@ mod tests {
                 .code(),
             crate::error::ErrorCode::PathNotFound
         );
-        if let Some(home) = std::env::var_os("HOME") {
-            assert!(
-                rt.add_project_path(Path::new(&home)).is_err(),
-                "home itself is not a project"
-            );
-        }
+        let home = tmp.path().join("home");
+        fs::create_dir_all(&home).unwrap();
+        let at_home = Runtime::new(
+            Database::open_in_memory().unwrap(),
+            Engine::with_prober(Some(home.clone()), Box::new(NoProbe)),
+        )
+        .unwrap();
+        assert!(
+            at_home.add_project_path(&home).is_err(),
+            "home itself is not a project"
+        );
     }
 
     #[test]

@@ -15,6 +15,7 @@ pub mod services;
 pub mod shortcut;
 pub mod tray;
 
+use engine::project_detector::DetectorConfig;
 use engine::Engine;
 use models::Settings;
 use persistence::Database;
@@ -75,7 +76,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             (Database::open_in_memory()?, Some(err.payload()))
         }
     };
-    let runtime = Arc::new(Runtime::new(db, Engine::new(home))?);
+    let locations = DetectorConfig::new(home).without_temp_folders();
+    let runtime = Arc::new(Runtime::new(db, Engine::new(locations))?);
     if let Some(notice) = notice {
         runtime.set_persistence_notice(notice);
     }
