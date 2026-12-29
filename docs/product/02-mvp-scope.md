@@ -4,7 +4,7 @@
 
 ### Project discovery
 
-- Scan accessible processes on a fixed approximately 2-second cadence.
+- Scan accessible processes approximately every 2 seconds while a window can be seen, less often otherwise.
 - Resolve a usable working directory when the OS exposes one.
 - Detect project roots from Git/workspace/language markers.
 - Group multiple related processes under one project.

@@ -26,13 +26,17 @@ AppSnapshot
 
 ## Scan cadence
 
-Default target:
+While a LocalDeck window can be seen:
 
-- process refresh: approximately every 2 seconds;
-- socket refresh: approximately every 2 seconds;
-- CPU/memory refresh: approximately every 2 seconds;
+- processes, sockets, CPU and memory: approximately every 2 seconds;
 - HTTP probe: only for newly-observed/changed relevant listening ports;
 - filesystem metadata/stack detection: when a project is first discovered or its fingerprint is invalidated.
+
+While none can (closed, minimized, covered, on another desktop), approximately every 10 seconds is enough for the tray and for noticing crashes.
+
+Asking the OS about each process is most of what a scan costs, and most processes belong to no project. A scan therefore reads the processes the UI shows, those that came or went since the last one and those that started within the last few seconds, and all of them only about every 10 seconds.
+
+A process can move to another folder and turn into another program (`exec`), as start scripts and version managers do. Its folder, program and arguments are therefore never taken from an earlier reading when it is read again.
 
 Do not recursively re-scan every project directory every 2 seconds.
 
@@ -110,6 +114,7 @@ This makes a typical Tauri app with root `package.json` and nested `src-tauri/Ca
 ### Exceptions and overrides
 
 - A nested Git repository/submodule is its own root when the process is inside it.
+- System folders, package-manager caches (such as `~/.cargo/registry`, where builds run processes) and temporary folders never hold projects, whether discovered or added by hand.
 - Users can override/ignore an incorrect discovery.
 - Unit tests must cover Git worktree `.git` files, monorepos, nested manifests, and no-marker directories.
 
