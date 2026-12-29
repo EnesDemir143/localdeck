@@ -1,0 +1,228 @@
+name: Release
+
+# A pushed version tag (v1.2.3) builds the macOS and Linux packages and attaches them to a draft
+# GitHub release. Read the draft, then publish it by hand.
+# Started by hand on a branch, it runs the tests, builds the packages and opens the installed app
+# on both systems without creating a release.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the version and write the release notes
+        run: |
+          version=$(jq -r .version src-tauri/tauri.conf.json)
+          package=$(jq -r .version package.json)
+          crate=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)
+          if [ "$package" != "$version" ] || [ "$crate" != "$version" ]; then
+            echo "::error::Versions differ: tauri.conf.json $version, package.json $package, Cargo.toml $crate."
+            exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version."
+            exit 1
+          fi
+          awk -v heading="## [$version]" '
+            /^## \[/ { found = index($0, heading) == 1; next }
+            found
+          ' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no entry for $version."
+            exit 1
+          fi
+
+      - name: Keep the notes for the release job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the Linux system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Test the interface
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+          bun test
+
+      - name: Test the Rust side
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macos
+            args: --target universal-apple-darwin --bundles app,dmg
+          # The oldest supported runner, so the packages also run on older distributions.
+          - os: ubuntu-22.04
+            name: linux
+            args: --bundles deb,rpm,appimage
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the Linux system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf xvfb dbus-x11 imagemagick
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      # "-" is an ad-hoc signature. Without one, macOS calls a downloaded app damaged.
+      - name: Build the packages
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+        run: |
+          bun install --frozen-lockfile
+          bun run tauri build ${{ matrix.args }} -- --locked
+          mkdir packages screenshots
+          find src-tauri/target -path '*/release/bundle/*' -type f \
+            \( -name '*.dmg' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -exec cp {} packages/ \;
+          ls -l packages
+
+      - name: Start a small project for the app to find
+        run: |
+          mkdir -p "$HOME/code/hello-localdeck"
+          cd "$HOME/code/hello-localdeck"
+          git init -q
+          echo '{ "name": "hello-localdeck", "scripts": { "dev": "bun server.ts" } }' > package.json
+          echo 'Bun.serve({ port: 3000, fetch: () => new Response("hello") });' > server.ts
+          nohup bun run dev > "$RUNNER_TEMP/dev.log" 2>&1 &
+          sleep 3
+          curl -fsS http://localhost:3000
+
+      - name: Install and open the app (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach packages/*.dmg -nobrowse -mountpoint /tmp/localdeck-dmg
+          cp -R /tmp/localdeck-dmg/LocalDeck.app /Applications/
+          hdiutil detach /tmp/localdeck-dmg
+          codesign --verify --deep --strict --verbose=2 /Applications/LocalDeck.app
+          codesign -dv /Applications/LocalDeck.app 2>&1 | grep -E 'Identifier|Signature'
+          lipo -archs /Applications/LocalDeck.app/Contents/MacOS/localdeck
+          open /Applications/LocalDeck.app
+          sleep 20
+          screencapture -x screenshots/macos.png || true
+          pgrep -x localdeck
+          sqlite3 "$HOME/Library/Application Support/com.ogunbaysal.localdeck/localdeck.db" .dump | grep hello-localdeck
+
+      - name: Install and open the app (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./packages/*.deb
+          cat > "$RUNNER_TEMP/open.sh" <<'SCRIPT'
+          "$1" > "$RUNNER_TEMP/app.log" 2>&1 &
+          app=$!
+          sleep 20
+          import -window root "screenshots/$2.png"
+          kill -0 "$app" || { cat "$RUNNER_TEMP/app.log"; exit 1; }
+          kill "$app"
+          SCRIPT
+          chmod +x packages/*.AppImage
+          dbus-run-session -- xvfb-run -s '-screen 0 1280x800x24' bash "$RUNNER_TEMP/open.sh" localdeck linux-deb
+          APPIMAGE_EXTRACT_AND_RUN=1 dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash "$RUNNER_TEMP/open.sh" "$(ls "$PWD"/packages/*.AppImage)" linux-appimage
+          cat "$RUNNER_TEMP/app.log"
+          sudo apt-get install -y sqlite3
+          sqlite3 "$HOME/.local/share/com.ogunbaysal.localdeck/localdeck.db" .dump | grep hello-localdeck
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-${{ matrix.name }}
+          path: screenshots/
+          retention-days: 7
+
+      - name: Keep the packages for the release job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-${{ matrix.name }}
+          path: packages/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Only this job can write to the repository. It runs no project code.
+  release:
+    needs: [notes, test, build]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the notes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes
+
+      - name: Download the packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          (cd packages && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" packages/* --draft --verify-tag \
+            --title "LocalDeck ${GITHUB_REF_NAME#v}" --notes-file notes.md
