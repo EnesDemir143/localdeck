@@ -47,11 +47,13 @@ impl ProcessProvider for SysinfoProcessProvider {
             .iter()
             .map(|(pid, process)| {
                 let executable = process.exe().map(|p| p.to_path_buf());
-                let args: Vec<String> = process
-                    .cmd()
-                    .iter()
-                    .map(|a| a.to_string_lossy().to_string())
-                    .collect();
+                let args = own_args(
+                    process
+                        .cmd()
+                        .iter()
+                        .map(|a| a.to_string_lossy().to_string())
+                        .collect(),
+                );
                 let cwd = process.cwd().map(|p| p.to_path_buf());
                 let start = process.start_time();
                 RawProcess {
@@ -125,10 +127,40 @@ impl SocketProvider for NetstatSocketProvider {
     }
 }
 
+/// A process that renames itself (npm does: `npm run dev`) writes the title over its arguments; what
+/// the OS then reports as the remaining ones is its environment, secrets included. Such a title has
+/// spaces but, unlike a program path with spaces, is not absolute.
+fn own_args(mut args: Vec<String>) -> Vec<String> {
+    if args
+        .first()
+        .is_some_and(|title| title.contains(' ') && !title.starts_with('/'))
+    {
+        args.truncate(1);
+    }
+    args
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::net::TcpListener;
+
+    fn args(parts: &[&str]) -> Vec<String> {
+        parts.iter().map(|part| part.to_string()).collect()
+    }
+
+    #[test]
+    fn a_renamed_process_never_reports_its_environment_as_arguments() {
+        let renamed = args(&["npm run dev", "MANPATH=:/usr/share/man", "API_KEY=x"]);
+        assert_eq!(own_args(renamed), args(&["npm run dev"]));
+        for untouched in [
+            args(&["node", "server.js", "PORT=3000"]),
+            args(&["/Applications/My App.app/Contents/MacOS/My App", "--flag"]),
+            args(&[]),
+        ] {
+            assert_eq!(own_args(untouched.clone()), untouched);
+        }
+    }
 
     #[test]
     fn process_provider_sees_this_process_with_metadata() {
