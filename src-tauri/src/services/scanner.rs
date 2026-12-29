@@ -37,11 +37,14 @@ impl Scanner {
         });
         let sockets = self.sockets.listening_sockets();
         let duration_ms = started.elapsed().as_millis().min(u32::MAX as u128) as u32;
-        runtime.apply_scan(ScanResult {
+        let snapshot = runtime.apply_scan(ScanResult {
             processes,
             sockets,
             duration_ms,
-        })
+        });
+        let shown = snapshot.projects.iter().flat_map(|p| &p.processes);
+        self.processes.watch(shown.map(|process| process.pid));
+        snapshot
     }
 }
 

@@ -2,16 +2,28 @@
 
 use super::raw::{ProcessProvider, RawProcess, RawSocket, SocketProvider, SocketScan};
 use crate::error::{AppError, AppResult};
+use crate::platform;
 use netstat2::{
     iterate_sockets_info, AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState,
 };
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
+/// How often every single process is read again.
+const FULL_READ_INTERVAL: Duration = Duration::from_secs(10);
+
+/// Asking about each process is what a scan spends most of its time on, and nearly all of them have
+/// nothing to do with a project. So a scan reads the watched ones, those that came or went, and the
+/// young: that is when a start script or version manager turns into what it starts. All are read
+/// only now and then, for what a list of ids can't tell: an id that was given out again, a process
+/// that became another program later on.
 pub struct SysinfoProcessProvider {
     system: System,
+    watched: Vec<Pid>,
+    all_read_at: Option<Instant>,
     /// The program each process ran when sysinfo named it. It never changes the name again.
     named_after: HashMap<Pid, PathBuf>,
 }
@@ -20,20 +32,76 @@ impl SysinfoProcessProvider {
     pub fn new() -> Self {
         Self {
             system: System::new(),
+            watched: Vec::new(),
+            all_read_at: None,
             named_after: HashMap::new(),
         }
     }
 
-    /// What is known already is read anew: start scripts and version managers move to another folder
-    /// and turn into another program (`exec`).
+    /// Everything but CPU use, which is the difference between two readings and only right for a
+    /// process that is read every time. What is known already is read anew: start scripts and
+    /// version managers move to another folder and turn into another program (`exec`).
     fn refresh_kind() -> ProcessRefreshKind {
         ProcessRefreshKind::nothing()
-            .with_cpu()
             .with_memory()
             .with_exe(UpdateKind::Always)
             .with_cmd(UpdateKind::Always)
             .with_cwd(UpdateKind::Always)
             .without_tasks()
+    }
+
+    /// Sets whose CPU use and memory are kept up to date: the processes the UI shows.
+    pub fn watch(&mut self, pids: impl Iterator<Item = u32>) {
+        let watched: Vec<Pid> = pids.map(Pid::from_u32).collect();
+        let added: Vec<Pid> = watched
+            .iter()
+            .filter(|pid| !self.watched.contains(pid))
+            .copied()
+            .collect();
+        // The first of the two readings; the next scan makes the second.
+        self.system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&added),
+            true,
+            Self::refresh_kind().with_cpu(),
+        );
+        self.watched = watched;
+    }
+
+    fn refresh(&mut self) {
+        // Before anything else: CPU use counts from when sysinfo was last asked for anything.
+        self.system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&self.watched),
+            true,
+            Self::refresh_kind().with_cpu(),
+        );
+        let now = Instant::now();
+        let all_read = |at: Instant| now.duration_since(at) < FULL_READ_INTERVAL;
+        match platform::process_ids() {
+            Some(ids) if self.all_read_at.is_some_and(all_read) => {
+                let ids: HashSet<Pid> = ids.into_iter().map(Pid::from_u32).collect();
+                let known = self.system.processes();
+                let came = ids.iter().filter(|pid| !known.contains_key(pid));
+                let went = known.keys().filter(|pid| !ids.contains(pid));
+                let young = known
+                    .iter()
+                    .filter(|(_, process)| process.run_time() < FULL_READ_INTERVAL.as_secs())
+                    .map(|(pid, _)| pid);
+                let changed: Vec<Pid> = came.chain(went).chain(young).copied().collect();
+                self.system.refresh_processes_specifics(
+                    ProcessesToUpdate::Some(&changed),
+                    true,
+                    Self::refresh_kind(),
+                );
+            }
+            _ => {
+                self.system.refresh_processes_specifics(
+                    ProcessesToUpdate::All,
+                    true,
+                    Self::refresh_kind(),
+                );
+                self.all_read_at = Some(now);
+            }
+        }
     }
 }
 
@@ -45,8 +113,7 @@ impl Default for SysinfoProcessProvider {
 
 impl ProcessProvider for SysinfoProcessProvider {
     fn snapshot(&mut self) -> AppResult<Vec<RawProcess>> {
-        self.system
-            .refresh_processes_specifics(ProcessesToUpdate::All, true, Self::refresh_kind());
+        self.refresh();
         let known = self.system.processes();
         self.named_after.retain(|pid, _| known.contains_key(pid));
         let processes = known
@@ -158,7 +225,6 @@ mod tests {
     use std::io::Write;
     use std::net::TcpListener;
     use std::process::{Command, Stdio};
-    use std::time::{Duration, Instant};
 
     fn args(parts: &[&str]) -> Vec<String> {
         parts.iter().map(|part| part.to_string()).collect()
@@ -192,6 +258,21 @@ mod tests {
     }
 
     #[test]
+    fn a_process_that_starts_or_ends_between_full_reads_is_noticed_in_the_next_scan() {
+        let mut provider = SysinfoProcessProvider::new();
+        let mut sees = |pid| {
+            let processes = provider.snapshot().unwrap();
+            processes.iter().any(|process| process.pid == pid)
+        };
+        assert!(sees(std::process::id()));
+        let mut child = Command::new("sleep").arg("30").spawn().unwrap();
+        assert!(sees(child.id()));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(!sees(child.id()));
+    }
+
+    #[test]
     fn a_process_that_turns_into_another_program_is_seen_as_that_one() {
         let mut child = Command::new("/bin/sh")
             .args(["-c", "read line; cd /; exec sleep 30"])
@@ -218,6 +299,27 @@ mod tests {
         assert!(!is_shell(&seen), "still {seen:?}");
         assert_eq!(seen.args, args(&["sleep", "30"]));
         assert_eq!(seen.cwd.as_deref(), Some(Path::new("/")));
+    }
+
+    #[test]
+    fn a_busy_process_watched_only_later_does_not_report_all_its_past_work_as_cpu_use() {
+        let mut provider = SysinfoProcessProvider::new();
+        let mut child = Command::new("yes")
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let cpu_after = |wait: u64, provider: &mut SysinfoProcessProvider| {
+            std::thread::sleep(Duration::from_millis(wait));
+            let processes = provider.snapshot().unwrap();
+            let busy = processes.iter().find(|process| process.pid == child.id());
+            busy.expect("still running").cpu_usage
+        };
+        assert_eq!(cpu_after(900, &mut provider), 0.0, "nobody watches it yet");
+        provider.watch([child.id()].into_iter());
+        let cpu = cpu_after(300, &mut provider);
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(cpu > 0.0 && cpu < 200.0, "one thread, not {cpu} %");
     }
 
     #[test]

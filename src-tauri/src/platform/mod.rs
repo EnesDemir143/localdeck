@@ -13,6 +13,7 @@ mod command;
 mod editors;
 #[cfg(unix)]
 mod managed;
+mod process_ids;
 #[cfg(unix)]
 mod shell_path;
 #[cfg(unix)]
@@ -24,6 +25,7 @@ mod unsupported;
 
 #[cfg(unix)]
 pub use api::*;
+pub use process_ids::*;
 #[cfg(not(unix))]
 pub use unsupported::*;
 
