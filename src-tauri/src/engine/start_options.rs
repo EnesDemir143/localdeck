@@ -324,6 +324,37 @@ pub fn discover(root: &Path, fingerprint: &StackFingerprint) -> Vec<OptionSpec> 
     out
 }
 
+/// Names that usually start a project, the most telling first.
+const USUAL_NAMES: &[&str] = &["dev", "start", "serve", "develop", "run", "up"];
+const NODE_TOOLS: &[&str] = &["npm", "pnpm", "yarn", "bun"];
+
+/// What is run rather than how: `npm run dev -- --host` and `yarn dev` both come down to `dev`.
+fn script_words<'a>(args: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+    args.take_while(|arg| !arg.starts_with('-'))
+        .filter(|arg| !matches!(*arg, "run" | "run-script"))
+        .collect()
+}
+
+/// Whether the command line `running` is this option, be it by another package manager.
+fn is_running(spec: &OptionSpec, running: &str) -> bool {
+    let mut words = running.split_whitespace();
+    let path = words.next().unwrap_or_default();
+    let program = path.rsplit('/').next().unwrap_or(path);
+    let same_program = program == spec.program
+        || (NODE_TOOLS.contains(&program) && NODE_TOOLS.contains(&spec.program.as_str()));
+    same_program && script_words(words) == script_words(spec.args.iter().map(String::as_str))
+}
+
+/// The option to offer while no start command is chosen: the one a component is `running`, or else
+/// one with a usual name.
+pub fn suggest<'a>(options: &'a [OptionSpec], running: &[&str]) -> Option<&'a OptionSpec> {
+    let named = |name: &&str| options.iter().find(|spec| spec.option.name == **name);
+    running
+        .iter()
+        .find_map(|command| options.iter().find(|spec| is_running(spec, command)))
+        .or_else(|| USUAL_NAMES.iter().find_map(named))
+}
+
 /// Resolve one option id against the project's current files.
 pub fn resolve(root: &Path, fingerprint: &StackFingerprint, id: &str) -> Option<OptionSpec> {
     // Accept a bare package-script name for older stored values.
@@ -396,6 +427,32 @@ mod tests {
             .into_iter()
             .map(|s| s.option.id)
             .collect()
+    }
+
+    #[test]
+    fn the_suggestion_is_what_already_runs_or_else_a_usual_name() {
+        let tmp = TempDir::new().unwrap();
+        let scripts = r#"{"scripts":{"build":"tsc","web":"vite","dev":"concurrently"}}"#;
+        write(tmp.path(), "package.json", scripts);
+        write(tmp.path(), "bun.lock", "");
+        write(tmp.path(), "Makefile", "up:\n\tdocker compose up\n");
+        let options = discover(tmp.path(), &detect_stack(tmp.path()));
+        let suggested = |running: &[&str]| suggest(&options, running).map(|s| &*s.option.id);
+
+        assert_eq!(suggested(&[]), Some("pkg:dev"));
+        for running in [
+            "bun run web",
+            "npm run web -- --host",
+            "/opt/homebrew/bin/yarn web",
+        ] {
+            assert_eq!(suggested(&[running]), Some("pkg:web"), "{running}");
+        }
+        assert_eq!(suggested(&["make up"]), Some("make:up"));
+        // Not the script itself, so no better than knowing nothing.
+        for running in ["node node_modules/.bin/vite", "bun run web extra", "web"] {
+            assert_eq!(suggested(&[running]), Some("pkg:dev"), "{running}");
+        }
+        assert_eq!(suggest(&options[..0], &["bun run web"]), None);
     }
 
     #[test]

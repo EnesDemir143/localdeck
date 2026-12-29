@@ -13,4 +13,9 @@ packageManagerDetected: boolean, options: Array<StartOption>,
 /**
  * Option id of the current primary command.
  */
-primaryOption: string | null, };
+primaryOption: string | null, 
+/**
+ * Option id to offer while there is no primary command: the script that is running already,
+ * or else one with a usual name such as `dev`.
+ */
+suggestedOption: string | null, };

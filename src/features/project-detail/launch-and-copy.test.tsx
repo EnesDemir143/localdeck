@@ -28,7 +28,13 @@ const options: StartOption[] = [
   { id: "pkg:api", source: "packageJson", name: "api", label: "bun run api", detail: "node server.js" },
   { id: "make:worker", source: "makefile", name: "worker", label: "make worker", detail: null },
 ];
-const scripts: ProjectScripts = { packageManager: "bun", packageManagerDetected: true, options, primaryOption: "pkg:dev" };
+const scripts: ProjectScripts = {
+  packageManager: "bun",
+  packageManagerDetected: true,
+  options,
+  primaryOption: "pkg:dev",
+  suggestedOption: null,
+};
 
 const webApi: LaunchProfile = {
   id: "p-web-api",

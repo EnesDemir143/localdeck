@@ -174,6 +174,7 @@ fn scripts_and_editors_have_the_documented_shapes() {
     assert_eq!(scripts["packageManagerDetected"], false);
     assert_eq!(scripts["options"][0]["id"], "pkg:dev");
     assert_eq!(scripts["options"][0]["label"], "npm run dev");
+    assert_eq!(scripts["suggestedOption"], "pkg:dev");
     let editors = call(&h, "list_editors", json!({})).unwrap();
     assert!(editors
         .as_array()

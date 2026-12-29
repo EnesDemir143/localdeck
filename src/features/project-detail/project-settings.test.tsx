@@ -39,6 +39,7 @@ const scripts: ProjectScripts = {
   packageManagerDetected: true,
   options,
   primaryOption: null,
+  suggestedOption: null,
 };
 
 async function setup(project: Project, projectScripts: ProjectScripts = scripts) {

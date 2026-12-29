@@ -242,13 +242,21 @@ impl Runtime {
                 .as_ref()
                 .and_then(|c| c.script.clone())
         });
+        let options = start_options::discover(&root, &fingerprint);
+        let snapshot = self.snapshot();
+        let running: Vec<&str> = snapshot
+            .projects
+            .iter()
+            .filter(|project| project.id == id)
+            .flat_map(|project| &project.components)
+            .filter_map(|component| component.command.as_deref())
+            .collect();
         Ok(ProjectScripts {
             package_manager: fingerprint.package_manager.unwrap_or(PackageManager::Npm),
             package_manager_detected: fingerprint.package_manager_detected,
-            options: start_options::discover(&root, &fingerprint)
-                .into_iter()
-                .map(|spec| spec.option)
-                .collect(),
+            suggested_option: start_options::suggest(&options, &running)
+                .map(|spec| spec.option.id.clone()),
+            options: options.into_iter().map(|spec| spec.option).collect(),
             // Values stored by v0.1 were bare package-script names.
             primary_option: primary_script.map(|s| {
                 if s.contains(':') {

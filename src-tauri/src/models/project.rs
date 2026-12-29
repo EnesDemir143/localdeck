@@ -204,6 +204,9 @@ pub struct ProjectScripts {
     pub options: Vec<StartOption>,
     /// Option id of the current primary command.
     pub primary_option: Option<String>,
+    /// Option id to offer while there is no primary command: the script that is running already,
+    /// or else one with a usual name such as `dev`.
+    pub suggested_option: Option<String>,
 }
 
 /// A named set of commands started together.
