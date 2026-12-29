@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { eventToAccelerator, formatAccelerator, type ShortcutEvent } from "./shortcut";
+import { eventToAccelerator, formatAccelerator, shortcutProblem, type ShortcutEvent } from "./shortcut";
 
 function press(key: string, init: Partial<ShortcutEvent> = {}): ShortcutEvent {
   return {
@@ -60,14 +60,13 @@ describe("eventToAccelerator", () => {
     expect(eventToAccelerator(event, "macos")).toBe("CommandOrControl+Alt+P");
   });
 
-  test("digits, function keys, arrows, space and punctuation map to Tauri key names", () => {
+  test("digits, function keys, arrows, space and editing keys map to Tauri key names", () => {
     const ctrl = { ctrlKey: true };
     expect(eventToAccelerator(press("1", { ...ctrl, code: "Digit1" }), "linux")).toBe("CommandOrControl+1");
     expect(eventToAccelerator(press("F12", { ...ctrl, code: "F12" }), "linux")).toBe("CommandOrControl+F12");
     expect(eventToAccelerator(press("ArrowUp", { ...ctrl, code: "ArrowUp" }), "linux")).toBe("CommandOrControl+Up");
     expect(eventToAccelerator(press(" ", { ...ctrl, code: "Space" }), "linux")).toBe("CommandOrControl+Space");
-    expect(eventToAccelerator(press(",", { ...ctrl, code: "Comma" }), "linux")).toBe("CommandOrControl+,");
-    expect(eventToAccelerator(press("/", { ...ctrl, code: "Slash" }), "linux")).toBe("CommandOrControl+/");
+    expect(eventToAccelerator(press("Delete", { ...ctrl, code: "Delete" }), "linux")).toBe("CommandOrControl+Delete");
   });
 
   test("falls back to event.key when the event carries no code", () => {
@@ -79,9 +78,22 @@ describe("eventToAccelerator", () => {
     expect(eventToAccelerator(press("Dead", { code: "KeyE", ctrlKey: true }), "linux")).toBe("CommandOrControl+E");
   });
 
-  test("keys Tauri has no name for are rejected", () => {
-    expect(eventToAccelerator(press("ContextMenu", { ctrlKey: true }), "linux")).toBeNull();
-    expect(eventToAccelerator(press("Unidentified", { ctrlKey: true }), "linux")).toBeNull();
+  test("keys whose place depends on the keyboard layout, or that Tauri has no name for, are rejected", () => {
+    for (const [key, code] of [["ö", "Comma"], ["i", "Quote"], ["-", "Equal"], ["ContextMenu", ""], ["Unidentified", ""]]) {
+      const event = press(key, { code, ctrlKey: true });
+      expect(eventToAccelerator(event, "linux")).toBeNull();
+      expect(shortcutProblem(event, "linux")).toContain("can't be used");
+    }
+  });
+
+  test("Shift alone would take a capital letter from every app; with a function key it is fine", () => {
+    expect(eventToAccelerator(press("K", { code: "KeyK", shiftKey: true }), "macos")).toBeNull();
+    expect(shortcutProblem(press("K", { code: "KeyK", shiftKey: true }), "macos")).toBe("Hold ⌘, ⌃ or ⌥ as well.");
+    expect(eventToAccelerator(press("F5", { code: "F5", shiftKey: true }), "macos")).toBe("Shift+F5");
+  });
+
+  test("there is nothing to complain about while only modifiers are held", () => {
+    expect(shortcutProblem(press("Meta", { code: "MetaLeft", metaKey: true }), "macos")).toBeNull();
   });
 });
 

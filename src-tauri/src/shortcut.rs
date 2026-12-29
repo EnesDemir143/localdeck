@@ -26,6 +26,8 @@ const NAMED_KEYS: &[(&str, &str)] = &[
     ("return", "Enter"),
     ("tab", "Tab"),
     ("backspace", "Backspace"),
+    ("delete", "Delete"),
+    ("insert", "Insert"),
     ("up", "Up"),
     ("down", "Down"),
     ("left", "Left"),
@@ -55,7 +57,7 @@ fn normalise_key(token: &str) -> Option<String> {
     }
 }
 
-/// Canonical accelerator (`CommandOrControl+Shift+K`): at least one modifier,
+/// Canonical accelerator (`CommandOrControl+Shift+K`): enough modifiers,
 /// exactly one key, and something the shortcut backend can parse.
 pub fn validate_accelerator(input: &str) -> AppResult<String> {
     let mut modifiers: Vec<&'static str> = Vec::new();
@@ -78,7 +80,10 @@ pub fn validate_accelerator(input: &str) -> AppResult<String> {
         }
     }
     let key = key.ok_or_else(|| invalid("no key"))?;
-    if modifiers.is_empty() {
+    // Shift alone is only enough for a function key: with a letter, the shortcut would take the
+    // capital away from every app.
+    let function_key = key.len() > 1 && key.starts_with('F');
+    if modifiers.iter().all(|m| *m == "Shift" && !function_key) {
         return Err(invalid("add a modifier such as Ctrl or ⌘"));
     }
     modifiers.sort_by_key(|m| MODIFIER_ORDER.iter().position(|o| o == m));
@@ -144,6 +149,9 @@ mod tests {
             ("Ctrl + F12", "Control+F12"),
             ("Super+Left", "Super+Left"),
             ("Ctrl+Ctrl+P", "Control+P"),
+            ("cmd+shift+delete", "Shift+Super+Delete"),
+            ("Ctrl+Insert", "Control+Insert"),
+            ("Shift+F5", "Shift+F5"),
         ] {
             assert_eq!(validate_accelerator(input).unwrap(), want, "{input}");
         }
@@ -154,6 +162,8 @@ mod tests {
         for bad in [
             "",
             "K",
+            "Shift+K",
+            "Shift+Space",
             "F5",
             "Ctrl",
             "Ctrl+Shift",

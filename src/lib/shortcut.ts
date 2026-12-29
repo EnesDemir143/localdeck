@@ -38,17 +38,6 @@ const NAMED_CODES: Readonly<Record<string, string>> = {
   ArrowDown: "Down",
   ArrowLeft: "Left",
   ArrowRight: "Right",
-  Minus: "-",
-  Equal: "=",
-  Comma: ",",
-  Period: ".",
-  Slash: "/",
-  Backslash: "\\",
-  Semicolon: ";",
-  Quote: "'",
-  Backquote: "`",
-  BracketLeft: "[",
-  BracketRight: "]",
 };
 
 /** Same, from `KeyboardEvent.key` when `code` is missing (synthetic events, odd layouts). */
@@ -67,20 +56,12 @@ const NAMED_KEYS: Readonly<Record<string, string>> = {
   ArrowDown: "Down",
   ArrowLeft: "Left",
   ArrowRight: "Right",
-  "-": "-",
-  "=": "=",
-  ",": ",",
-  ".": ".",
-  "/": "/",
-  "\\": "\\",
-  ";": ";",
-  "'": "'",
-  "`": "`",
-  "[": "[",
-  "]": "]",
 };
 
-/** The accelerator key for an event, or `null` when it has none Tauri can register. */
+/**
+ * The accelerator key for an event, or `null` when it can't be used. Shortcuts are registered by
+ * the key's place, so punctuation is left out: under the US `,` other layouts have an `ö` or a `;`.
+ */
 function acceleratorKey(event: ShortcutEvent): string | null {
   const { code, key } = event;
   const letter = /^Key([A-Z])$/.exec(code);
@@ -91,7 +72,8 @@ function acceleratorKey(event: ShortcutEvent): string | null {
   const named = NAMED_CODES[code];
   if (named) return named;
 
-  // No usable `code`: fall back to the produced character / key name.
+  // The character only counts when the place is unknown: the Turkish `i` is not where `KeyI` is.
+  if (code !== "" && code !== "Unidentified") return null;
   if (/^[a-zA-Z]$/.test(key)) return key.toUpperCase();
   if (/^[0-9]$/.test(key)) return key;
   if (/^F([1-9]|1\d|2[0-4])$/.test(key)) return key;
@@ -99,15 +81,23 @@ function acceleratorKey(event: ShortcutEvent): string | null {
 }
 
 /**
+ * Shift alone is only enough for a function key: with a letter, the shortcut would take the capital
+ * away from every app.
+ */
+function hasEnoughModifiers(event: ShortcutEvent, key: string): boolean {
+  return event.metaKey || event.ctrlKey || event.altKey || (event.shiftKey && /^F\d+$/.test(key));
+}
+
+/**
  * Accelerator for a `keydown`, or `null` while the combination isn't registrable:
- * only modifiers so far, no modifier at all, Escape (reserved for cancelling), or a key
- * Tauri has no name for. `⌘`/`Ctrl` map to `CommandOrControl` (macOS ⌘ = Meta, elsewhere
+ * only modifiers so far, too few of them, Escape (reserved for cancelling), or a key
+ * that can't be used. `⌘`/`Ctrl` map to `CommandOrControl` (macOS ⌘ = Meta, elsewhere
  * Ctrl); the other of the two stays distinct (`Control` on macOS, `Super` elsewhere).
  */
 export function eventToAccelerator(event: ShortcutEvent, platform: Platform): string | null {
   if (isModifierKey(event.key) || event.key === "Escape") return null;
   const key = acceleratorKey(event);
-  if (key === null) return null;
+  if (key === null || !hasEnoughModifiers(event, key)) return null;
 
   const mac = platform === "macos";
   const modifiers = new Set<Modifier>();
@@ -116,9 +106,17 @@ export function eventToAccelerator(event: ShortcutEvent, platform: Platform): st
   if (event.altKey) modifiers.add("Alt");
   if (event.shiftKey) modifiers.add("Shift");
   if (!mac && event.metaKey) modifiers.add("Super");
-  if (modifiers.size === 0) return null;
 
   return [...MODIFIER_ORDER.filter((modifier) => modifiers.has(modifier)), key].join("+");
+}
+
+/** What is wrong with a combination that has no accelerator; `null` while only modifiers are held. */
+export function shortcutProblem(event: ShortcutEvent, platform: Platform): string | null {
+  if (isModifierKey(event.key)) return null;
+  if (acceleratorKey(event) === null) {
+    return "That key can't be used. Try another letter, a digit, an arrow or a function key.";
+  }
+  return platform === "macos" ? "Hold ⌘, ⌃ or ⌥ as well." : "Hold Ctrl, Alt or Super as well.";
 }
 
 const MAC_SYMBOLS: Readonly<Record<string, string>> = {
