@@ -36,12 +36,14 @@ mod tests {
         assert!(first_free(65535, |_| true).is_err());
     }
 
+    /// A port of our own that was just closed proves nothing: the number may be in use on another
+    /// address, or live on in a process another test started at that very moment.
     #[test]
-    fn real_bound_ports_are_detected() {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        let port = listener.local_addr().unwrap().port();
-        assert!(is_bound(port));
-        drop(listener);
-        assert!(!is_bound(port));
+    fn real_bound_ports_are_detected_and_skipped() {
+        let (taken, _listener) = (20_000..)
+            .find_map(|port| Some((port, TcpListener::bind((Ipv4Addr::LOCALHOST, port)).ok()?)))
+            .unwrap();
+        assert!(is_bound(taken));
+        assert!(first_free(taken, is_bound).unwrap() > taken);
     }
 }
