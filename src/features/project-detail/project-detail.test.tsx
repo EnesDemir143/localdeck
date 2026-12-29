@@ -212,11 +212,13 @@ describe("component type", () => {
 describe("stopped project", () => {
   const stopped = makeProject({ id: 1, name: "LocalDeck", primaryCommand: makeCommand() });
 
-  test("explains there are no running components and offers Start", async () => {
+  test("offers Start, and nothing about ports, components or processes", async () => {
     backend.reply("start_project", undefined);
     const { user } = await setup(stopped);
-    expect(screen.getByText("No running components")).toBeInTheDocument();
-    expect(screen.getByText("No listening ports")).toBeInTheDocument();
+    for (const name of ["Ports", "Components"]) {
+      expect(screen.queryByRole("region", { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByText(/^Processes/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Restart" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Start" }));

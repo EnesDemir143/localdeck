@@ -43,16 +43,21 @@ function ProjectDetail({ project }: { project: Project }) {
   );
   const openSettings = useCallback(() => setSettingsOpen(true), []);
 
+  const live = project.runtimeStatus !== "stopped";
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <ProjectHeader project={project} actions={actions} onOpenSettings={openSettings} />
       <AttentionList projectId={project.id} items={project.attention} />
       <OverviewSection project={project} onChooseCommand={openSettings} />
+      {live && (
+        <>
+          <PortsSection ports={ports} components={project.components} />
+          <ComponentsSection projectId={project.id} components={project.components} processes={project.processes} />
+        </>
+      )}
       <LaunchProfilesSection project={project} />
-      <ComponentsSection projectId={project.id} components={project.components} processes={project.processes} />
-      <PortsSection ports={ports} components={project.components} />
       <ActivitySection projectId={project.id} events={project.recentActivity} />
-      <ProcessesSection projectId={project.id} processes={project.processes} />
+      {live && <ProcessesSection projectId={project.id} processes={project.processes} />}
       <ProjectSettingsDialog project={project} open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   );
