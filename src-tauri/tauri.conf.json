@@ -10,6 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
         "label": "main",
@@ -20,8 +21,6 @@
         "minHeight": 480,
         "center": true,
         "visible": false,
-        "titleBarStyle": "Overlay",
-        "hiddenTitle": true,
         "create": false
       }
     ],

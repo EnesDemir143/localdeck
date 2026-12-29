@@ -111,8 +111,9 @@ function LimitedAccess() {
 }
 
 /**
- * Every project at hand, and the few places that are not a project. The empty strip on top moves the
- * window and, on macOS, holds its traffic lights.
+ * Every project at hand, and the few places that are not a project. The window's glass shows here.
+ * The empty strip on top moves the window and, on macOS, holds its traffic lights
+ * (`trafficLightPosition` in `tauri.macos.conf.json`).
  */
 export function Sidebar() {
   const { pathname } = useLocation();

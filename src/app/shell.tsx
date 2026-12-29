@@ -45,7 +45,7 @@ function LoadingSkeleton() {
   );
 }
 
-/** App frame: the sidebar, and the routed page (or the loading / fatal-error state) beside it. */
+/** App frame: the glass sidebar, and the routed page (or the loading / fatal-error state) beside it. */
 export function Shell() {
   useShortcuts();
   usePaletteRequest();
