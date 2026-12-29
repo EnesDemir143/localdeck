@@ -1,5 +1,5 @@
 //! OS integration for macOS and Linux: signals, opening URLs/folders/editors/terminals, the
-//! user's real `PATH`, and spawning LocalDeck-managed commands.
+//! user's real `PATH`, spawning LocalDeck-managed commands, and the tray panel's window type.
 //!
 //! OS differences stay inside this module, behind pure command builders that take an `Os`
 //! value; callers never use `cfg`. Targets other than macOS/Linux compile to stubs that return
@@ -13,6 +13,7 @@ mod command;
 mod editors;
 #[cfg(unix)]
 mod managed;
+mod panel;
 mod process_ids;
 #[cfg(unix)]
 mod shell_path;
@@ -25,6 +26,7 @@ mod unsupported;
 
 #[cfg(unix)]
 pub use api::*;
+pub use panel::*;
 pub use process_ids::*;
 #[cfg(not(unix))]
 pub use unsupported::*;
