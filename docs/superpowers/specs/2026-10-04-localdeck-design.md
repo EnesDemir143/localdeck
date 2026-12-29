@@ -219,28 +219,24 @@ Restart is stop + managed start when a primary command exists. Handle failures e
 
 ## 9. Main UI
 
-Top-level navigation:
+A sidebar lists every project (running first, then stopped), followed by the places that are not a project:
 
 ```text
-Projects
 Ports
-────────
+Activity
 Settings
 ```
 
-There is no top-level Processes page.
+The page beside it shows the selected project or place. LocalDeck opens on the first running project. There is no top-level Processes page.
 
-### Projects
+### Sidebar rows
 
-Cards show:
+- the project's own icon, or a plain folder;
+- project name;
+- a problem or transition, or else its main port;
+- Start, for a stopped project with a start command.
 
-- project name/status;
-- concise stack;
-- important ports;
-- process count;
-- aggregated CPU/memory;
-- primary action;
-- overflow actions.
+Stack, metrics and every action are on the project's page. A right click on a row offers the actions that make sense right now.
 
 ### Project detail
 
@@ -248,8 +244,8 @@ Single scrollable information hierarchy:
 
 1. header/actions;
 2. overview;
-3. components;
-4. ports;
+3. ports;
+4. components;
 5. activity;
 6. collapsible process diagnostics.
 
@@ -269,6 +265,10 @@ Use `⌘K` macOS / `Ctrl+K` Linux.
 
 Expose actual actions: open/restart/stop/reveal/open URL/editor.
 
+### Other shortcuts
+
+Search (`⌘F`), the first nine projects (`⌘1`–`⌘9`) and Settings (`⌘,`), with `Ctrl` on Linux. The arrow keys walk the sidebar.
+
 ## 10. Tray
 
 Use a native Tauri tray/menu-bar item.
@@ -280,6 +280,10 @@ It should:
 - summarize running projects;
 - open LocalDeck;
 - quit LocalDeck.
+
+macOS: a left click opens a compact LocalDeck panel that does not activate the app; a right click opens the native menu.
+
+Linux: the native menu only.
 
 macOS and Linux tray behavior do not have to be pixel/interaction identical.
 
@@ -363,7 +367,8 @@ Before process signals, handle stale/disappearing PIDs and permission failures.
 
 ## 16. Performance
 
-- background scan target around 2 seconds;
+- scan target around 2 seconds while a window can be seen, around 10 seconds otherwise;
+- no web page kept in memory for a window that was closed a minute ago;
 - prevent unbounded overlapping scans;
 - cache project stack fingerprints;
 - no deep filesystem scan each tick;

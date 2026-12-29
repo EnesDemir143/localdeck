@@ -128,14 +128,14 @@ Supporting additional command sources is allowed only if it does not delay core 
 
 Required routes/surfaces:
 
-- Projects dashboard.
+- Sidebar with every project.
 - Project detail.
 - Global Ports screen.
 - Settings.
 - Command palette.
 - Native tray/menu-bar menu.
 
-Required dashboard states:
+Required project states:
 
 - Running.
 - Partial.

@@ -37,7 +37,7 @@ Use Vitest + React Testing Library (or the existing equivalent) for behavior, no
 
 At minimum test:
 
-- project cards render running/stopped states;
+- the sidebar lists running/stopped projects and their states;
 - search can match project names and ports;
 - project detail renders components/ports;
 - destructive force-kill requires explicit action;

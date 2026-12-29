@@ -2,58 +2,43 @@
 
 ## Navigation
 
-Keep top-level navigation deliberately small:
+One window, two panes:
+
+- the **sidebar** is always there: every project, then the places that are not a project (Ports, Activity, Settings);
+- the **page** beside it shows the selected project or place.
+
+LocalDeck opens on the first running project. There is no separate projects page and no top-level Processes page.
+
+## Sidebar
 
 ```text
-Projects
+Search                     ⌘K
+
+Running                     +
+  LocalDeck              1420
+  Anılarım               3000
+
+Stopped
+  HealthNode                ▷
+  XON CRM
+
 Ports
-────────
+Activity
 Settings
 ```
 
-There is no top-level Processes route in v0.1.
-
-## Projects dashboard
-
-`Projects` is the home/dashboard.
-
-Example information hierarchy:
-
-```text
-LocalDeck                                  Search / Command
-
-Running
-
-● LocalDeck
-  React · Tauri · Rust
-  :1420 · 4 processes
-  4.2% CPU · 286 MB
-  Open                                      Stop ···
-
-● Anılarım
-  Next.js · Bun
-  :3000 · :4000 · 5 processes
-  7.8% CPU · 620 MB
-  Open                                      Stop ···
-
-Stopped
-
-○ HealthNode
-○ XON CRM
-```
-
-### Card rules
+### Row rules
 
 Show:
 
-- project name/status;
-- concise technology summary;
-- main ports;
-- process count;
-- aggregate CPU and memory;
-- one primary action plus a compact overflow menu.
+- the project's own icon, found among its files, or a plain folder when it has none;
+- its name;
+- one thing worth knowing at a glance: a problem, a transition (Partial, Stopping…), or else the port its URL uses;
+- Start, on a stopped project that has a start command.
 
-Do not put full process tables, long raw commands, or dense charts on project cards.
+Everything else belongs to the project's page: no metrics, process lists or raw commands in the sidebar. Pinned projects come first in their group.
+
+A right click on a row offers what can be done with that project right now: open it, start, restart or stop it, pin, ignore or forget it.
 
 ## Project detail
 
@@ -63,39 +48,41 @@ Recommended order:
 
 1. Header/actions.
 2. Overview metrics.
-3. Components.
-4. Ports.
-5. Recent Activity.
-6. Collapsible Processes diagnostic section.
+3. Ports, while it runs.
+4. Components, while it runs.
+5. Launch profiles.
+6. Recent activity: the latest events, and a way to all of them.
+7. Collapsible Processes diagnostic section, while it runs.
 
 Example:
 
 ```text
-← Projects
+[icon]  LocalDeck                     [ Open ] [ Restart ] [ Stop ] [ ··· ]
+        ● Running  2h 31m  React · Tauri · Rust
+        ~/Projects/localdeck
 
-LocalDeck                                      ● Running
-React · Tauri · Rust
-~/Projects/localdeck
+4.2%     286 MB     4
+CPU      Memory     Processes
 
-[ Open ] [ Restart ] [ Stop ] [ ··· ]
+Address          http://localhost:1420
+Start command    bun run tauri dev                              [ Change… ]
 
-Ports             CPU             Memory
-:1420             4.2%            286 MB
+Ports
+localhost:1420   node · Frontend                                  [ Open ]
 
 Components
+▶ Frontend   Web                          1.2% CPU · 124 MB · 3 processes
+▶ Desktop    Desktop                      3.0% CPU · 138 MB · 1 process
 
-● Frontend
-  Vite · :1420                      124 MB
-
-● Desktop
-  Tauri                             138 MB
-
-Activity
-18:04  Vite started
-18:04  Port 1420 opened
+Recent activity
+Port 1420 opened                                                    18:04
 
 ▶ Processes (4)
 ```
+
+The main actions keep their place whatever the project is called or built with. While a project is stopping, Force Stop takes the place of Stop.
+
+A project without a start command is offered one, a click away: the script it is already running, or else one with a usual name such as `dev`.
 
 ## Global Ports screen
 
@@ -172,7 +159,7 @@ Force Kill must be visually/descriptively distinct from graceful termination.
 
 ## Search
 
-Dashboard search should match:
+Sidebar search should match:
 
 ```text
 localdeck
@@ -183,11 +170,6 @@ next
 ```
 
 ## Command palette
-
-Keyboard:
-
-- macOS: `⌘K`
-- Linux: `Ctrl+K`
 
 Examples:
 
@@ -202,15 +184,29 @@ Open Anılarım in Cursor
 
 A separate OS-global shortcut is optional.
 
+## Keyboard
+
+```text
+⌘K        command palette
+⌘F        search: the sidebar, or the ports while they are open
+⌘1 – ⌘9   the first nine projects, as listed
+↑ ↓       the row above or below in the sidebar
+⌘,        Settings
+```
+
+Linux uses `Ctrl` instead of `⌘`. Settings lists the shortcuts.
+
 ## Tray/menu bar
 
 ### macOS
 
 Use a native tray/menu-bar item as a glance/quick-action surface.
 
+A left click opens a compact LocalDeck panel in the app's own look: running projects with their ports or, like in the sidebar, what needs attention, quick actions on hover, and a few projects that can be started. It behaves like a menu: it never takes the user out of the app they are in, and it closes on `Esc` or a click elsewhere. A right click opens the native menu.
+
 ### Linux
 
-Use tray support where the environment supports it, but do not depend on identical left-click semantics across desktop environments.
+Use tray support where the environment supports it, but do not depend on identical left-click semantics across desktop environments. The native menu is the only tray surface.
 
 Tray content should remain compact:
 
@@ -249,14 +245,15 @@ Use shadcn/ui as primitives, not as a visual identity by itself.
 
 Direction:
 
-- compact;
-- native-feeling;
-- subtle borders;
+- compact: secondary details live in tooltips, but a page's main actions are always visible and named;
+- native-feeling: system glass behind the sidebar and the tray panel on macOS, opaque on Linux;
+- pages sit on a solid surface, so what is behind the window never makes them hard to read;
+- related rows share one block with hairlines between them; controls have small corner radii;
+- colour only where it says something: the project's own icon, status dots, warnings, and blue for links, the selection and the one main action;
+- no decoration: no gradients, no generated icons;
 - restrained shadows;
-- small/moderate radii;
 - light and dark themes;
 - system sans-serif for UI;
-- monospace for paths, commands, PIDs, and ports;
-- minimal decorative gradients/glassmorphism.
+- monospace for paths, commands, PIDs, and ports.
 
 The interface should feel closer to a focused developer utility than a marketing dashboard.
