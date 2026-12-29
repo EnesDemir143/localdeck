@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -12,20 +12,16 @@ export function ActionButton({
   label,
   icon: Icon,
   variant = "outline",
-  size = "sm",
   disabled = false,
   disabledReason,
   onClick,
-  children,
 }: {
   label: string;
-  icon?: LucideIcon;
-  variant?: "default" | "outline" | "destructive" | "ghost";
-  size?: "sm" | "xs";
+  icon: LucideIcon;
+  variant?: "default" | "outline" | "destructive";
   disabled?: boolean;
   disabledReason?: string;
   onClick: () => void;
-  children?: ReactNode;
 }) {
   const reasonId = useId();
   const explained = disabled && disabledReason !== undefined;
@@ -33,13 +29,13 @@ export function ActionButton({
     <Button
       type="button"
       variant={variant}
-      size={size}
+      size="sm"
       disabled={disabled}
       aria-describedby={explained ? reasonId : undefined}
       onClick={onClick}
     >
-      {Icon && <Icon aria-hidden />}
-      {children ?? label}
+      <Icon aria-hidden />
+      {label}
     </Button>
   );
   if (!explained) return button;
@@ -47,7 +43,7 @@ export function ActionButton({
     <>
       <Tooltip>
         <TooltipTrigger asChild>
-          <span tabIndex={0} className="inline-flex rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          <span tabIndex={0} className="inline-flex rounded-md outline-none focus-visible:ring-1 focus-visible:ring-ring/50">
             {button}
           </span>
         </TooltipTrigger>

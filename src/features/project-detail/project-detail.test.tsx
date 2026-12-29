@@ -103,7 +103,6 @@ describe("rendering", () => {
     expect(screen.getByRole("heading", { level: 1, name: "LocalDeck" })).toBeInTheDocument();
     expect(within(screen.getByRole("banner")).getByText("Running")).toBeInTheDocument();
     expect(screen.getByText(/Git root/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "← Projects" })).toBeInTheDocument();
 
     const components = within(screen.getByRole("region", { name: "Components" }));
     expect(components.getByText("Frontend")).toBeInTheDocument();
@@ -165,7 +164,6 @@ describe("rendering", () => {
   test("not-found state for an unknown or malformed project id", async () => {
     const { unmount } = await setup(runningProject(), [], "/projects/99");
     expect(screen.getByRole("heading", { name: "Project not found" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "← Projects" })).toHaveAttribute("href", "/");
     unmount();
     await setup(runningProject(), [], "/projects/abc");
     expect(screen.getByRole("heading", { name: "Project not found" })).toBeInTheDocument();
@@ -256,6 +254,7 @@ describe("header actions", () => {
     backend.reply("force_stop_project", { signaled: [100], failed: [] });
     const { user } = await setup(runningProject({ stopPending: true }));
     expect(screen.getByText("Stopping…")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Force Stop" }));
     const dialog = screen.getByRole("alertdialog");
     expect(within(dialog).getByText("Force stop LocalDeck?")).toBeInTheDocument();
@@ -269,9 +268,8 @@ describe("header actions", () => {
     await waitFor(() => expect(backend.callsTo("force_stop_project")).toEqual([{ projectId: 1 }]));
   });
 
-  test("overflow menu lists the remaining actions and Forget needs confirmation, then leaves the page", async () => {
+  test("overflow menu lists the remaining actions, and Forget needs confirmation", async () => {
     backend.reply("forget_project", undefined);
-    backend.reply("get_snapshot", makeSnapshot({ projects: [], updatedAt: 2_000_000_000_000 }));
     const { user } = await setup(makeProject({ id: 1, name: "LocalDeck" }));
     await user.click(screen.getByRole("button", { name: "More actions" }));
     expect(screen.getByRole("menuitem", { name: "Open Terminal" })).toBeInTheDocument();
@@ -280,19 +278,17 @@ describe("header actions", () => {
     expect(backend.callsTo("forget_project")).toHaveLength(0);
     await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Forget" }));
     await waitFor(() => expect(backend.callsTo("forget_project")).toEqual([{ projectId: 1 }]));
-    expect(await screen.findByText("Projects home")).toBeInTheDocument();
   });
 });
 
-describe("a project that disappears", () => {
-  test("turns into the not-found state with a way back", async () => {
+describe("a project that disappears while it is on screen", () => {
+  test("leads back to the start page", async () => {
     await setup(runningProject());
     expect(screen.getByRole("heading", { level: 1, name: "LocalDeck" })).toBeInTheDocument();
     act(() => {
       useRuntimeStore.getState().setSnapshot(makeSnapshot({ projects: [], updatedAt: 2_000_000_000_000 }));
     });
-    expect(screen.getByRole("heading", { name: "Project not found" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "← Projects" })).toBeInTheDocument();
+    expect(screen.getByText("Projects home")).toBeInTheDocument();
   });
 });
 

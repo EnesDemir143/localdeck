@@ -1,4 +1,5 @@
 import {
+  CircleStop,
   Code,
   Copy,
   CornerDownRight,
@@ -12,7 +13,6 @@ import {
   Play,
   RefreshCw,
   RotateCw,
-  Square,
   Terminal,
   Trash2,
   type LucideIcon,
@@ -234,7 +234,7 @@ export function getProjectActions(
       id: "stop",
       group: "lifecycle",
       label: "Stop",
-      icon: Square,
+      icon: CircleStop,
       disabled: stopped,
       disabledReason: stopped ? NOT_RUNNING : undefined,
       run: async () => {

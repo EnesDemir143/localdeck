@@ -1,9 +1,8 @@
 import { SearchX } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Navigate, useParams } from "react-router";
 import { EmptyState } from "@/components/shared/empty-state";
 import { getProjectActions } from "@/lib/project-actions";
-import { getSnapshot } from "@/lib/tauri";
 import {
   selectPortsForProject,
   selectProjectById,
@@ -27,18 +26,12 @@ function ProjectNotFound() {
     <EmptyState
       icon={SearchX}
       title="Project not found"
-      description="It may have been forgotten, or the link is out of date."
-      action={
-        <Link to="/" className="text-sm underline underline-offset-2 hover:text-foreground">
-          ← Projects
-        </Link>
-      }
+      description="It may have been forgotten, or the link is out of date. Pick another one in the sidebar."
     />
   );
 }
 
 function ProjectDetail({ project }: { project: Project }) {
-  const navigate = useNavigate();
   const ports = useRuntimeStore(selectPortsForProject(project.id));
   const defaultEditorId = useRuntimeStore(selectSettings)?.preferredEditor ?? null;
   const { editors } = useEditors();
@@ -50,29 +43,9 @@ function ProjectDetail({ project }: { project: Project }) {
   );
   const openSettings = useCallback(() => setSettingsOpen(true), []);
 
-  // `run()` of the Forget action never rejects, so ask the backend whether the project is
-  // really gone before leaving; a failed forget keeps the user here (its toast already showed).
-  const afterForget = useCallback(() => {
-    getSnapshot().then(
-      (snapshot) => {
-        if (snapshot.projects.some((candidate) => candidate.id === project.id)) return;
-        useRuntimeStore.getState().setSnapshot(snapshot);
-        void navigate("/", { replace: true });
-      },
-      () => {
-        // The next runtime update shows the "Project not found" state if the forget went through.
-      },
-    );
-  }, [navigate, project.id]);
-
   return (
     <div className="flex flex-col gap-5">
-      <ProjectHeader
-        project={project}
-        actions={actions}
-        onOpenSettings={openSettings}
-        onForgotten={afterForget}
-      />
+      <ProjectHeader project={project} actions={actions} onOpenSettings={openSettings} />
       <AttentionList projectId={project.id} items={project.attention} />
       <OverviewSection project={project} ports={ports} actions={actions} onChooseCommand={openSettings} />
       <LaunchProfilesSection project={project} />
@@ -90,6 +63,10 @@ export function ProjectDetailPage() {
   const { projectId: param } = useParams<{ projectId: string }>();
   const projectId = param !== undefined && /^\d+$/.test(param) ? Number(param) : null;
   const project = useRuntimeStore(selectProjectById(projectId));
-  if (!project) return <ProjectNotFound />;
-  return <ProjectDetail key={project.id} project={project} />;
+  const [shown, setShown] = useState<number | null>(null);
+  if (project && project.id !== shown) setShown(project.id);
+  if (project) return <ProjectDetail key={project.id} project={project} />;
+  // It was forgotten while it was on screen: here, in the sidebar or from the palette.
+  if (projectId !== null && projectId === shown) return <Navigate to="/" replace />;
+  return <ProjectNotFound />;
 }

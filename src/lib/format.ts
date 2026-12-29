@@ -138,3 +138,8 @@ export function formatListCount(shown: number, total: number, noun: string): str
   const all = `${total} ${noun}${total === 1 ? "" : "s"}`;
   return shown === total ? all : `${shown} of ${all}`;
 }
+
+/** `/Users/ada/code/app` → `~/code/app`. For display only; show the full path in a tooltip. */
+export function shortenHome(path: string): string {
+  return path.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~");
+}

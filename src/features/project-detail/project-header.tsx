@@ -1,9 +1,8 @@
 import { Ellipsis, ExternalLink, FolderOpen, Play, RotateCw, Settings2 } from "lucide-react";
-import { Fragment, useState } from "react";
-import { Link } from "react-router";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { useState } from "react";
+import { ActionItems } from "@/components/shared/action-items";
 import { CopyButton } from "@/components/shared/copy-button";
-import { Mono } from "@/components/shared/mono";
+import { ProjectIcon } from "@/components/shared/project-icon";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,12 +12,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { ProjectAction, ProjectActionGroup, ProjectActionId } from "@/lib/project-actions";
+import { useConfirmedActions } from "@/hooks/use-confirmed-actions";
+import { shortenHome } from "@/lib/format";
+import type { ProjectAction, ProjectActionId } from "@/lib/project-actions";
 import type { Project } from "@/types";
 import { ActionButton } from "./action-button";
 import { FreePortDialog, type FreePortMode } from "./free-port-dialog";
 import { ROOT_KIND_LABEL } from "./labels";
 import { LifecycleMenu } from "./lifecycle-menu";
+import { Uptime } from "./uptime";
 
 /** Shown as header buttons (per state) or beside the path, so they stay out of the overflow menu. */
 const ALWAYS_OUTSIDE_MENU: ReadonlySet<ProjectActionId> = new Set([
@@ -32,11 +34,11 @@ const ALWAYS_OUTSIDE_MENU: ReadonlySet<ProjectActionId> = new Set([
 /** Profile start/restart live in the Start / Restart split menu instead of the overflow menu. */
 const isProfileAction = (action: ProjectAction) => action.profileId !== undefined;
 
-const GROUP_ORDER: readonly ProjectActionGroup[] = ["open", "lifecycle", "manage"];
-
 function stackLine(project: Project): string {
   const parts = project.stack.map((tag) => tag.label);
-  if (project.packageManager) parts.push(project.packageManager);
+  // Bun is both a stack and a package manager; say it once.
+  const manager = project.packageManager;
+  if (manager && !parts.some((part) => part.toLowerCase() === manager)) parts.push(manager);
   return parts.join(" · ");
 }
 
@@ -44,16 +46,12 @@ export function ProjectHeader({
   project,
   actions,
   onOpenSettings,
-  onForgotten,
 }: {
   project: Project;
   actions: readonly ProjectAction[];
   onOpenSettings: () => void;
-  /** Called after the Forget action's `run()` settles (success is checked by the caller). */
-  onForgotten: () => void;
 }) {
-  const [confirmId, setConfirmId] = useState<ProjectActionId | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const { invoke, dialog } = useConfirmedActions();
   const [freePort, setFreePort] = useState<{ mode: FreePortMode; profileId: string | null } | null>(null);
   const [freePortOpen, setFreePortOpen] = useState(false);
 
@@ -63,25 +61,6 @@ export function ProjectHeader({
   };
 
   const byId = (id: ProjectActionId) => actions.find((action) => action.id === id);
-  const confirming = confirmId ? byId(confirmId) : undefined;
-
-  const invoke = (action: ProjectAction | undefined) => {
-    if (!action || action.disabled) return;
-    if (action.confirm) {
-      setConfirmId(action.id);
-      setConfirmOpen(true);
-      return;
-    }
-    void action.run();
-  };
-
-  const confirmed = async () => {
-    if (!confirming) return;
-    const { id, run } = confirming;
-    await run();
-    if (id === "forget") onForgotten();
-  };
-
   const stopped = project.runtimeStatus === "stopped";
   const start = byId("start");
   const openUrl = byId("open-url");
@@ -96,53 +75,54 @@ export function ProjectHeader({
     (action) =>
       !ALWAYS_OUTSIDE_MENU.has(action.id) && !isProfileAction(action) && !(showOpen && action.id === "open-url"),
   );
-  const groups = GROUP_ORDER.map((group) => menuActions.filter((action) => action.group === group)).filter(
-    (group) => group.length > 0,
-  );
 
   const stack = stackLine(project);
 
   return (
-    <header className="space-y-2">
-      <Link
-        to="/"
-        className="inline-flex text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 rounded-sm"
-      >
-        ← Projects
-      </Link>
-
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="min-w-0 truncate text-lg font-semibold tracking-tight">{project.name}</h1>
-            <StatusBadge
-              status={project.runtimeStatus}
-              stopPending={project.stopPending}
-              attention={project.attention.length > 0}
-            />
-            {project.overrides.autoRestart && (
-              <span className="text-xs text-muted-foreground" title="Restarts LocalDeck-started commands if they crash">
-                Auto-restart on
+    <header>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        {/* Whatever has to give way in here, the actions beside it stay where they are. */}
+        <div className="flex min-w-0 flex-1 basis-80 items-center gap-3.5">
+          <ProjectIcon projectId={project.id} className="size-14" />
+          <div className="min-w-0 space-y-0.5">
+            <h1 className="truncate text-xl font-bold tracking-tight" title={project.name}>
+              {project.name}
+            </h1>
+            <div className="flex flex-wrap items-center gap-x-2.5 text-xs text-muted-foreground">
+              <StatusBadge
+                status={project.runtimeStatus}
+                stopPending={project.stopPending}
+                attention={project.attention.length > 0}
+              />
+              {!stopped && <Uptime project={project} />}
+              {project.overrides.autoRestart && (
+                <span title="Restarts LocalDeck-started commands if they crash">Auto-restart on</span>
+              )}
+              {stack && (
+                <span className="min-w-0 truncate" title={stack}>
+                  {stack}
+                </span>
+              )}
+            </div>
+            <div className="flex min-w-0 items-center text-xs text-muted-foreground">
+              <span className="mr-1 min-w-0 truncate" title={project.rootPath}>
+                {shortenHome(project.rootPath)}
               </span>
-            )}
-          </div>
-          {stack && <p className="text-muted-foreground">{stack}</p>}
-          <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
-            <Mono className="min-w-0 break-all text-muted-foreground">{project.rootPath}</Mono>
-            <CopyButton value={project.rootPath} label="Copy path" />
-            {openFolder && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                className="text-muted-foreground"
-                onClick={() => invoke(openFolder)}
-              >
-                <FolderOpen aria-hidden />
-                Open folder
-              </Button>
-            )}
-            <span className="text-xs text-muted-foreground/80">· {ROOT_KIND_LABEL[project.rootKind]}</span>
+              <CopyButton value={project.rootPath} label="Copy path" />
+              {openFolder && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Open folder"
+                  title="Open folder"
+                  onClick={() => invoke(openFolder)}
+                >
+                  <FolderOpen aria-hidden />
+                </Button>
+              )}
+              <span className="ml-1 shrink-0">{ROOT_KIND_LABEL[project.rootKind]}</span>
+            </div>
           </div>
         </div>
 
@@ -198,7 +178,7 @@ export function ProjectHeader({
               )}
             </div>
           )}
-          {!stopped && stop && (
+          {!stopped && !project.stopPending && stop && (
             <ActionButton
               label="Stop"
               icon={stop.icon}
@@ -220,31 +200,12 @@ export function ProjectHeader({
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" size="icon-sm" aria-label="More actions">
+              <Button type="button" variant="ghost" size="icon-sm" aria-label="More actions">
                 <Ellipsis aria-hidden />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              {groups.map((group, index) => (
-                <Fragment key={group[0].group}>
-                  {index > 0 && <DropdownMenuSeparator />}
-                  {group.map((action) => (
-                    <DropdownMenuItem
-                      key={action.id}
-                      variant={action.destructive ? "destructive" : "default"}
-                      disabled={action.disabled}
-                      title={action.disabled ? action.disabledReason : undefined}
-                      onSelect={() => invoke(action)}
-                    >
-                      <action.icon aria-hidden />
-                      <span className="min-w-0 flex-1 truncate">{action.label}</span>
-                      {action.disabled && action.disabledReason && (
-                        <span className="sr-only">{action.disabledReason}</span>
-                      )}
-                    </DropdownMenuItem>
-                  ))}
-                </Fragment>
-              ))}
+              <ActionItems actions={menuActions} onInvoke={invoke} />
               {!hasProfiles && (stopped ? start : restart) && (
                 <>
                   <DropdownMenuSeparator />
@@ -277,17 +238,7 @@ export function ProjectHeader({
         />
       )}
 
-      {confirming?.confirm && (
-        <ConfirmDialog
-          open={confirmOpen}
-          onOpenChange={setConfirmOpen}
-          title={confirming.confirm.title}
-          description={confirming.confirm.description}
-          confirmLabel={confirming.confirm.confirmLabel}
-          destructive={confirming.destructive}
-          onConfirm={confirmed}
-        />
-      )}
+      {dialog}
     </header>
   );
 }

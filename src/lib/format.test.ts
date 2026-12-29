@@ -6,6 +6,7 @@ import {
   formatDateTime,
   formatDuration,
   formatPortList,
+  shortenHome,
   formatProcessCount,
   formatRelative,
   formatTime,
@@ -126,5 +127,13 @@ describe("ports and counts", () => {
     expect(formatProcessCount(1)).toBe("1 process");
     expect(formatProcessCount(0)).toBe("0 processes");
     expect(formatProcessCount(4)).toBe("4 processes");
+  });
+});
+
+describe("shortenHome", () => {
+  test("abbreviates home directories on macOS and Linux, nothing else", () => {
+    expect(shortenHome("/Users/ada/code/app")).toBe("~/code/app");
+    expect(shortenHome("/home/ada")).toBe("~");
+    expect(shortenHome("/opt/home/ada")).toBe("/opt/home/ada");
   });
 });
