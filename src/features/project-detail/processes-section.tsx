@@ -1,8 +1,7 @@
-import { ChevronRight, Copy, Ellipsis, FolderOpen, OctagonX, Square } from "lucide-react";
+import { ChevronRight, CircleStop, Copy, Ellipsis, FolderOpen, OctagonX } from "lucide-react";
 import { memo, useCallback, useMemo, useState } from "react";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Mono } from "@/components/shared/mono";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
@@ -102,25 +101,15 @@ const ProcessRow = memo(function ProcessRow({
       <TableCell className="tabular-nums">{hidden ? DASH : formatBytes(process.memoryBytes)}</TableCell>
       <TableCell className="tabular-nums">{formatUptime(process.startedAt, now)}</TableCell>
       <TableCell>
-        <Badge
-          variant="outline"
+        <span
           title={ACCESS_HINT[process.accessLevel]}
-          className={cn(
-            process.accessLevel === "partial" && "border-warning/40 text-warning",
-            hidden && "text-muted-foreground",
-          )}
+          className={cn(process.accessLevel === "partial" && "text-warning", hidden && "text-muted-foreground")}
         >
           {ACCESS_LABEL[process.accessLevel]}
-        </Badge>
+        </span>
       </TableCell>
       <TableCell>
-        <Badge
-          variant="outline"
-          title={ORIGIN_LABEL[process.origin]}
-          className={cn(process.origin === "localDeckManaged" && "border-primary/40 text-primary")}
-        >
-          {ORIGIN_SHORT_LABEL[process.origin]}
-        </Badge>
+        <span title={ORIGIN_LABEL[process.origin]}>{ORIGIN_SHORT_LABEL[process.origin]}</span>
       </TableCell>
       <TableCell>
         <Tooltip>
@@ -139,7 +128,7 @@ const ProcessRow = memo(function ProcessRow({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuItem onSelect={() => actions.onTerminate(process)}>
-              <Square aria-hidden />
+              <CircleStop aria-hidden />
               Terminate
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => actions.onCopyCommand(process)}>
@@ -190,16 +179,16 @@ function ProcessTable({ processes }: { processes: readonly ProcessInfo[] }) {
   const limited = processes.some((process) => process.accessLevel !== "full");
 
   if (processes.length === 0) {
-    return <p className="px-1 py-2 text-muted-foreground">No processes are running for this project.</p>;
+    return <p className="text-muted-foreground">No processes are running for this project.</p>;
   }
 
   return (
     <div className="space-y-2">
       {limited && <p className="text-xs text-muted-foreground">{LIMITED_ACCESS_HINT}</p>}
-      <div className="rounded-lg border">
+      <div className="panel px-1.5">
         <Table className="text-xs">
           <TableHeader>
-            <TableRow className="text-muted-foreground hover:bg-transparent">
+            <TableRow className="hover:bg-transparent">
               <TableHead>PID</TableHead>
               <TableHead>PPID</TableHead>
               <TableHead>Name</TableHead>
@@ -255,14 +244,18 @@ export const ProcessesSection = memo(function ProcessesSection({
   return (
     <section aria-label="Process diagnostics">
       <Collapsible open={expanded} onOpenChange={(open) => setExpanded(projectId, open)} className="space-y-2">
-        <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        <h2 className="text-xs font-medium text-muted-foreground">
           <CollapsibleTrigger asChild>
             <button
               type="button"
-              className="-ml-1 inline-flex items-center gap-1 rounded-sm px-1 py-0.5 uppercase outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="-ml-1 inline-flex items-center gap-1 rounded-sm px-1 py-0.5 outline-none focus-visible:ring-1 focus-visible:ring-ring/50"
             >
-              <ChevronRight aria-hidden className={cn("size-3.5 transition-transform", expanded && "rotate-90")} />
-              Processes ({processes.length})
+              <ChevronRight
+                aria-hidden
+                className={cn("size-3.5 transition-transform", expanded && "rotate-90")}
+              />
+              Processes{" "}
+              <span className="font-normal opacity-70 tabular-nums">({processes.length})</span>
             </button>
           </CollapsibleTrigger>
         </h2>
