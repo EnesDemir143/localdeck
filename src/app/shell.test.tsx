@@ -120,6 +120,19 @@ describe("routing", () => {
     act(() => backend.emit("ui://open-project", 2));
     expect(await screen.findByRole("heading", { level: 1, name: "Beta" })).toBeInTheDocument();
   });
+
+  test("a page opened from a scrolled one starts at the top", async () => {
+    backendReturns(makeSnapshot({ projects: [alpha, beta] }));
+    const { user } = renderApp();
+    await screen.findByRole("heading", { level: 1, name: "Alpha" });
+    const main = screen.getByRole("main");
+    main.scrollTop = 300;
+    expect(main.scrollTop).toBe(300);
+
+    await user.click(screen.getByRole("link", { name: "Beta" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Beta" })).toBeInTheDocument();
+    expect(main.scrollTop).toBe(0);
+  });
 });
 
 describe("backend events", () => {

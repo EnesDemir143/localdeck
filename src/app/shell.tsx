@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { Outlet } from "react-router";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { Outlet, useLocation } from "react-router";
 import { CommandPalette } from "@/features/command-palette/CommandPalette";
 import { ErrorState } from "@/components/shared/error-state";
 import { LimitedAccessBanner } from "@/components/shared/limited-access-banner";
@@ -26,6 +26,16 @@ function useGlobalPaletteShortcut() {
   }, [platform, togglePalette]);
 }
 
+/** Every page scrolls inside the same `<main>`: start each one at the top, not at the previous page's offset. */
+function useScrollReset() {
+  const { pathname } = useLocation();
+  const scroller = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [pathname]);
+  return scroller;
+}
+
 function LoadingSkeleton() {
   return (
     <div role="status" aria-label="Loading projects" className="space-y-5">
@@ -42,6 +52,7 @@ function LoadingSkeleton() {
 /** App frame: the sidebar, and the routed page (or the loading / fatal-error state) beside it. */
 export function Shell() {
   useGlobalPaletteShortcut();
+  const scroller = useScrollReset();
   const status = useRuntimeStore((state) => state.status);
   const error = useRuntimeStore((state) => state.error);
   const retry = useRetryBootstrap();
@@ -52,7 +63,7 @@ export function Shell() {
       <div className="flex min-w-0 flex-1 flex-col bg-content">
         {/* Only a handle to move the window by; pages scroll below it. */}
         <div data-tauri-drag-region className="h-6 shrink-0" />
-        <main className="min-h-0 flex-1 overflow-y-auto">
+        <main ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-7 pb-10">
             {status === "loading" && <LoadingSkeleton />}
             {status === "error" && error && <ErrorState error={error} onRetry={retry} retryLabel="Retry" />}
