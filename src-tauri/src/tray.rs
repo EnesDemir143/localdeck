@@ -6,7 +6,7 @@
 use crate::error::{AppError, ErrorPayload};
 use crate::models::{AppSnapshot, Project, ProjectId, RuntimeStatus};
 use crate::services::runtime::Runtime;
-use crate::{ACTION_FAILED_EVENT, OPEN_PROJECT_EVENT};
+use crate::{windows, ACTION_FAILED_EVENT};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::image::Image;
@@ -213,33 +213,6 @@ pub fn is_available(app: &AppHandle) -> bool {
         .is_some_and(|state| state.available.load(Ordering::Relaxed))
 }
 
-pub fn show_main_window(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
-    sync_window_state(app);
-}
-
-/// Re-read whether the window is visible (and not minimized) and tell the
-/// scanner. When it becomes visible the UI gets the cached snapshot right away
-/// plus a fresh scan, instead of waiting for the slow background cadence.
-pub fn sync_window_state(app: &AppHandle) {
-    let Some(runtime) = app.try_state::<Arc<Runtime>>() else {
-        return;
-    };
-    let active = app
-        .get_webview_window("main")
-        .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
-    let was = runtime.pacing.window_active();
-    runtime.pacing.set_window_active(active);
-    if active && !was {
-        let _ = app.emit(crate::RUNTIME_EVENT, &*runtime.snapshot());
-        runtime.request_scan();
-    }
-}
-
 /// Hovering or clicking the tray icon: the menu is probably about to open, so
 /// scan now and keep a medium cadence for a while.
 fn tray_interacted(app: &AppHandle) {
@@ -285,8 +258,7 @@ fn build_menu(app: &AppHandle, model: &[MenuEntry]) -> tauri::Result<Menu<tauri:
 /// UI (`ui://action-failed`) and as a native notification.
 fn run_action(app: &AppHandle, project: ProjectId, action: TrayAction) {
     if action == TrayAction::Details {
-        show_main_window(app);
-        let _ = app.emit(OPEN_PROJECT_EVENT, project);
+        windows::show_project(app, project);
         return;
     }
     let Some(runtime) = app.try_state::<Arc<Runtime>>().map(|s| (*s).clone()) else {
@@ -319,7 +291,7 @@ fn report_failure(app: &AppHandle, runtime: &Runtime, project: ProjectId, error:
 
 fn handle_menu_event(app: &AppHandle, id: &str) {
     match id {
-        ID_OPEN => show_main_window(app),
+        ID_OPEN => windows::show_main(app),
         ID_QUIT => app.exit(0),
         other => {
             if let Some((project, action)) = parse_action_id(other) {

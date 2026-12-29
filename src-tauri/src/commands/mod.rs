@@ -8,6 +8,7 @@ mod processes;
 mod projects;
 mod settings;
 mod transfer;
+mod windows;
 
 pub use actions::*;
 pub use activity::*;
@@ -15,6 +16,7 @@ pub use processes::*;
 pub use projects::*;
 pub use settings::*;
 pub use transfer::*;
+pub use windows::*;
 
 use crate::error::{AppError, AppResult};
 use crate::services::runtime::Runtime;

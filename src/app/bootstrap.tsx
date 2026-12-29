@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { usePlatform } from "@/hooks/use-platform";
+import { pageVisibilityChanged } from "@/lib/tauri";
 import { useRuntimeBootstrap } from "./use-runtime-bootstrap";
 
 const RetryContext = createContext<(() => void) | null>(null);
@@ -20,6 +21,16 @@ export function RuntimeBootstrap({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.dataset.platform = platform;
   }, [platform]);
+
+  // While nobody can see the page the backend scans slowly and sends nothing.
+  useEffect(() => {
+    const report = () => {
+      // Not worth a message: at worst the page keeps being updated.
+      pageVisibilityChanged(document.visibilityState === "visible").catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", report);
+    return () => document.removeEventListener("visibilitychange", report);
+  }, []);
 
   return <RetryContext value={retry}>{children}</RetryContext>;
 }

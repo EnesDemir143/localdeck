@@ -182,6 +182,12 @@ export const openProcessCwd = (pid: number): Promise<void> =>
 export const dismissAttention = (projectId: number, attentionId: string): Promise<void> =>
   call("dismiss_attention", { projectId, attentionId });
 
+/* ── Window ────────────────────────────────────────────────────────────── */
+
+/** The main window's page came into sight, or went out of it: covered, on another desktop… */
+export const pageVisibilityChanged = (visible: boolean): Promise<void> =>
+  call("page_visibility_changed", { visible });
+
 /* ── Events (Rust → React) ─────────────────────────────────────────────── */
 
 async function subscribe<T>(

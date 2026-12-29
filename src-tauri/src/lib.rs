@@ -14,6 +14,7 @@ pub mod platform;
 pub mod services;
 pub mod shortcut;
 pub mod tray;
+pub mod windows;
 
 use engine::project_detector::DetectorConfig;
 use engine::Engine;
@@ -22,10 +23,10 @@ use persistence::Database;
 use services::runtime::Runtime;
 use services::scanner::{spawn_scanner, Scanner};
 use std::sync::Arc;
-use tauri::{Emitter, Manager, WindowEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
-/// Full `AppSnapshot` payload, emitted after every scan (~2 s).
+/// Full `AppSnapshot` payload, emitted after a scan (~2 s) while the main window can be seen.
 pub const RUNTIME_EVENT: &str = "runtime://updated";
 /// Project id payload, emitted when a tray project entry is chosen.
 pub const OPEN_PROJECT_EVENT: &str = "ui://open-project";
@@ -108,30 +109,31 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let alerts = runtime.clone();
     let pacing = runtime.clone();
     spawn_scanner(runtime, scanner, move |snapshot| {
-        // Nobody renders the snapshot while the window is hidden; skip the
+        // Nobody renders the snapshot while no window is on screen; skip the
         // serialisation and IPC. The tray and notifications still update.
         if pacing.pacing.window_active() {
-            if let Err(err) = emitter.emit(RUNTIME_EVENT, &*snapshot) {
+            if let Err(err) = tauri::Emitter::emit(&emitter, RUNTIME_EVENT, &*snapshot) {
                 tracing::warn!(%err, "could not emit runtime update");
             }
         }
         tray::refresh(&emitter, &snapshot);
         notify::deliver(&emitter, &alerts.drain_notifications());
+        windows::release_unused(&emitter);
     })?;
 
-    // Launched at login (`--hidden`) with a tray: stay out of the way.
+    // Launched at login (`--hidden`) with a tray: stay out of the way, without a window at all.
     let start_hidden = std::env::args().any(|arg| arg == "--hidden");
-    if !(start_hidden && tray_ok) {
-        tray::show_main_window(&handle);
+    if start_hidden && tray_ok {
+        windows::sync(&handle);
     } else {
-        // Tray-only start: begin on the slow background cadence.
-        tray::sync_window_state(&handle);
+        windows::show_main(&handle);
     }
     Ok(())
 }
 
 /// The complete IPC surface. Every entry is a narrow, task-specific command.
 pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+    let builder = builder.manage(windows::Windows::default());
     builder.invoke_handler(tauri::generate_handler![
         commands::get_snapshot,
         commands::get_settings,
@@ -168,6 +170,7 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
         commands::import_overrides,
         commands::list_activity,
         commands::clear_activity,
+        commands::page_visibility_changed,
     ])
 }
 
@@ -180,24 +183,24 @@ pub fn run() {
             Some(vec!["--hidden"]),
         ))
         .plugin(shortcut::plugin())
+        .plugin(windows::memory())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(setup)
         .on_window_event(|window, event| {
-            if window.label() != "main" {
-                return;
-            }
-            match event {
+            let app = window.app_handle();
+            match (window.label(), event) {
                 // Closing the window keeps LocalDeck scanning from the tray.
-                WindowEvent::CloseRequested { api, .. } => {
-                    if tray::is_available(window.app_handle()) {
-                        api.prevent_close();
-                        let _ = window.hide();
-                        tray::sync_window_state(window.app_handle());
-                    }
+                (windows::MAIN, WindowEvent::CloseRequested { api, .. })
+                    if tray::is_available(app) =>
+                {
+                    api.prevent_close();
+                    windows::close_main(app);
                 }
-                WindowEvent::Focused(_) | WindowEvent::Resized(_) => {
-                    tray::sync_window_state(window.app_handle());
+                // One that has the keyboard can be seen, whatever its page said last.
+                (windows::MAIN, WindowEvent::Focused(true)) => windows::set_covered(app, false),
+                (windows::MAIN, WindowEvent::Focused(false) | WindowEvent::Resized(_)) => {
+                    windows::sync(app);
                 }
                 _ => {}
             }
@@ -205,12 +208,13 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building LocalDeck");
 
-    app.run(|handle, event| {
+    app.run(|handle, event| match event {
+        // The last window is gone, but the tray is still there.
+        RunEvent::ExitRequested {
+            code: None, api, ..
+        } if tray::is_available(handle) => api.prevent_exit(),
         #[cfg(target_os = "macos")]
-        if let tauri::RunEvent::Reopen { .. } = event {
-            tray::show_main_window(handle);
-        }
-        #[cfg(not(target_os = "macos"))]
-        let _ = (handle, event);
+        RunEvent::Reopen { .. } => windows::show_main(handle),
+        _ => {}
     });
 }

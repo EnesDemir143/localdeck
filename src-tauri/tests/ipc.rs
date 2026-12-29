@@ -260,6 +260,15 @@ fn stop_report_and_forget_counts_have_the_documented_shapes() {
 }
 
 #[test]
+fn a_page_nobody_can_see_does_not_keep_the_scanner_at_full_speed() {
+    let h = harness();
+    for visible in [false, true] {
+        call(&h, "page_visibility_changed", json!({ "visible": visible })).unwrap();
+        assert_eq!(h.runtime.pacing.window_active(), visible);
+    }
+}
+
+#[test]
 fn settings_round_trip_through_the_full_object_contract() {
     let h = harness();
     let settings = call(&h, "get_settings", json!({})).unwrap();

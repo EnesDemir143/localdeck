@@ -1,9 +1,9 @@
 //! Global shortcut that summons the command palette.
 
 use crate::error::{AppError, AppResult};
-use crate::OPEN_PALETTE_EVENT;
+use crate::windows;
 use std::str::FromStr;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 const MODIFIERS: &[(&str, &str)] = &[
@@ -97,12 +97,9 @@ pub fn plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri_plugin_global_shortcut::Builder::new()
         .with_handler(|app, _shortcut, event| {
             if event.state == ShortcutState::Pressed {
-                if let Some(window) = tauri::Manager::get_webview_window(app, "main") {
-                    let _ = window.unminimize();
-                    let _ = window.show();
-                    let _ = window.set_focus();
-                }
-                let _ = app.emit(OPEN_PALETTE_EVENT, ());
+                let handle = app.clone();
+                // Linux reports shortcuts on a thread of its own.
+                let _ = app.run_on_main_thread(move || windows::show_palette(&handle));
             }
         })
         .build()

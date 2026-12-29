@@ -1,13 +1,26 @@
-import { useLayoutEffect, useRef } from "react";
-import { Outlet, useLocation } from "react-router";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { Outlet, useLocation, useNavigate } from "react-router";
 import { CommandPalette } from "@/features/command-palette/CommandPalette";
 import { ErrorState } from "@/components/shared/error-state";
 import { LimitedAccessBanner } from "@/components/shared/limited-access-banner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRuntimeStore } from "@/stores/runtime-store";
+import { useUiStore } from "@/stores/ui-store";
 import { useRetryBootstrap } from "./bootstrap";
 import { Sidebar } from "./sidebar";
 import { useShortcuts } from "./use-shortcuts";
+
+/** A window the global shortcut had to create first has `?palette` in its address. */
+function usePaletteRequest() {
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const setPaletteOpen = useUiStore((state) => state.setPaletteOpen);
+  useEffect(() => {
+    if (!new URLSearchParams(search).has("palette")) return;
+    setPaletteOpen(true);
+    void navigate(pathname, { replace: true });
+  }, [pathname, search, navigate, setPaletteOpen]);
+}
 
 /** Every page scrolls inside the same `<main>`: start each one at the top, not at the previous page's offset. */
 function useScrollReset() {
@@ -35,6 +48,7 @@ function LoadingSkeleton() {
 /** App frame: the sidebar, and the routed page (or the loading / fatal-error state) beside it. */
 export function Shell() {
   useShortcuts();
+  usePaletteRequest();
   const scroller = useScrollReset();
   const status = useRuntimeStore((state) => state.status);
   const error = useRuntimeStore((state) => state.error);

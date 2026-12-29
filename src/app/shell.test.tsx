@@ -259,6 +259,35 @@ describe("window shortcuts", () => {
   });
 });
 
+describe("the window itself", () => {
+  test("one the global shortcut had to create opens with the palette, on the page it asks for", async () => {
+    backendReturns(makeSnapshot({ projects: [alpha, beta] }));
+    renderApp("/projects/2?palette");
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Beta", hidden: true })).toBeInTheDocument();
+    act(() => useUiStore.getState().setPaletteOpen(false));
+    expect(useUiStore.getState().paletteOpen).toBe(false);
+  });
+
+  test("the backend is told whether anybody can see the page", async () => {
+    backendReturns();
+    renderApp();
+    await screen.findByRole("heading", { name: HOME });
+    const show = (state: DocumentVisibilityState) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    };
+    try {
+      show("hidden");
+      show("visible");
+    } finally {
+      // Back to the DOM's own getter.
+      Reflect.deleteProperty(document, "visibilityState");
+    }
+    expect(backend.callsTo("page_visibility_changed")).toEqual([{ visible: false }, { visible: true }]);
+  });
+});
+
 describe("platform and limited access", () => {
   test("the scanner's platform is mirrored onto <html data-platform>", async () => {
     backendReturns(makeSnapshot({ scanner: makeScanner({ platform: "linux" }) }));
