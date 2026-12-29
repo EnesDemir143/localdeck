@@ -7,7 +7,6 @@ export { LimitedAccessBanner } from "./limited-access-banner";
 export { MetricsInline } from "./metrics-inline";
 export { Mono } from "./mono";
 export { PageHeader } from "./page-header";
-export { PortChips } from "./port-chips";
 export { ProjectIcon } from "./project-icon";
 export { ProjectNote } from "./project-note";
 export { SectionHeader } from "./section-header";

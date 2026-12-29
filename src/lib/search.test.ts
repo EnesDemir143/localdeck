@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { makeAttention, makeComponent, makePort, makeProject } from "@/test/fixtures";
-import { matchesStatusFilter, matchProject } from "./search";
+import { makeComponent, makePort, makeProject } from "@/test/fixtures";
+import { matchProject } from "./search";
 
 const localdeck = makeProject({
   id: 1,
@@ -88,24 +88,5 @@ describe("matchProject", () => {
 
   test("does not special-case ignored projects (callers filter them first)", () => {
     expect(matchProject({ ...localdeck, ignored: true }, [], "localdeck")).toBe(true);
-  });
-});
-
-describe("matchesStatusFilter", () => {
-  const running = makeProject({ runtimeStatus: "running" });
-  const partial = makeProject({ runtimeStatus: "partial" });
-  const stopped = makeProject({ runtimeStatus: "stopped" });
-  const stoppedWithAttention = makeProject({ runtimeStatus: "stopped", attention: [makeAttention()] });
-
-  test("running includes partial; stopped is only stopped", () => {
-    expect([running, partial, stopped].map((p) => matchesStatusFilter(p, "running"))).toEqual([true, true, false]);
-    expect([running, partial, stopped].map((p) => matchesStatusFilter(p, "stopped"))).toEqual([false, false, true]);
-  });
-
-  test("attention is orthogonal to runtime status", () => {
-    expect(matchesStatusFilter(stoppedWithAttention, "attention")).toBe(true);
-    expect(matchesStatusFilter(stoppedWithAttention, "stopped")).toBe(true);
-    expect(matchesStatusFilter(running, "attention")).toBe(false);
-    expect(matchesStatusFilter(stopped, "all")).toBe(true);
   });
 });

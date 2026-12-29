@@ -1,21 +1,5 @@
 import type { PortInfo, Project } from "@/types";
 
-/** Dashboard status chips. `running` includes partial; `attention` is orthogonal to runtime status. */
-export type StatusFilter = "all" | "running" | "stopped" | "attention";
-
-export function matchesStatusFilter(project: Project, filter: StatusFilter): boolean {
-  switch (filter) {
-    case "all":
-      return true;
-    case "running":
-      return project.runtimeStatus !== "stopped";
-    case "stopped":
-      return project.runtimeStatus === "stopped";
-    case "attention":
-      return project.attention.length > 0;
-  }
-}
-
 /** Hosts that may prefix a port in a query (`localhost:3000`). */
 const LOCAL_HOST = /^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])?:(\d{1,5})(?:\/.*)?$/i;
 

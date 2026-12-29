@@ -1,8 +1,7 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { screen } from "@testing-library/react";
 import { renderWithProviders } from "@/test/render";
 import { MetricsInline } from "./metrics-inline";
-import { PortChips } from "./port-chips";
 import { StatusBadge } from "./status-badge";
 
 describe("StatusBadge", () => {
@@ -27,27 +26,6 @@ describe("StatusBadge", () => {
     rerender(<StatusBadge status="stopped" attention />);
     expect(screen.getByText("Stopped")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Needs attention" })).toBeInTheDocument();
-  });
-});
-
-describe("PortChips", () => {
-  test("renders nothing for no ports and collapses extras into +N", () => {
-    const { container, rerender } = renderWithProviders(<PortChips ports={[]} />);
-    expect(container).toBeEmptyDOMElement();
-    rerender(<PortChips ports={[1420, 3000, 4000]} max={2} />);
-    expect(screen.getByText(":1420")).toBeInTheDocument();
-    expect(screen.getByText(":3000")).toBeInTheDocument();
-    expect(screen.queryByText(":4000")).not.toBeInTheDocument();
-    expect(screen.getByText("+1")).toBeInTheDocument();
-  });
-
-  test("chips become buttons only with a click handler", async () => {
-    const onPortClick = mock((_port: number) => {});
-    const { user, rerender } = renderWithProviders(<PortChips ports={[3000]} />);
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    rerender(<PortChips ports={[3000]} onPortClick={onPortClick} />);
-    await user.click(screen.getByRole("button", { name: ":3000" }));
-    expect(onPortClick).toHaveBeenCalledWith(3000);
   });
 });
 

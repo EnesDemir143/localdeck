@@ -24,10 +24,6 @@
     --text-base: 0.875rem;
     --text-base--line-height: 1.3rem;
 
-    --color-sidebar-ring: var(--sidebar-ring);
-    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-    --color-sidebar-accent: var(--sidebar-accent);
-    --color-sidebar: var(--sidebar);
     --color-ring: var(--ring);
     --color-input: var(--input);
     --color-border: var(--border);
@@ -99,11 +95,6 @@
     --success: oklch(0.52 0.14 152);
     --warning: oklch(0.56 0.14 60);
 
-    --sidebar: oklch(0.962 0 0);
-    --sidebar-accent: oklch(0.92 0 0);
-    --sidebar-accent-foreground: oklch(0.19 0 0);
-    --sidebar-ring: oklch(0.62 0 0);
-
     --glass-shadow-float:
         0 0 0 0.5px oklch(0 0 0 / 18%),
         0 16px 40px -16px oklch(0 0 0 / 35%);
@@ -130,11 +121,6 @@
 
     --success: oklch(0.82 0.16 152);
     --warning: oklch(0.85 0.14 78);
-
-    --sidebar: oklch(0.14 0 0);
-    --sidebar-accent: oklch(0.25 0 0);
-    --sidebar-accent-foreground: oklch(0.96 0 0);
-    --sidebar-ring: oklch(0.55 0 0);
 
     --glass-shadow-float:
         inset 0 0 0 0.5px oklch(1 0 0 / 16%),
