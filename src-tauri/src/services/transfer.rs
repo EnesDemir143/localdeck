@@ -4,31 +4,44 @@
 //! every command from the project's own files, so a file can never inject a
 //! program, arguments or a working directory.
 
+use super::project_service::checked;
 use super::runtime::{lock, unix_ms, Runtime};
 use crate::engine::project_detector::{canonicalize_lenient, detect_root, DetectorConfig};
 use crate::engine::url::validate_http_url;
 use crate::error::{AppError, AppResult};
 use crate::models::{
     ComponentKind, ImportReport, ImportSkip, LaunchProfileInput, ProjectId, ProjectOverrides,
-    RootKind, Theme,
+    RootKind, Settings, Theme,
 };
 use crate::platform;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
 
 pub const MAX_IMPORT_BYTES: usize = 2 * 1024 * 1024;
 const FILE_VERSION: u32 = 1;
 
+/// `null` is a choice too (no preference, never forget, no shortcut); a key that isn't there leaves
+/// the setting alone.
+fn present<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+    value: D,
+) -> Result<Option<Option<T>>, D::Error> {
+    Option::deserialize(value).map(Some)
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct FileSettings {
     theme: Option<Theme>,
-    preferred_editor: Option<String>,
-    preferred_terminal: Option<String>,
-    forget_after_days: Option<u32>,
+    #[serde(deserialize_with = "present")]
+    preferred_editor: Option<Option<String>>,
+    #[serde(deserialize_with = "present")]
+    preferred_terminal: Option<Option<String>>,
+    #[serde(deserialize_with = "present")]
+    forget_after_days: Option<Option<u32>>,
     notifications_enabled: Option<bool>,
-    global_shortcut: Option<String>,
+    #[serde(deserialize_with = "present")]
+    global_shortcut: Option<Option<String>>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -160,11 +173,11 @@ impl Runtime {
             exported_at: unix_ms(),
             settings: FileSettings {
                 theme: Some(settings.theme),
-                preferred_editor: settings.preferred_editor,
-                preferred_terminal: settings.preferred_terminal,
-                forget_after_days: settings.forget_after_days,
+                preferred_editor: Some(settings.preferred_editor),
+                preferred_terminal: Some(settings.preferred_terminal),
+                forget_after_days: Some(settings.forget_after_days),
                 notifications_enabled: Some(settings.notifications_enabled),
-                global_shortcut: settings.global_shortcut,
+                global_shortcut: Some(settings.global_shortcut),
             },
             projects,
         };
@@ -201,29 +214,37 @@ impl Runtime {
         Ok(report)
     }
 
+    /// Each value stands on its own: one that means nothing on this machine must not cost the
+    /// others. `launchAtLogin` is never imported.
     fn import_settings(&self, file: &FileSettings, report: &mut ImportReport) {
         let current = self.settings();
         let mut next = current.clone();
         if let Some(theme) = file.theme {
             next.theme = theme;
         }
-        if file.preferred_editor.is_some() {
-            next.preferred_editor = file.preferred_editor.clone();
-        }
-        if file.preferred_terminal.is_some() {
-            next.preferred_terminal = file.preferred_terminal.clone();
-        }
-        if file.forget_after_days.is_some() {
-            next.forget_after_days = file.forget_after_days;
-        }
         if let Some(enabled) = file.notifications_enabled {
             next.notifications_enabled = enabled;
         }
-        if file.global_shortcut.is_some() {
-            next.global_shortcut = file.global_shortcut.clone();
+        let mut adopt = |change: &dyn Fn(&mut Settings)| {
+            let mut wanted = next.clone();
+            change(&mut wanted);
+            match checked(wanted) {
+                Ok(valid) => next = valid,
+                Err(err) => report.skipped.push(skip("settings", err.to_string())),
+            }
+        };
+        if let Some(editor) = &file.preferred_editor {
+            adopt(&|s| s.preferred_editor = editor.clone());
         }
-        // `launchAtLogin` is never imported.
-        next.launch_at_login = current.launch_at_login;
+        if let Some(terminal) = &file.preferred_terminal {
+            adopt(&|s| s.preferred_terminal = terminal.clone());
+        }
+        if let Some(days) = file.forget_after_days {
+            adopt(&|s| s.forget_after_days = days);
+        }
+        if let Some(shortcut) = &file.global_shortcut {
+            adopt(&|s| s.global_shortcut = shortcut.clone());
+        }
         if next == current {
             return;
         }
@@ -569,6 +590,36 @@ mod tests {
             1,
             "skipped paths create nothing"
         );
+    }
+
+    #[test]
+    fn a_backup_brings_unset_choices_back_and_an_unknown_value_costs_only_itself() {
+        let rt = runtime();
+        let as_new = rt.export_overrides_json().unwrap();
+        let changed = Settings {
+            preferred_editor: Some("vscode".into()),
+            preferred_terminal: Some(platform::detect_terminals()[0].id.clone()),
+            forget_after_days: Some(7),
+            notifications_enabled: false,
+            global_shortcut: Some("Control+Alt+F9".into()),
+            ..Settings::default()
+        };
+        rt.update_settings(changed.clone()).unwrap();
+        let report = rt.import_overrides_json(&as_new).unwrap();
+        assert!(report.settings_applied && report.skipped.is_empty());
+        assert_eq!(rt.settings(), Settings::default());
+
+        // Say, from a LocalDeck on another OS. What the file doesn't mention stays.
+        rt.update_settings(changed.clone()).unwrap();
+        let elsewhere = r#"{"version":1,"settings":{"theme":"dark","preferredTerminal":"unheard-of","forgetAfterDays":0}}"#;
+        let report = rt.import_overrides_json(elsewhere).unwrap();
+        assert!(report.settings_applied);
+        assert_eq!(report.skipped.len(), 2, "{:?}", report.skipped);
+        let expected = Settings {
+            theme: Theme::Dark,
+            ..changed
+        };
+        assert_eq!(rt.settings(), expected);
     }
 
     #[test]

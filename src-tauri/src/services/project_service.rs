@@ -41,6 +41,26 @@ fn validate_editor(id: &Option<String>) -> AppResult<()> {
     Ok(())
 }
 
+/// `settings` the way they are stored, or why they can't be.
+pub(super) fn checked(mut settings: Settings) -> AppResult<Settings> {
+    settings.preferred_editor = blank_to_none(settings.preferred_editor);
+    validate_editor(&settings.preferred_editor)?;
+    settings.preferred_terminal = blank_to_none(settings.preferred_terminal);
+    validate_terminal(&settings.preferred_terminal)?;
+    settings.global_shortcut = match blank_to_none(settings.global_shortcut) {
+        Some(raw) => Some(crate::shortcut::validate_accelerator(&raw)?),
+        None => None,
+    };
+    if let Some(days) = settings.forget_after_days {
+        if days == 0 || days > MAX_RETENTION_DAYS {
+            return Err(AppError::InvalidInput(
+                "Retention must be between 1 and 3650 days".to_string(),
+            ));
+        }
+    }
+    Ok(settings)
+}
+
 impl Runtime {
     pub(super) fn with_project_pub<R>(
         &self,
@@ -288,22 +308,7 @@ impl Runtime {
     }
 
     pub fn update_settings(&self, settings: Settings) -> AppResult<Settings> {
-        let mut settings = settings;
-        settings.preferred_editor = blank_to_none(settings.preferred_editor);
-        validate_editor(&settings.preferred_editor)?;
-        settings.preferred_terminal = blank_to_none(settings.preferred_terminal);
-        validate_terminal(&settings.preferred_terminal)?;
-        settings.global_shortcut = match blank_to_none(settings.global_shortcut) {
-            Some(raw) => Some(crate::shortcut::validate_accelerator(&raw)?),
-            None => None,
-        };
-        if let Some(days) = settings.forget_after_days {
-            if days == 0 || days > MAX_RETENTION_DAYS {
-                return Err(AppError::InvalidInput(
-                    "Retention must be between 1 and 3650 days".to_string(),
-                ));
-            }
-        }
+        let settings = checked(settings)?;
         lock(&self.db).save_settings(&settings)?;
         *lock(&self.settings) = settings.clone();
         Ok(settings)
