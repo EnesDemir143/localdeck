@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 340" width="840" height="340" role="img" aria-label="Seven unrelated processes on the left become one project with three components on the right; PostgreSQL stays unassigned">
+  <rect x="1" y="1" width="330" height="338" rx="14" fill="#161d2b" stroke="#2f3a4f"/>
+  <path d="M1 45V15A14 14 0 0 1 15 1H317A14 14 0 0 1 331 15V45Z" fill="#1d2637" stroke="#2f3a4f"/>
+  <text x="20" y="28" fill="#9aa7bb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="start">What the system shows</text>
+  <text x="20" y="72" fill="#9aa7bb" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" text-anchor="start">PID</text>
+  <text x="84" y="72" fill="#9aa7bb" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" text-anchor="start">COMMAND</text>
+  <text x="196" y="72" fill="#9aa7bb" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="11" font-weight="400" text-anchor="start">LISTENING ON</text>
+  <path d="M20 82H312" stroke="#263145"/>
+  <text x="20" y="102" fill="#9aa7bb" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">18302</text>
+  <text x="84" y="102" fill="#e8edf6" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">bun</text>
+  <path d="M20 116H312" stroke="#263145"/>
+  <text x="20" y="136" fill="#9aa7bb" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">18311</text>
+  <text x="84" y="136" fill="#e8edf6" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">node</text>
+  <path d="M20 150H312" stroke="#263145"/>
+  <text x="20" y="170" fill="#9aa7bb" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">18321</text>
+  <text x="84" y="170" fill="#e8edf6" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">next-server</text>
+  <text x="196" y="170" fill="#e8edf6" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">*:3000</text>
+  <path d="M20 184H312" stroke="#263145"/>
+  <text x="20" y="204" fill="#9aa7bb" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">18304</text>
+  <text x="84" y="204" fill="#e8edf6" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">bun</text>
+  <path d="M20 218H312" stroke="#263145"/>
+  <text x="20" y="238" fill="#9aa7bb" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">18330</text>
+  <text x="84" y="238" fill="#e8edf6" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">node</text>
+  <text x="196" y="238" fill="#e8edf6" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">*:4000</text>
+  <path d="M20 252H312" stroke="#263145"/>
+  <text x="20" y="272" fill="#9aa7bb" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">18306</text>
+  <text x="84" y="272" fill="#e8edf6" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">bun</text>
+  <path d="M20 286H312" stroke="#263145"/>
+  <text x="20" y="306" fill="#9aa7bb" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">812</text>
+  <text x="84" y="306" fill="#e8edf6" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">postgres</text>
+  <text x="196" y="306" fill="#e8edf6" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">127.0.0.1:5432</text>
+  <path d="M346 170H470" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>
+  <path d="M463 163l8 7-8 7" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="408" y="112" fill="#9aa7bb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="middle">process tree</text>
+  <text x="408" y="131" fill="#9aa7bb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="middle">working folder</text>
+  <text x="408" y="150" fill="#9aa7bb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="middle">project files</text>
+  <text x="408" y="196" fill="#9aa7bb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="middle">no guessing</text>
+  <rect x="486" y="1" width="353" height="262" rx="14" fill="#161d2b" stroke="#2f3a4f"/>
+  <path d="M486 45V15A14 14 0 0 1 500 1H825A14 14 0 0 1 839 15V45Z" fill="#1d2637" stroke="#2f3a4f"/>
+  <text x="506" y="28" fill="#9aa7bb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" text-anchor="start">What LocalDeck shows</text>
+  <rect x="506" y="61" width="34" height="34" rx="8" fill="#6366f1"/>
+  <path d="M523 72v13M523 72c-2-1.6-5-2-8-2v12.500c3 0 6 .5 8 2.500 2-2 5-2.500 8-2.500V70c-3 0-6 .4-8 2Z" fill="none" stroke="#fff" stroke-width="1.700" stroke-linejoin="round"/>
+  <text x="552" y="76" fill="#e8edf6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15.5" font-weight="700" text-anchor="start">Bookshelf</text>
+  <circle cx="556" cy="88.500" r="3.500" fill="#22c55e"/>
+  <text x="565" y="93" fill="#9aa7bb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="400" text-anchor="start">Running</text>
+  <path d="M506 107H820" stroke="#263145"/>
+  <text x="506" y="134" fill="#e8edf6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" text-anchor="start">Next.js</text>
+  <rect x="570" y="119" width="41" height="21" rx="6" fill="#253047"/>
+  <text x="590.5" y="134" fill="#e8edf6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="500" text-anchor="middle">Web</text>
+  <text x="654" y="134" fill="#9aa7bb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start">3 processes</text>
+  <text x="820" y="134" fill="#8ab8ff" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13.5" font-weight="600" text-anchor="end">:3000</text>
+  <path d="M506 153H820" stroke="#263145"/>
+  <text x="506" y="180" fill="#e8edf6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" text-anchor="start">NestJS</text>
+  <rect x="570" y="165" width="41" height="21" rx="6" fill="#253047"/>
+  <text x="590.5" y="180" fill="#e8edf6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="500" text-anchor="middle">API</text>
+  <text x="654" y="180" fill="#9aa7bb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start">2 processes</text>
+  <text x="820" y="180" fill="#8ab8ff" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13.5" font-weight="600" text-anchor="end">:4000</text>
+  <path d="M506 199H820" stroke="#263145"/>
+  <text x="506" y="226" fill="#e8edf6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" text-anchor="start">Bun</text>
+  <rect x="570" y="211" width="62" height="21" rx="6" fill="#253047"/>
+  <text x="601.0" y="226" fill="#e8edf6" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="500" text-anchor="middle">Worker</text>
+  <text x="654" y="226" fill="#9aa7bb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="400" text-anchor="start">1 process</text>
+  <rect x="486.500" y="279.500" width="352" height="59" rx="14" fill="none" stroke="#64748b" stroke-dasharray="5 5"/>
+  <text x="506" y="305" fill="#e8edf6" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="400" text-anchor="start">postgres</text>
+  <text x="820" y="305" fill="#8ab8ff" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13.5" font-weight="600" text-anchor="end">:5432</text>
+  <text x="506" y="325" fill="#9aa7bb" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" text-anchor="start">Stays unassigned: nothing ties it to a project</text>
+</svg>

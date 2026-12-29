@@ -8,6 +8,7 @@ This directory is designed to be sufficient for an implementation agent that has
 
 | Document | Purpose |
 |---|---|
+| `development.md` | Setup, tests, project layout and how the parts fit |
 | `superpowers/specs/2026-10-04-localdeck-design.md` | Canonical product + technical design |
 | `product/01-product-vision.md` | Product positioning and principles |
 | `product/02-mvp-scope.md` | Exact v0.1 scope and non-goals |

@@ -1,0 +1,150 @@
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../images/logo-dark.svg"><img src="../images/logo-light.svg" width="112" alt="LocalDeck"></picture>
+</p>
+
+<h1 align="center">LocalDeck</h1>
+
+<p align="center">
+  <b>查看并管理这台电脑上正在运行的每一个项目。</b><br>
+  一款把零散的进程和端口整理成项目的桌面应用。
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-0F172A" alt="macOS | Linux">
+  <a href="https://v2.tauri.app"><img src="https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&amp;logoColor=white" alt="Tauri 2"></a>
+  <img src="https://img.shields.io/badge/Rust-stable-B7410E?logo=rust&amp;logoColor=white" alt="Rust">
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT"></a>
+</p>
+
+<p align="center">
+  <a href="../../README.md">English</a> ·
+  <a href="README.tr.md">Türkçe</a> ·
+  <a href="README.es.md">Español</a> ·
+  <a href="README.de.md">Deutsch</a> ·
+  <a href="README.fr.md">Français</a> ·
+  <a href="README.pt-BR.md">Português (Brasil)</a> ·
+  <a href="README.ru.md">Русский</a> ·
+  <b>简体中文</b> ·
+  <a href="README.ja.md">日本語</a> ·
+  <a href="README.ko.md">한국어</a>
+</p>
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../images/hero-dark.png"><img src="../images/hero-light.png" width="840" alt="LocalDeck 窗口：侧边栏列出运行中和已停止的项目，右侧是某个项目的 CPU、内存、地址、端口和组件"></picture>
+</p>
+
+<p align="center">
+  <a href="#功能">功能</a> ·
+  <a href="#安装">安装</a> ·
+  <a href="#快捷键">快捷键</a> ·
+  <a href="#能识别什么">能识别什么</a> ·
+  <a href="#隐私">隐私</a> ·
+  <a href="#限制">限制</a> ·
+  <a href="#文档">文档</a>
+</p>
+
+启动一个开发服务器，LocalDeck 就会找到它。它把属于同一项目的进程和端口归到一起，显示资源占用，并在项目停止后继续记住它。你可以直接打开、启动、重启或停止项目，不用再去找对应的终端标签页。
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../images/how-it-works-dark.svg"><img src="../images/how-it-works-light.svg" width="840" alt="七个看似无关的进程变成一个包含 Web、API 和 Worker 组件的项目，PostgreSQL 则保持未归属"></picture>
+</p>
+
+系统只知道 PID 和套接字。LocalDeck 根据进程树、工作目录和项目自身的文件判断它们属于哪个项目。没有依据时它会如实说明：所有项目共用的 PostgreSQL 服务器会保持未归属。
+
+<table>
+  <tr>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/ports-dark.png"><img src="../images/ports-light.png" width="420" alt="Ports 页面列出每个监听端口及其项目、组件和进程"></picture><br><sub><b>端口：</b>看看 3000 端口上是哪个项目</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/palette-dark.png"><img src="../images/palette-light.png" width="420" alt="命令面板可以找到项目以及能对它执行的所有操作"></picture><br><sub><b>⌘K：</b>查找任何项目、端口或操作</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/profiles-dark.png"><img src="../images/profiles-light.png" width="420" alt="Restart 菜单提供主命令、两个启动配置和空闲端口"></picture><br><sub><b>启动配置：</b>重启一条命令，或同时重启多条</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tray-dark.png"><img src="../images/tray-light.png" width="420" alt="菜单栏面板显示正在运行的项目和可以启动的项目"></picture><br><sub><b>菜单栏：</b>不离开编辑器就能打开、重启或停止</sub></td>
+  </tr>
+</table>
+
+<p align="center"><sub>图片展示的是应用的真实界面，其中的项目是虚构的。应用界面为英文。</sub></p>
+
+## 功能
+
+- **自动发现项目：** 无需任何设置。窗口可见时，LocalDeck 大约每两秒检查一次本地进程和监听端口，在后台时检查得更少
+- **一个组件，而不是四个进程：** `bun → sh → vite → esbuild` 只占一行，并显示 CPU、内存和端口
+- **知道谁占用了 3000 端口：** Ports 页面列出每个监听中的 TCP 端口及其项目、组件和进程
+- **启动、重启和停止：** 可以在项目页面、命令面板或托盘中操作。Stop 始终让进程正常退出，Force Stop 是单独的一步，并会先询问
+- **启动配置：** 同时启动 Web 应用、API 和 worker；其中一个无法启动时，全部都不运行
+- **空闲端口：** 端口被占用时，在下一个空闲端口上启动项目
+- **打开你需要的东西：** 项目的地址、文件夹、编辑器或终端，可以按项目选择，也可以统一设置
+- **出问题时通知你：** 崩溃、端口冲突和组件消失时发送通知，还可以开启自动重启，尝试五次后停止
+- **会记住：** 已停止的项目、置顶、你起的名称以及最近 500 条事件
+
+## 安装
+
+目前还没有打包好的下载，需要从源代码构建 LocalDeck。你需要 [Bun](https://bun.sh) 1.2 或更高版本、稳定版 [Rust](https://rustup.rs)，以及 [Tauri 要求的系统软件包](https://v2.tauri.app/start/prerequisites/)。
+
+```bash
+git clone https://github.com/aliyilmazco/localdeck.git
+cd localdeck
+bun install
+bun run tauri build
+```
+
+应用位于 `src-tauri/target/release/bundle/`。首次构建需要几分钟。如果只想试用而不打包，请运行 `bun run tauri dev`。
+
+| 系统 | 状态 |
+| --- | --- |
+| macOS | 已在 Apple Silicon 上构建并使用。Intel 应该可以运行，但尚未测试 |
+| Linux（X11 或 Wayland） | 代码已完成并有单元测试，但还没有在 Linux 电脑上运行过 |
+| Windows | 不支持 |
+
+## 快捷键
+
+| 操作 | macOS | Linux |
+| --- | --- | --- |
+| 查找任何项目、端口或操作 | `⌘K` | `Ctrl+K` |
+| 搜索侧边栏；打开端口页面时搜索端口 | `⌘F` | `Ctrl+F` |
+| 打开前九个项目中的一个 | `⌘1` – `⌘9` | `Ctrl+1` – `Ctrl+9` |
+| 打开设置 | `⌘,` | `Ctrl+,` |
+
+你还可以在设置中选择一个全局快捷键，从任何应用中打开命令面板。
+
+## 能识别什么
+
+项目是指运行中的进程上方最近的 Git 根目录、workspace 根目录或清单文件。不需要配置文件。
+
+| | |
+| --- | --- |
+| **技术栈** | Next.js、Nuxt、Astro、Remix、SvelteKit、React、Vue、Svelte、Vite、NestJS、Laravel、Django、FastAPI、Flask、Tauri、Bun、Node.js、Deno、TypeScript、Rust、PHP、Python、Go、Docker |
+| **启动命令** | `package.json` 脚本（Bun、pnpm、Yarn、npm）、Makefile、justfile、Composer、Cargo、Docker Compose、Python 脚本（uv、Poetry） |
+| **编辑器** | VS Code、Cursor、Zed、WebStorm、IntelliJ IDEA、PhpStorm、PyCharm、RustRover、GoLand |
+| **终端** | macOS 上的 Terminal、iTerm2、Warp、Ghostty、kitty、Alacritty 和 WezTerm，以及 Linux 上的常见终端 |
+
+## 隐私
+
+- 没有账号，没有遥测，也没有 LocalDeck 服务器。它只向你自己电脑上已经打开的端口发送请求，用来判断对方是否使用 HTTP。
+- 项目、设置和历史记录保存在你电脑上的一个 SQLite 文件中。CPU、内存和进程数据从不写入磁盘。
+- 命令来自项目自身的文件，运行时不经过 shell。导入的备份无法添加命令。
+
+## 限制
+
+- 系统会隐藏其他用户进程的部分信息。LocalDeck 会把它们标为访问受限，不做猜测。
+- Stop 会请求每个组件退出。如果有组件没有退出，是否强制结束由你决定。
+- 退出 LocalDeck 后，由它启动的项目会继续运行。
+- 在 Linux 上，托盘图标取决于桌面环境。没有托盘时，关闭窗口就会退出应用。
+- LocalDeck 不是 Docker 管理器、日志查看器或终端。
+
+## 文档
+
+| 指南（英文） | 内容 |
+| --- | --- |
+| [开发](../development.md) | 环境准备、测试、项目结构和工作原理 |
+| [产品愿景](../product/01-product-vision.md) | 要解决的问题、用户和原则 |
+| [识别机制](../engine/01-discovery-and-classification.md) | 如何判断项目、组件和端口 |
+| [架构](../architecture/01-system-architecture.md) | Rust 负责什么，React 显示什么 |
+| [安全与性能](../quality/02-security-and-performance.md) | 进程安全、探测规则和资源限制 |
+
+## 致谢
+
+LocalDeck 由 [Ogün Baysal](https://github.com/ogunbaysal/localdeck) 发起。本仓库是继续开发它的 fork。
+
+## 许可证
+
+[MIT](../../LICENSE)

@@ -1,0 +1,150 @@
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../images/logo-dark.svg"><img src="../images/logo-light.svg" width="112" alt="LocalDeck"></picture>
+</p>
+
+<h1 align="center">LocalDeck</h1>
+
+<p align="center">
+  <b>このマシンで動いているプロジェクトを、まとめて確認して操作できます。</b><br>
+  ばらばらのプロセスとポートをプロジェクトに整理するデスクトップアプリです。
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-0F172A" alt="macOS | Linux">
+  <a href="https://v2.tauri.app"><img src="https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&amp;logoColor=white" alt="Tauri 2"></a>
+  <img src="https://img.shields.io/badge/Rust-stable-B7410E?logo=rust&amp;logoColor=white" alt="Rust">
+  <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT"></a>
+</p>
+
+<p align="center">
+  <a href="../../README.md">English</a> ·
+  <a href="README.tr.md">Türkçe</a> ·
+  <a href="README.es.md">Español</a> ·
+  <a href="README.de.md">Deutsch</a> ·
+  <a href="README.fr.md">Français</a> ·
+  <a href="README.pt-BR.md">Português (Brasil)</a> ·
+  <a href="README.ru.md">Русский</a> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <b>日本語</b> ·
+  <a href="README.ko.md">한국어</a>
+</p>
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../images/hero-dark.png"><img src="../images/hero-light.png" width="840" alt="LocalDeck のウィンドウ。サイドバーに実行中と停止中のプロジェクトが並び、右側にプロジェクトの CPU、メモリ、アドレス、ポート、コンポーネントが表示されている"></picture>
+</p>
+
+<p align="center">
+  <a href="#機能">機能</a> ·
+  <a href="#インストール">インストール</a> ·
+  <a href="#ショートカット">ショートカット</a> ·
+  <a href="#認識できるもの">認識できるもの</a> ·
+  <a href="#プライバシー">プライバシー</a> ·
+  <a href="#制限">制限</a> ·
+  <a href="#ドキュメント">ドキュメント</a>
+</p>
+
+開発サーバーを起動すると、LocalDeck が見つけます。関連するプロセスとポートを 1 つのプロジェクトにまとめ、使っているリソースを表示し、停止したあともプロジェクトを覚えておきます。目的のターミナルタブを探さなくても、開く、起動する、再起動する、停止するといった操作ができます。
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../images/how-it-works-dark.svg"><img src="../images/how-it-works-light.svg" width="840" alt="関係のわからない 7 つのプロセスが、Web、API、Worker のコンポーネントを持つ 1 つのプロジェクトになり、PostgreSQL は未割り当てのまま残る"></picture>
+</p>
+
+システムが知っているのは PID とソケットだけです。LocalDeck は、プロセスツリー、作業フォルダー、プロジェクト自身のファイルから、どのプロジェクトのものかを判断します。根拠がないときは、そのまま伝えます。すべてのプロジェクトが使う PostgreSQL サーバーは、未割り当てのままです。
+
+<table>
+  <tr>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/ports-dark.png"><img src="../images/ports-light.png" width="420" alt="Ports ページには、待ち受け中のポートがプロジェクト、コンポーネント、プロセスとともに並ぶ"></picture><br><sub><b>ポート:</b> 3000 番を使っているプロジェクトがわかる</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/palette-dark.png"><img src="../images/palette-light.png" width="420" alt="コマンドパレットでプロジェクトと、それに対する操作を検索できる"></picture><br><sub><b>⌘K:</b> プロジェクト、ポート、操作を検索する</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/profiles-dark.png"><img src="../images/profiles-light.png" width="420" alt="Restart メニューには、メインのコマンド、2 つの起動プロファイル、空きポートの選択肢がある"></picture><br><sub><b>起動プロファイル:</b> 1 つでも複数でも、まとめて再起動する</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tray-dark.png"><img src="../images/tray-light.png" width="420" alt="メニューバーのパネルに、実行中のプロジェクトと起動できるプロジェクトが表示される"></picture><br><sub><b>メニューバー:</b> エディターから離れずに、開く、再起動する、停止する</sub></td>
+  </tr>
+</table>
+
+<p align="center"><sub>画像は実際のアプリの画面で、表示されているプロジェクトは架空のものです。アプリの表示は英語です。</sub></p>
+
+## 機能
+
+- **プロジェクトを自動で見つける:** 設定は不要です。ウィンドウが見えている間は約 2 秒ごとに、バックグラウンドではより低い頻度で、ローカルのプロセスと待ち受けポートを確認します
+- **4 つのプロセスではなく 1 つのコンポーネント:** `bun → sh → vite → esbuild` は、CPU、メモリ、ポートとともに 1 行で表示されます
+- **3000 番ポートの持ち主がわかる:** Ports ページに、待ち受け中のすべての TCP ポートがプロジェクト、コンポーネント、プロセスとともに並びます
+- **起動、再起動、停止:** プロジェクトのページ、コマンドパレット、トレイから操作できます。Stop は必ず通常の終了を求めます。Force Stop は別の操作で、先に確認します
+- **起動プロファイル:** Web アプリ、API、worker をまとめて起動します。1 つでも起動できなければ、どれも起動しません
+- **空きポート:** ポートが使われているときは、次の空きポートでプロジェクトを起動できます
+- **必要なものを開く:** プロジェクトのアドレス、フォルダー、エディター、ターミナルを開きます。プロジェクトごとにも全体でも選べます
+- **問題が起きたら知らせる:** クラッシュ、ポートの競合、消えたコンポーネントを通知します。自動再起動も選べて、5 回失敗するとあきらめます
+- **覚えておく:** 停止したプロジェクト、ピン留め、付けた名前、直近 500 件のイベント
+
+## インストール
+
+配布用のパッケージはまだないため、ソースからビルドします。[Bun](https://bun.sh) 1.2 以降、安定版の [Rust](https://rustup.rs)、[Tauri に必要なシステムパッケージ](https://v2.tauri.app/start/prerequisites/)を用意してください。
+
+```bash
+git clone https://github.com/aliyilmazco/localdeck.git
+cd localdeck
+bun install
+bun run tauri build
+```
+
+アプリは `src-tauri/target/release/bundle/` に作られます。最初のビルドには数分かかります。パッケージにせずに試すには、`bun run tauri dev` を実行します。
+
+| システム | 状況 |
+| --- | --- |
+| macOS | Apple Silicon でビルドし、使用しています。Intel でも動くはずですが、試していません |
+| Linux（X11 または Wayland） | コードと単体テストはありますが、Linux マシンではまだ動かしていません |
+| Windows | 非対応 |
+
+## ショートカット
+
+| 操作 | macOS | Linux |
+| --- | --- | --- |
+| プロジェクト、ポート、操作を検索する | `⌘K` | `Ctrl+K` |
+| サイドバーを検索する（ポートを開いているときはポートを検索） | `⌘F` | `Ctrl+F` |
+| 先頭から 9 つのプロジェクトのどれかを開く | `⌘1` – `⌘9` | `Ctrl+1` – `Ctrl+9` |
+| 設定を開く | `⌘,` | `Ctrl+,` |
+
+設定では、どのアプリからでもコマンドパレットを開けるシステム全体のショートカットも選べます。
+
+## 認識できるもの
+
+プロジェクトとは、実行中のプロセスから上にたどって最も近い Git ルート、ワークスペースのルート、またはマニフェストのことです。設定ファイルは必要ありません。
+
+| | |
+| --- | --- |
+| **技術** | Next.js、Nuxt、Astro、Remix、SvelteKit、React、Vue、Svelte、Vite、NestJS、Laravel、Django、FastAPI、Flask、Tauri、Bun、Node.js、Deno、TypeScript、Rust、PHP、Python、Go、Docker |
+| **起動コマンド** | `package.json` のスクリプト（Bun、pnpm、Yarn、npm）、Makefile、justfile、Composer、Cargo、Docker Compose、Python のスクリプト（uv、Poetry） |
+| **エディター** | VS Code、Cursor、Zed、WebStorm、IntelliJ IDEA、PhpStorm、PyCharm、RustRover、GoLand |
+| **ターミナル** | macOS では Terminal、iTerm2、Warp、Ghostty、kitty、Alacritty、WezTerm、Linux では一般的なもの |
+
+## プライバシー
+
+- アカウントもテレメトリも LocalDeck のサーバーもありません。リクエストを送る先は、自分のマシンですでに開いているポートだけで、HTTP に応答するかどうかを確かめるためのものです。
+- プロジェクト、設定、履歴は、自分のコンピューターの SQLite ファイルに保存されます。CPU、メモリ、プロセスのデータがディスクに書き込まれることはありません。
+- コマンドはプロジェクト自身のファイルから取得し、シェルを通さずに実行します。読み込んだバックアップがコマンドを追加することはできません。
+
+## 制限
+
+- ほかのユーザーのプロセスについては、システムが一部の情報を隠します。LocalDeck はアクセス制限ありと表示し、推測はしません。
+- Stop は各コンポーネントに終了を求めます。残ったものを強制終了するかどうかは、あなたが決めます。
+- LocalDeck から起動したプロジェクトは、アプリを終了しても動き続けます。
+- Linux のトレイアイコンはデスクトップ環境に左右されます。トレイがない場合、ウィンドウを閉じるとアプリが終了します。
+- LocalDeck は Docker の管理ツール、ログビューアー、ターミナルではありません。
+
+## ドキュメント
+
+| ガイド（英語） | 内容 |
+| --- | --- |
+| [開発](../development.md) | 準備、テスト、プロジェクトの構成、仕組み |
+| [製品のビジョン](../product/01-product-vision.md) | 解決する問題、利用者、原則 |
+| [検出の仕組み](../engine/01-discovery-and-classification.md) | プロジェクト、コンポーネント、ポートの判断方法 |
+| [アーキテクチャ](../architecture/01-system-architecture.md) | Rust が受け持つ部分と React が表示する部分 |
+| [セキュリティとパフォーマンス](../quality/02-security-and-performance.md) | プロセスの安全性、確認リクエストの規則、リソースの上限 |
+
+## クレジット
+
+LocalDeck は [Ogün Baysal](https://github.com/ogunbaysal/localdeck) が始めたプロジェクトです。このリポジトリは、開発を続けているフォークです。
+
+## ライセンス
+
+[MIT](../../LICENSE)
