@@ -6,5 +6,6 @@ export { LimitedAccessBanner } from "./limited-access-banner";
 export { MetricsInline } from "./metrics-inline";
 export { Mono } from "./mono";
 export { PortChips } from "./port-chips";
+export { ProjectIcon } from "./project-icon";
 export { SectionHeader } from "./section-header";
 export { StatusBadge, StatusDot } from "./status-badge";

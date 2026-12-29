@@ -13,7 +13,7 @@ import { formatPortList } from "@/lib/format";
 import { getProjectActions, type ProjectActionConfirmation, type ProjectActionId } from "@/lib/project-actions";
 import { matchProject } from "@/lib/search";
 import { openPortUrl, pickAndAddProject } from "@/lib/tauri";
-import type { EditorInfo, PortInfo, Project, RuntimeStatus } from "@/types";
+import type { EditorInfo, PortInfo, Project } from "@/types";
 
 export type PaletteGroup = "navigate" | "projects" | "actions" | "ports";
 
@@ -43,9 +43,8 @@ export interface PaletteItem {
   label: string;
   /** Muted trailing text (owning project, ports …). */
   meta?: string;
+  /** Project rows have none: they show the project's own icon instead. */
   icon?: LucideIcon;
-  /** Set for project rows: renders a status dot instead of the icon. */
-  status?: RuntimeStatus;
   /** Whose ports / root path / components / stack the query may also match. */
   project?: Project;
   /** For port entries: the port number (prefix-matched by `3000`, `:3000`, `localhost:3000`). */
@@ -121,8 +120,7 @@ export function buildPaletteItems(input: PaletteInput, context: PaletteContext):
       id: `project:${project.id}`,
       group: "projects",
       label: project.name,
-      meta: project.ports.length > 0 ? formatPortList(project.ports, 3) : undefined,
-      status: project.runtimeStatus,
+      meta: project.ports.length > 0 ? formatPortList(project.ports, 2) : undefined,
       project,
       run: () => context.navigate(`/projects/${project.id}`),
     });

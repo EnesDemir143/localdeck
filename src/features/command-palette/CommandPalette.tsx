@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { ConfirmDialog, StatusDot } from "@/components/shared";
+import { ConfirmDialog, ProjectIcon } from "@/components/shared";
 import {
   Command,
   CommandDialog,
@@ -80,10 +80,10 @@ function PaletteBody({
             <CommandGroup key={group} heading={PALETTE_GROUP_HEADINGS[group]}>
               {groupItems.map((item) => (
                 <CommandItem key={item.id} value={item.id} onSelect={() => onChoose(item)}>
-                  {item.status ? (
-                    <StatusDot status={item.status} />
+                  {item.icon ? (
+                    <item.icon className={item.destructive ? "text-destructive" : undefined} />
                   ) : (
-                    item.icon && <item.icon className={item.destructive ? "text-destructive" : undefined} />
+                    item.project && <ProjectIcon projectId={item.project.id} className="size-4" />
                   )}
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   {item.meta && " "}
