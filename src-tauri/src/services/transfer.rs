@@ -420,6 +420,7 @@ mod tests {
         for bad in [
             Path::new("/"),
             Path::new("/usr/bin"),
+            #[cfg(target_os = "macos")]
             Path::new("/opt/homebrew"),
         ] {
             assert_eq!(

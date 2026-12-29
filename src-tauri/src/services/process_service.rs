@@ -12,7 +12,7 @@ use crate::models::{
 };
 use crate::platform::{self, Signal};
 
-use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
 
 /// Start time (epoch ms) of the live process `pid`, if it exists.
 pub fn live_start_time(pid: u32) -> Option<i64> {
@@ -25,6 +25,8 @@ pub fn live_start_time(pid: u32) -> Option<i64> {
     );
     system
         .process(target)
+        // Linux lists an exited child until its parent collects it.
+        .filter(|p| p.status() != ProcessStatus::Zombie)
         .map(|p| (p.start_time() as i64).saturating_mul(1000))
 }
 
