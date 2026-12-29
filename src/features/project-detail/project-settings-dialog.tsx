@@ -111,7 +111,7 @@ function PrimaryCommandSection({
   const groups = data === null ? [] : groupBySource(data.options);
   const usesPackageManager = data?.options.some((option) => option.source === "packageJson") ?? false;
   return (
-    <section className="space-y-2 rounded-lg border p-3" aria-labelledby={groupId}>
+    <section className="space-y-2 rounded-xl bg-muted p-3" aria-labelledby={groupId}>
       <div className="flex items-center justify-between gap-2">
         <h3 id={groupId} className="font-medium">
           Start command
@@ -127,7 +127,8 @@ function PrimaryCommandSection({
         </Button>
       </div>
       <p className="text-muted-foreground">
-        Currently: {project.primaryCommand ? <Mono>{project.primaryCommand.label}</Mono> : "Not set"}
+        Currently:{" "}
+        {project.primaryCommand ? <Mono className="wrap-anywhere">{project.primaryCommand.label}</Mono> : "Not set"}
       </p>
 
       {state.status === "loading" && (
@@ -170,12 +171,12 @@ function PrimaryCommandSection({
                         <input
                           type="radio"
                           name={`${groupId}-option`}
-                          className="translate-y-0.5 accent-primary"
+                          className="shrink-0 translate-y-0.5 accent-primary"
                           checked={data.primaryOption === option.id}
                           disabled={pending}
                           onChange={() => void choose(option)}
                         />
-                        <Mono className="font-medium">{option.label}</Mono>
+                        <Mono className="min-w-0 font-medium wrap-anywhere">{option.label}</Mono>
                         {option.detail && (
                           <Mono
                             className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
@@ -257,7 +258,7 @@ function SettingsForm({
   const terminalKnown = terminals.terminals?.some((candidate) => candidate.id === terminal) ?? false;
 
   return (
-    <form onSubmit={(event) => void save(event)} className="grid gap-3">
+    <form onSubmit={(event) => void save(event)} className="grid grid-cols-1 gap-3">
       <div className="grid gap-1.5">
         <Label htmlFor={ids.name}>Display name</Label>
         <Input
@@ -403,11 +404,11 @@ export function ProjectSettingsDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[calc(100vh-2rem)] grid-cols-1 overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Project settings</DialogTitle>
           <DialogDescription>
-            Overrides for <span className="font-medium text-foreground">{project.name}</span>. Saved on this
+            Overrides for <span className="font-medium wrap-anywhere text-foreground">{project.name}</span>. Saved on this
             machine only.
           </DialogDescription>
         </DialogHeader>
