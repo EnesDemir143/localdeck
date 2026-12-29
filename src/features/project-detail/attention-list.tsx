@@ -1,11 +1,17 @@
 import { CircleAlert, TriangleAlert } from "lucide-react";
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
+import { Mono } from "@/components/shared/mono";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { runAction } from "@/lib/actions";
 import { dismissAttention } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import type { AttentionItem, AttentionKind } from "@/types";
+
+/** The backend puts commands in backticks. */
+function withCode(message: string): ReactNode {
+  return message.split("`").map((part, index) => (index % 2 === 1 ? <Mono key={index}>{part}</Mono> : part));
+}
 
 /** Failures read as errors; conflicts and one-off exits are warnings. */
 const SEVERE: ReadonlySet<AttentionKind> = new Set(["actionFailed", "runtimeLost", "autoRestartGaveUp"]);
@@ -23,12 +29,12 @@ const AttentionRow = memo(function AttentionRow({
     <Alert
       data-kind={item.kind}
       className={cn(
-        "flex items-center gap-2 py-1.5",
-        severe ? "border-destructive/30 bg-destructive/5 text-destructive" : "border-warning/40 bg-warning/10 text-warning",
+        "flex items-center gap-2 border-transparent py-1.5",
+        severe ? "bg-destructive/5 text-destructive" : "bg-warning/10 text-warning",
       )}
     >
       <Icon aria-hidden className="size-4 shrink-0" />
-      <AlertDescription className="min-w-0 flex-1 text-foreground">{item.message}</AlertDescription>
+      <AlertDescription className="min-w-0 flex-1 text-foreground">{withCode(item.message)}</AlertDescription>
       {item.dismissible && (
         <Button
           type="button"
