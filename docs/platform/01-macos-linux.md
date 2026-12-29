@@ -107,8 +107,8 @@ Tauri tray support is acceptable for both desktop targets.
 
 Important UX difference:
 
-- macOS can provide the expected menu-bar experience.
-- Linux tray capabilities vary by desktop environment and left-click menu behavior is not identical.
+- macOS can provide the expected menu-bar experience. A left click opens LocalDeck's own panel, a right click the native menu. The panel is a non-activating `NSPanel`: neither opening it nor clicking in it takes the user out of their app or brings the main window up. Only choosing a project or "Open LocalDeck" there does.
+- Linux tray capabilities vary by desktop environment and left-click menu behavior is not identical. Linux trays report neither clicks nor the icon's position, so they show the native menu.
 
 The main window must remain fully usable even when a Linux desktop does not provide the exact macOS tray interaction.
 
@@ -120,7 +120,7 @@ Autostart must be optional and controllable in Settings.
 
 ## Distribution
 
-Do not claim App Store compatibility as an MVP requirement. Full process inspection is a poor fit for strict sandbox distribution.
+Do not claim App Store compatibility as an MVP requirement. Full process inspection is a poor fit for strict sandbox distribution. The translucent macOS windows also need Tauri's `macOSPrivateApi`, which the App Store does not accept.
 
 The implementation should produce the normal Tauri artifacts supported on the build host.
 

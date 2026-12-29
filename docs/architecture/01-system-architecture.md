@@ -197,6 +197,12 @@ persist only meaningful transitions/metadata
 
 Avoid overlapping scans: if a scan takes longer than one interval, do not create an unbounded queue of concurrent scans.
 
+## Windows
+
+Each window is a web page and takes around 100 MB, whether anybody looks at it or not. Windows are therefore created when they are needed and let go of a minute after they were closed. The main window comes back on the page it was on, and its size and place are remembered between launches (`tauri-plugin-window-state`).
+
+The main window's page reports when nobody can see it, for example because other windows cover it. The scanner then slows down and sends no updates until it is seen again.
+
 ## Structured errors
 
 Do not expose arbitrary debug strings as the entire error contract.

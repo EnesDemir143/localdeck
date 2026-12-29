@@ -129,7 +129,7 @@ Rust  → snapshot
 React subscribes to runtime://updated
 ```
 
-A full local snapshot every ~2 seconds is acceptable for v0.1 at expected desktop scale. Do not create a complex diff protocol before profiling proves it necessary.
+A full local snapshot every ~2 seconds is acceptable for v0.1 at expected desktop scale. Do not create a complex diff protocol before profiling proves it necessary. While nobody can see the main window, its page says so (`page_visibility_changed`) and gets no updates; it receives a current snapshot as soon as it is seen again.
 
 Additional small events are acceptable for actionable one-off notifications, but avoid two competing update mechanisms.
 
@@ -152,7 +152,6 @@ Contains frontend-only state:
 
 - selected filters;
 - search;
-- sidebar state;
 - command-palette state;
 - expanded/collapsed diagnostics.
 

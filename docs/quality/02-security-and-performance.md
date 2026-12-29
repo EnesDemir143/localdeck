@@ -109,7 +109,9 @@ No telemetry is required.
 
 These are engineering guardrails rather than hard benchmarking promises.
 
-- scanner cadence ~2 seconds;
+- scanner cadence ~2 seconds while a window can be seen, ~10 seconds otherwise;
+- no updates sent to a UI nobody can see;
+- no web page kept for a window that was closed a minute ago, and none created when LocalDeck starts hidden;
 - no unbounded concurrent scans;
 - no deep repository walks on every scan;
 - no historical metric writes every scan;
