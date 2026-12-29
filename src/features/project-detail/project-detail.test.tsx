@@ -15,6 +15,7 @@ import {
 } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { useRuntimeStore } from "@/stores/runtime-store";
+import { useUiStore } from "@/stores/ui-store";
 import type { PortInfo, Project } from "@/types";
 import { ProjectDetailPage } from "./ProjectDetailPage";
 
@@ -37,6 +38,7 @@ async function setup(
   const view = renderWithProviders(
     <Routes>
       <Route path="/" element={<p>Projects home</p>} />
+      <Route path="/activity" element={<p>Activity page</p>} />
       <Route path="projects/:projectId" element={<ProjectDetailPage />} />
     </Routes>,
     { route, snapshot: makeSnapshot({ projects: [project], ports }), toaster },
@@ -138,6 +140,16 @@ describe("rendering", () => {
   test("an empty activity list says so", async () => {
     await setup(runningProject());
     expect(screen.getByText("No activity yet")).toBeInTheDocument();
+  });
+
+  test("only the latest events are listed; the rest is on the activity page, for this project", async () => {
+    const recentActivity = Array.from({ length: 6 }, (_, index) => makeActivity({ id: index, message: `Event ${index}` }));
+    const { user } = await setup(runningProject({ recentActivity }));
+    const section = within(screen.getByRole("region", { name: "Recent activity" }));
+    expect(section.getAllByRole("listitem")).toHaveLength(5);
+    await user.click(section.getByRole("button", { name: "Show all" }));
+    expect(screen.getByText("Activity page")).toBeInTheDocument();
+    expect(useUiStore.getState().activityProjectId).toBe(1);
   });
 
   test("a port opens its HTTP endpoint; a non-HTTP port offers nothing to open", async () => {

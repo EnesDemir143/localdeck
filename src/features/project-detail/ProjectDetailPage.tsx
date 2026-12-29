@@ -78,7 +78,7 @@ function ProjectDetail({ project }: { project: Project }) {
       <LaunchProfilesSection project={project} />
       <ComponentsSection projectId={project.id} components={project.components} processes={project.processes} />
       <PortsSection ports={ports} components={project.components} />
-      <ActivitySection events={project.recentActivity} />
+      <ActivitySection projectId={project.id} events={project.recentActivity} />
       <ProcessesSection projectId={project.id} processes={project.processes} />
       <ProjectSettingsDialog project={project} open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
