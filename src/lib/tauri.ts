@@ -182,11 +182,22 @@ export const openProcessCwd = (pid: number): Promise<void> =>
 export const dismissAttention = (projectId: number, attentionId: string): Promise<void> =>
   call("dismiss_attention", { projectId, attentionId });
 
-/* ── Window ────────────────────────────────────────────────────────────── */
+/* ── Windows (tray panel) ──────────────────────────────────────────────── */
+
+/** Brings the main window to the front, on `projectId`'s page when given. */
+export const showMainWindow = (projectId: number | null = null): Promise<void> =>
+  call("show_main_window", { projectId });
+
+export const hideTrayPanel = (): Promise<void> => call("hide_tray_panel");
+
+/** Makes the tray panel `height` CSS pixels tall. */
+export const resizeTrayPanel = (height: number): Promise<void> => call("resize_tray_panel", { height });
 
 /** The main window's page came into sight, or went out of it: covered, on another desktop… */
 export const pageVisibilityChanged = (visible: boolean): Promise<void> =>
   call("page_visibility_changed", { visible });
+
+export const quitApp = (): Promise<void> => call("quit_app");
 
 /* ── Events (Rust → React) ─────────────────────────────────────────────── */
 

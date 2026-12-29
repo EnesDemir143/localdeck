@@ -15,6 +15,13 @@ export default defineConfig(() => ({
     },
   },
 
+  // The main window and the macOS tray panel are separate pages.
+  build: {
+    rolldownOptions: {
+      input: ["index.html", "tray.html"],
+    },
+  },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors
