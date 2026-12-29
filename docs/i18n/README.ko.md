@@ -78,7 +78,17 @@
 
 ## 설치
 
-아직 바로 설치할 수 있는 패키지가 없어 소스에서 빌드해야 합니다. [Bun](https://bun.sh) 1.2 이상, 안정 버전 [Rust](https://rustup.rs), [Tauri에 필요한 시스템 패키지](https://v2.tauri.app/start/prerequisites/)가 필요합니다.
+[최신 릴리스](https://github.com/aliyilmazco/localdeck/releases/latest)에서 LocalDeck을 내려받으세요.
+
+| 시스템 | 파일 | 상태 |
+| --- | --- | --- |
+| macOS | `.dmg` | Apple Silicon에서 빌드하고 사용 중입니다. Intel에서도 동작할 것으로 보이지만 시험하지 않았습니다 |
+| Linux(X11 또는 Wayland) | `.deb`, `.rpm`, `.AppImage` (x86-64) | Ubuntu 22.04 자동 테스트에서 실행을 확인했지만 실제 데스크톱에서는 아직 사용하지 않았습니다 |
+| Windows | – | 지원하지 않음 |
+
+Apple의 공증을 받지 않은 앱이라 macOS가 처음 실행을 막습니다. 한 번 연 다음 “시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기”를 선택하세요.
+
+직접 빌드하려면 [Bun](https://bun.sh) 1.2 이상, 안정 버전 [Rust](https://rustup.rs), [Tauri에 필요한 시스템 패키지](https://v2.tauri.app/start/prerequisites/)가 필요합니다.
 
 ```bash
 git clone https://github.com/aliyilmazco/localdeck.git
@@ -88,12 +98,6 @@ bun run tauri build
 ```
 
 앱은 `src-tauri/target/release/bundle/`에 만들어집니다. 첫 빌드는 몇 분 걸립니다. 패키지로 만들지 않고 써 보려면 `bun run tauri dev`를 실행하세요.
-
-| 시스템 | 상태 |
-| --- | --- |
-| macOS | Apple Silicon에서 빌드하고 사용 중입니다. Intel에서도 동작할 것으로 보이지만 시험하지 않았습니다 |
-| Linux(X11 또는 Wayland) | 코드와 단위 테스트는 있지만 아직 Linux 컴퓨터에서 실행해 보지 않았습니다 |
-| Windows | 지원하지 않음 |
 
 ## 단축키
 

@@ -78,7 +78,17 @@
 
 ## 安装
 
-目前还没有打包好的下载，需要从源代码构建 LocalDeck。你需要 [Bun](https://bun.sh) 1.2 或更高版本、稳定版 [Rust](https://rustup.rs)，以及 [Tauri 要求的系统软件包](https://v2.tauri.app/start/prerequisites/)。
+从[最新版本](https://github.com/aliyilmazco/localdeck/releases/latest)下载 LocalDeck。
+
+| 系统 | 文件 | 状态 |
+| --- | --- | --- |
+| macOS | `.dmg` | 已在 Apple Silicon 上构建并使用。Intel 应该可以运行，但尚未测试 |
+| Linux（X11 或 Wayland） | `.deb`, `.rpm`, `.AppImage` (x86-64) | 已在 Ubuntu 22.04 的自动测试中打开，但尚未在真实桌面上使用 |
+| Windows | – | 不支持 |
+
+应用未经 Apple 公证，因此 macOS 首次打开时会拦截。请先打开一次，然后选择“系统设置 → 隐私与安全性 → 仍要打开”。
+
+如果想自己构建，需要 [Bun](https://bun.sh) 1.2 或更高版本、稳定版 [Rust](https://rustup.rs)，以及 [Tauri 要求的系统软件包](https://v2.tauri.app/start/prerequisites/)：
 
 ```bash
 git clone https://github.com/aliyilmazco/localdeck.git
@@ -88,12 +98,6 @@ bun run tauri build
 ```
 
 应用位于 `src-tauri/target/release/bundle/`。首次构建需要几分钟。如果只想试用而不打包，请运行 `bun run tauri dev`。
-
-| 系统 | 状态 |
-| --- | --- |
-| macOS | 已在 Apple Silicon 上构建并使用。Intel 应该可以运行，但尚未测试 |
-| Linux（X11 或 Wayland） | 代码已完成并有单元测试，但还没有在 Linux 电脑上运行过 |
-| Windows | 不支持 |
 
 ## 快捷键
 

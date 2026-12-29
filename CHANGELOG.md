@@ -29,3 +29,5 @@ The first release of LocalDeck, a desktop app that groups your local dev servers
 `SHA256SUMS.txt` holds the checksums.
 
 **macOS:** the app is not notarized by Apple, so macOS blocks it the first time. Open it once, then choose **System Settings → Privacy & Security → Open Anyway**.
+
+**Linux:** the `.deb` and the AppImage were opened in an automated test on Ubuntu 22.04. The `.rpm` has not been tried.

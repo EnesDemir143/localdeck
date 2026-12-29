@@ -86,7 +86,16 @@ It holds projects, overrides, settings and the last 500 activity events. CPU, me
 
 ## Verification status
 
-The checks above were run on macOS (Apple Silicon), together with a native `tauri build` and a run of the app. The Linux code is behind conditional compilation and its command builders and editor and terminal tables have unit tests, but the app has not been run on a Linux machine yet.
+The release workflow runs the frontend and Rust tests on macOS (Apple Silicon) and Ubuntu 22.04, builds the packages, installs the disk image and the `.deb`, opens the app and checks that it finds a running project. It also opens the AppImage. The `.rpm` is built but not opened. Outside these tests, LocalDeck has only been used on Apple Silicon. Intel Macs, Wayland and a real Linux desktop with a tray have not been tried yet.
+
+## Releases
+
+1. Set the version in `src-tauri/tauri.conf.json`, `package.json` and `src-tauri/Cargo.toml`, and describe it in `CHANGELOG.md`.
+2. Start the **Release** workflow by hand on `master`. It tests and builds everything without releasing.
+3. Push the tag, for example `v0.1.0`. The workflow creates a draft release with the packages and `SHA256SUMS.txt`.
+4. Read the draft and publish it.
+
+The macOS app has an ad-hoc signature and is not notarized.
 
 ## Known details
 

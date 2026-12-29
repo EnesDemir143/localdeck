@@ -78,7 +78,17 @@ Bir geliştirme sunucusu başlat, LocalDeck onu bulsun. Birbirine ait süreçler
 
 ## Kurulum
 
-Henüz hazır bir indirme yok, LocalDeck'i kaynaktan derlemen gerekiyor. Bunun için [Bun](https://bun.sh) 1.2 ya da üstü, kararlı [Rust](https://rustup.rs) ve [Tauri'nin istediği sistem paketleri](https://v2.tauri.app/start/prerequisites/) gerekir.
+LocalDeck'i [son sürüm](https://github.com/aliyilmazco/localdeck/releases/latest) sayfasından indir.
+
+| Sistem | Dosya | Durum |
+| --- | --- | --- |
+| macOS | `.dmg` | Apple Silicon'da derlendi ve kullanılıyor. Intel'de de çalışması beklenir, ama denenmedi |
+| Linux (X11 ya da Wayland) | `.deb`, `.rpm`, `.AppImage` (x86-64) | Ubuntu 22.04'te otomatik bir testte açıldı, ama henüz gerçek bir masaüstünde kullanılmadı |
+| Windows | – | Desteklenmiyor |
+
+Uygulama Apple tarafından onaylanmadığı (notarize) için macOS ilk açılışta engeller. Bir kez açmayı dene, sonra **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** yolunu izle.
+
+Kendin derlemek istersen [Bun](https://bun.sh) 1.2 ya da üstü, kararlı [Rust](https://rustup.rs) ve [Tauri'nin istediği sistem paketleri](https://v2.tauri.app/start/prerequisites/) gerekir:
 
 ```bash
 git clone https://github.com/aliyilmazco/localdeck.git
@@ -88,12 +98,6 @@ bun run tauri build
 ```
 
 Uygulama `src-tauri/target/release/bundle/` klasöründe oluşur. İlk derleme birkaç dakika sürer. Paketlemeden denemek için `bun run tauri dev` çalıştır.
-
-| Sistem | Durum |
-| --- | --- |
-| macOS | Apple Silicon'da derlendi ve kullanılıyor. Intel'de de çalışması beklenir, ama denenmedi |
-| Linux (X11 ya da Wayland) | Kodu yazıldı ve birim testleri var, ama henüz bir Linux makinesinde çalıştırılmadı |
-| Windows | Desteklenmiyor |
 
 ## Kısayollar
 

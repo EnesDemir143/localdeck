@@ -78,7 +78,17 @@ Your system knows PIDs and sockets. LocalDeck works out which project they belon
 
 ## Install
 
-There is no packaged download yet, so you build LocalDeck from source. You need [Bun](https://bun.sh) 1.2 or newer, stable [Rust](https://rustup.rs) and [the system packages Tauri asks for](https://v2.tauri.app/start/prerequisites/).
+Download LocalDeck from the [latest release](https://github.com/aliyilmazco/localdeck/releases/latest).
+
+| System | File | Status |
+| --- | --- | --- |
+| macOS | `.dmg` | Built and used on Apple Silicon. Intel should work but has not been tried |
+| Linux (X11 or Wayland) | `.deb`, `.rpm`, `.AppImage` (x86-64) | Opened in an automated test on Ubuntu 22.04, but not yet used on a real desktop |
+| Windows | – | Not supported |
+
+macOS blocks the app the first time, because it is not notarized by Apple. Open it once, then choose **System Settings → Privacy & Security → Open Anyway**.
+
+To build it yourself, you need [Bun](https://bun.sh) 1.2 or newer, stable [Rust](https://rustup.rs) and [the system packages Tauri asks for](https://v2.tauri.app/start/prerequisites/):
 
 ```bash
 git clone https://github.com/aliyilmazco/localdeck.git
@@ -88,12 +98,6 @@ bun run tauri build
 ```
 
 The app is in `src-tauri/target/release/bundle/`. The first build takes a few minutes. To try LocalDeck without packaging it, run `bun run tauri dev`.
-
-| System | Status |
-| --- | --- |
-| macOS | Built and used on Apple Silicon. Intel should work but has not been tried |
-| Linux (X11 or Wayland) | Written and unit-tested, but not yet run on a Linux machine |
-| Windows | Not supported |
 
 ## Shortcuts
 
