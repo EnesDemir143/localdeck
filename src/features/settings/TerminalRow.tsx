@@ -6,7 +6,7 @@ import { SettingRow } from "./settings-layout";
 
 const SYSTEM_DEFAULT = "default";
 
-/** Terminal used by “Open terminal”; `null` = the platform default. Projects can override it. */
+/** Terminal used by “Open Terminal”; `null` = the platform default. Projects can override it. */
 export function TerminalRow({
   settings,
   onChange,
@@ -23,9 +23,9 @@ export function TerminalRow({
   let note: string;
   if (error) note = `Couldn't list terminals: ${describeError(error).message}`;
   else if (terminals && !terminals.some((terminal) => terminal.available)) {
-    note = "No supported terminal was found on this machine. “Open terminal” will report an error until one is installed.";
+    note = "No supported terminal was found on this machine. “Open Terminal” will report an error until one is installed.";
   } else {
-    note = "Used by “Open terminal”. System default uses your platform's standard terminal. A project can override this.";
+    note = "A project can override this.";
   }
 
   return (
@@ -39,7 +39,7 @@ export function TerminalRow({
           disabled={loading && terminals === null}
           onValueChange={(value) => onChange(value === SYSTEM_DEFAULT ? null : value)}
         >
-          <SelectTrigger id="setting-terminal" className="w-44">
+          <SelectTrigger id="setting-terminal" size="sm" className="w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

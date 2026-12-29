@@ -27,7 +27,7 @@ function Status({ ok, children }: { ok: boolean; children: ReactNode }) {
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[minmax(7rem,10rem)_minmax(0,1fr)] gap-x-3 py-1.5">
+    <div className="grid grid-cols-[minmax(7rem,10rem)_minmax(0,1fr)] gap-x-3">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="min-w-0">{children}</dd>
     </div>
@@ -39,14 +39,11 @@ export function SystemAccessSection() {
   const scanner = useRuntimeStore(selectScanner);
 
   return (
-    <SettingsSection
-      title="System access"
-      description="What the last scan could and couldn't see. Read-only."
-    >
+    <SettingsSection title="System access">
       {scanner === null ? (
-        <p className="py-2.5 text-muted-foreground">Waiting for the first scan…</p>
+        <p className="text-muted-foreground">Waiting for the first scan…</p>
       ) : (
-        <dl className="divide-y">
+        <dl className="space-y-2">
           <Fact label="Processes">
             <Status ok={scanner.processAccess.partial + scanner.processAccess.unavailable === 0}>
               <span className="font-mono text-[0.92em] tabular-nums">
@@ -96,11 +93,10 @@ export function SystemAccessSection() {
           </Fact>
         </dl>
       )}
-      <p className="py-2.5 text-xs leading-relaxed text-muted-foreground">
-        LocalDeck runs as your user and only sees what the OS shows an unprivileged app. Processes
-        owned by other users or the system may be described only partly or not at all, and the ports
-        they hold appear on Ports without a project. Nothing is ever attributed to a project on a
-        guess, so limited access means fewer answers, not wrong ones.
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        LocalDeck only sees what the OS shows an unprivileged app, so processes of other users may be
+        missing details. Nothing is ever attributed to a project on a guess: limited access means
+        fewer answers, not wrong ones.
       </p>
     </SettingsSection>
   );

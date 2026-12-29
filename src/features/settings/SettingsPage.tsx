@@ -1,7 +1,7 @@
 import { Monitor, Moon, Sun, Trash2, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/shared";
+import { ConfirmDialog, PageHeader } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -31,6 +31,9 @@ const isTheme = (value: string): value is Theme => THEMES.some((theme) => theme.
 
 const RETENTION_DAYS = [7, 30, 90, 365] as const;
 const FOREVER = "forever";
+const NOTIFIES = "Crashes, port conflicts, vanished components and failed auto-restarts.";
+/** macOS doesn't tell an app without a developer signature what the answer was. */
+const MACOS_ASKS = "macOS asks for permission first; the answer can be changed in System Settings › Notifications.";
 const AUTO_EDITOR = "auto";
 
 const retentionLabel = (days: number): string => (days === 365 ? "1 year" : `${days} days`);
@@ -76,9 +79,9 @@ function EditorRow({
   let note: string;
   if (state.status === "error") note = `Couldn't list editors: ${state.message}`;
   else if (noneInstalled) {
-    note = "No supported editor was found on this machine. “Open in editor” will report an error until one is installed.";
+    note = "No supported editor was found on this machine. “Open in Editor” will report an error until one is installed.";
   } else {
-    note = "Used by “Open in editor”. Auto-detect picks the first installed editor. A project can override this.";
+    note = "A project can override this.";
   }
 
   return (
@@ -91,7 +94,7 @@ function EditorRow({
           value={current ?? AUTO_EDITOR}
           onValueChange={(value) => onChange(value === AUTO_EDITOR ? null : value)}
         >
-          <SelectTrigger id="setting-editor" className="w-44">
+          <SelectTrigger id="setting-editor" size="sm" className="w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -200,21 +203,16 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="flex max-w-2xl flex-col gap-5">
-      <header className="flex items-center justify-between gap-3">
-        <h1 className="text-base font-semibold">Settings</h1>
-      </header>
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Settings" />
 
-      <SettingsSection title="Appearance">
+      <SettingsSection title="General">
         <SettingRow
           label="Theme"
-          description="System follows your OS appearance."
           control={
             <ToggleGroup
               type="single"
-              variant="outline"
               size="sm"
-              spacing={0}
               aria-label="Theme"
               value={settings.theme}
               onValueChange={(value) => {
@@ -228,20 +226,17 @@ export function SettingsPage() {
               }}
             >
               {THEMES.map(({ value, label, icon: Icon }) => (
-                <ToggleGroupItem key={value} value={value} className="px-2.5 text-xs">
+                <ToggleGroupItem key={value} value={value}>
                   <Icon aria-hidden /> {label}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
           }
         />
-      </SettingsSection>
-
-      <SettingsSection title="Startup">
         <SettingRow
           label="Launch at login"
           htmlFor="setting-launch-at-login"
-          description="Start LocalDeck in the background when you sign in."
+          description="Starts in the background when you sign in."
           control={
             <Switch
               id="setting-launch-at-login"
@@ -265,7 +260,7 @@ export function SettingsPage() {
                 {shortcutError}
               </span>
             ) : (
-              "Brings LocalDeck to the front and opens the command palette from anywhere. Needs at least one modifier key; Esc cancels recording."
+              "Opens the command palette from anywhere."
             )
           }
           control={
@@ -281,13 +276,10 @@ export function SettingsPage() {
             />
           }
         />
-      </SettingsSection>
-
-      <SettingsSection title="Notifications">
         <SettingRow
           label="Desktop notifications"
           htmlFor="setting-notifications"
-          description="Tell me when a managed command crashes, a port conflict appears, a component disappears or auto-restart gives up."
+          description={platform === "macos" ? `${NOTIFIES} ${MACOS_ASKS}` : NOTIFIES}
           control={
             <Switch
               id="setting-notifications"
@@ -302,9 +294,6 @@ export function SettingsPage() {
             />
           }
         />
-      </SettingsSection>
-
-      <SettingsSection title="Editor and terminal">
         <EditorRow
           settings={settings}
           onChange={(editorId) =>
@@ -331,7 +320,7 @@ export function SettingsPage() {
         <SettingRow
           label="Forget stopped projects after"
           htmlFor="setting-retention"
-          description="Stopped projects not seen for this long are removed automatically. Ignored and pinned projects are always kept."
+          description="Ignored and pinned projects are always kept."
           control={
             <Select
               value={retentionValue}
@@ -343,7 +332,7 @@ export function SettingsPage() {
                 )
               }
             >
-              <SelectTrigger id="setting-retention" className="w-36">
+              <SelectTrigger id="setting-retention" size="sm" className="w-36">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -367,7 +356,7 @@ export function SettingsPage() {
           description={
             stoppedCount === 0
               ? "No stopped projects to forget."
-              : `${stoppedCount} stopped ${stoppedCount === 1 ? "project" : "projects"} (not ignored or pinned) will be removed.`
+              : `${stoppedCount} stopped ${stoppedCount === 1 ? "project" : "projects"}, not counting ignored or pinned ones.`
           }
           control={
             <Button
@@ -387,12 +376,11 @@ export function SettingsPage() {
       <SystemAccessSection />
 
       <SettingsSection title="About">
-        <div className="space-y-1 py-2.5">
+        <div className="space-y-1">
           <p className="font-medium">LocalDeck v0.1</p>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            A project-centric control center for local development. Everything stays on this
-            machine: no account, no telemetry, nothing is sent anywhere. The only network traffic
-            is probing localhost ports to tell which ones speak HTTP.
+            Everything stays on this machine: no account, no telemetry. The only network traffic is
+            probing localhost ports to tell which ones speak HTTP.
           </p>
         </div>
       </SettingsSection>

@@ -30,7 +30,7 @@ function backendSavesSettings() {
   backend.handle("update_settings", (args) => args?.settings);
 }
 
-/** Renders the page and waits for the editor list so its state update doesn't leak out of the test. */
+/** Renders the page and lets the editor and terminal lists load so their state updates don't leak out of the test. */
 async function setup({
   settings = makeSettings(),
   snapshot = makeSnapshot(),
@@ -40,8 +40,10 @@ async function setup({
   backend.reply("list_editors", editors);
   backend.reply("list_terminals", terminals);
   const view = renderWithProviders(<SettingsPage />, { settings, snapshot, toaster: true });
-  await screen.findByText(/Used by “Open in editor”|No supported editor|Couldn't list editors/);
-  await screen.findByText(/Used by “Open terminal”|No supported terminal|Couldn't list terminals/);
+  await waitFor(() => {
+    expect(backend.callsTo("list_editors")).toHaveLength(1);
+    expect(backend.callsTo("list_terminals")).toHaveLength(1);
+  });
   return view;
 }
 
@@ -163,6 +165,11 @@ describe("notifications", () => {
     await waitFor(() => expect(savedSettings()?.notificationsEnabled).toBe(false));
     expect(backend.callsTo("update_settings")).toEqual([{ settings: makeSettings({ notificationsEnabled: false }) }]);
     expect(await screen.findByText("Notifications off")).toBeInTheDocument();
+  });
+
+  test("macOS asks for permission by itself, and the page says so", async () => {
+    await setup({ snapshot: makeSnapshot({ scanner: makeScanner({ platform: "macos" }) }) });
+    expect(screen.getByText(/macOS asks for permission/)).toBeInTheDocument();
   });
 });
 

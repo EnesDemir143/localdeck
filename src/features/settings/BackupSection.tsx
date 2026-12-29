@@ -37,7 +37,7 @@ function ImportReportDialog({ report, onClose }: { report: ImportReport | null; 
         </DialogHeader>
         {report && report.skipped.length > 0 && (
           <div>
-            <h3 className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">Skipped</h3>
+            <h3 className="mb-1 text-xs font-medium text-muted-foreground">Skipped</h3>
             <ul className="max-h-60 divide-y overflow-y-auto rounded-md border">
               {report.skipped.map((skip, index) => (
                 <li key={`${skip.subject}:${index}`} className="px-2.5 py-1.5">
@@ -88,9 +88,8 @@ export function BackupSection() {
         label="Export"
         description={
           <>
-            Saves your settings and per-project choices (names, URLs, editor, terminal, pins, launch
-            profiles) to a JSON file. Start commands are exported as script references such as{" "}
-            <Mono>pkg:dev</Mono>, never as raw commands.
+            Settings and per-project choices as a JSON file. Start commands are saved as script
+            references such as <Mono>pkg:dev</Mono>, never as raw commands.
           </>
         }
         control={
@@ -101,7 +100,7 @@ export function BackupSection() {
       />
       <SettingRow
         label="Import"
-        description="Applies a file exported by LocalDeck. Commands are rebuilt from their script references on this machine; projects that aren't on disk are skipped and listed afterwards."
+        description="Projects that aren't on this machine are skipped and listed afterwards."
         control={
           <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void doImport()}>
             <Upload /> Import overrides…
