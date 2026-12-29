@@ -7,7 +7,7 @@
 use super::compose::{compose_project, ports_by_project, ProjectFacts};
 use super::tracker::{Observation, Tracker};
 use crate::engine::raw::{RawProcess, SocketScan};
-use crate::engine::{Engine, ScanInput, STOPPED_STACK_TTL};
+use crate::engine::{DiscoveredProject, Engine, ScanInput, STOPPED_STACK_TTL};
 use crate::error::{AppError, AppResult, ErrorPayload};
 use crate::models::{
     ActivityEvent, ActivityKind, ActivityMetadata, AppSnapshot, AttentionItem, AttentionKind,
@@ -196,6 +196,18 @@ impl State {
             .take(RECENT_ACTIVITY_PER_PROJECT)
             .cloned()
             .collect()
+    }
+
+    /// Whether the log has the start of the run `project` is in and nothing says it ended.
+    fn start_logged(&self, id: ProjectId, project: &DiscoveredProject) -> bool {
+        let last = self.activity.iter().rev().find(|e| {
+            let kinds = [ActivityKind::ProjectStarted, ActivityKind::ProjectStopped];
+            e.project_id == Some(id) && kinds.contains(&e.kind)
+        });
+        let running_since = project.processes.iter().filter_map(|p| p.started_at).min();
+        last.zip(running_since).is_some_and(|(event, since)| {
+            event.kind == ActivityKind::ProjectStarted && since <= event.created_at
+        })
     }
 
     /// Roots of the processes LocalDeck itself spawned.
@@ -586,6 +598,7 @@ impl Runtime {
             .collect();
 
         // Transitions → activity.
+        let first_scan = st.tracker.is_first_scan();
         let observations: Vec<Observation> = st
             .registry
             .values()
@@ -608,6 +621,7 @@ impl Runtime {
                         })
                         .unwrap_or_default(),
                     conflicts: conflicts.get(&id).cloned().unwrap_or_default(),
+                    start_logged: first_scan && discovered.is_some_and(|d| st.start_logged(id, d)),
                 }
             })
             .collect();
@@ -943,6 +957,29 @@ mod tests {
                 .any(|e| e.kind == ActivityKind::ProjectStopped),
             "activity survives restart"
         );
+    }
+
+    #[test]
+    fn a_run_that_goes_on_while_localdeck_restarts_is_logged_once() {
+        let tmp = TempDir::new().unwrap();
+        let cwd = project_dir(&tmp);
+        let db_path = tmp.path().join("data/localdeck.db");
+        // Each call is a new LocalDeck process over the same database.
+        let starts_logged = |running_since: i64| {
+            let runtime = Runtime::new(Database::open(&db_path).unwrap(), engine()).unwrap();
+            let process = RawProcess {
+                started_at: Some(running_since),
+                ..proc(10, 1, "bun", &["bun", "run", "dev"], &cwd)
+            };
+            let snap = runtime.apply_scan(scan(vec![process], vec![]));
+            let log = snap.projects[0].recent_activity.iter();
+            log.filter(|e| e.kind == ActivityKind::ProjectStarted)
+                .count()
+        };
+        let since = unix_ms() - 60_000;
+        assert_eq!(starts_logged(since), 1);
+        assert_eq!(starts_logged(since), 1, "still the same run");
+        assert_eq!(starts_logged(unix_ms() + 60_000), 2, "started anew");
     }
 
     #[test]

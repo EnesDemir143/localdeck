@@ -20,6 +20,9 @@ pub struct Observation {
     /// `(component key, name, has a listening port)`.
     pub components: Vec<(String, String, bool)>,
     pub conflicts: BTreeSet<u16>,
+    /// The log already has the start of this very run, from before LocalDeck was restarted. Only
+    /// looked at on the first scan.
+    pub start_logged: bool,
 }
 
 #[derive(Debug, Default)]
@@ -68,6 +71,10 @@ fn event(
 }
 
 impl Tracker {
+    pub fn is_first_scan(&self) -> bool {
+        self.first_scan
+    }
+
     pub fn observe(&mut self, observations: &[Observation], now_ms: i64) -> Vec<NewActivity> {
         let mut events = Vec::new();
         let first_scan = self.first_scan;
@@ -80,15 +87,17 @@ impl Tracker {
                     memory.ports.clear();
                     memory.anchors.clear();
                     memory.conflicts.clear();
-                    events.push(event(
-                        obs.id,
-                        ActivityKind::ProjectStarted,
-                        ActivityMetadata {
-                            detected: first_scan,
-                            ..Default::default()
-                        },
-                        now_ms,
-                    ));
+                    if !(first_scan && obs.start_logged) {
+                        events.push(event(
+                            obs.id,
+                            ActivityKind::ProjectStarted,
+                            ActivityMetadata {
+                                detected: first_scan,
+                                ..Default::default()
+                            },
+                            now_ms,
+                        ));
+                    }
                     // Ports already open when we first look were not "opened" by us.
                     if first_scan {
                         for port in &obs.ports {
@@ -259,6 +268,7 @@ mod tests {
                 .map(|(k, p)| (k.to_string(), k.to_uppercase(), *p))
                 .collect(),
             conflicts: BTreeSet::new(),
+            start_logged: false,
         }
     }
 
