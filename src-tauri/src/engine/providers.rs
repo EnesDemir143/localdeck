@@ -5,28 +5,34 @@ use crate::error::{AppError, AppResult};
 use netstat2::{
     iterate_sockets_info, AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::net::IpAddr;
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+use std::path::{Path, PathBuf};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
 pub struct SysinfoProcessProvider {
     system: System,
+    /// The program each process ran when sysinfo named it. It never changes the name again.
+    named_after: HashMap<Pid, PathBuf>,
 }
 
 impl SysinfoProcessProvider {
     pub fn new() -> Self {
         Self {
             system: System::new(),
+            named_after: HashMap::new(),
         }
     }
 
+    /// What is known already is read anew: start scripts and version managers move to another folder
+    /// and turn into another program (`exec`).
     fn refresh_kind() -> ProcessRefreshKind {
         ProcessRefreshKind::nothing()
             .with_cpu()
             .with_memory()
-            .with_exe(UpdateKind::OnlyIfNotSet)
-            .with_cmd(UpdateKind::OnlyIfNotSet)
-            .with_cwd(UpdateKind::OnlyIfNotSet)
+            .with_exe(UpdateKind::Always)
+            .with_cmd(UpdateKind::Always)
+            .with_cwd(UpdateKind::Always)
             .without_tasks()
     }
 }
@@ -41,9 +47,9 @@ impl ProcessProvider for SysinfoProcessProvider {
     fn snapshot(&mut self) -> AppResult<Vec<RawProcess>> {
         self.system
             .refresh_processes_specifics(ProcessesToUpdate::All, true, Self::refresh_kind());
-        let processes = self
-            .system
-            .processes()
+        let known = self.system.processes();
+        self.named_after.retain(|pid, _| known.contains_key(pid));
+        let processes = known
             .iter()
             .map(|(pid, process)| {
                 let executable = process.exe().map(|p| p.to_path_buf());
@@ -56,10 +62,15 @@ impl ProcessProvider for SysinfoProcessProvider {
                 );
                 let cwd = process.cwd().map(|p| p.to_path_buf());
                 let start = process.start_time();
+                let turned = process.exe().filter(|exe| {
+                    let first = self.named_after.entry(*pid);
+                    first.or_insert_with(|| exe.to_path_buf()).as_path() != *exe
+                });
+                let name = turned.and_then(Path::file_name).unwrap_or(process.name());
                 RawProcess {
                     pid: pid.as_u32(),
                     parent_pid: process.parent().map(|p| p.as_u32()),
-                    name: process.name().to_string_lossy().to_string(),
+                    name: name.to_string_lossy().to_string(),
                     access: RawProcess::access_from(
                         executable.is_some(),
                         !args.is_empty(),
@@ -143,7 +154,11 @@ fn own_args(mut args: Vec<String>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::tooling::is_shell;
+    use std::io::Write;
     use std::net::TcpListener;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
 
     fn args(parts: &[&str]) -> Vec<String> {
         parts.iter().map(|part| part.to_string()).collect()
@@ -174,6 +189,35 @@ mod tests {
         assert!(me.memory_bytes > 0);
         assert!(me.cwd.is_some(), "own cwd is readable");
         assert!(me.started_at.is_some());
+    }
+
+    #[test]
+    fn a_process_that_turns_into_another_program_is_seen_as_that_one() {
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", "read line; cd /; exec sleep 30"])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        let mut provider = SysinfoProcessProvider::new();
+        let mut look = || {
+            let processes = provider.snapshot().unwrap();
+            let seen = processes.into_iter().find(|process| process.pid == pid);
+            seen.expect("still running")
+        };
+        let mut seen = look();
+        assert!(is_shell(&seen));
+        child.stdin.take().unwrap().write_all(b"\n").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while is_shell(&seen) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+            seen = look();
+        }
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(!is_shell(&seen), "still {seen:?}");
+        assert_eq!(seen.args, args(&["sleep", "30"]));
+        assert_eq!(seen.cwd.as_deref(), Some(Path::new("/")));
     }
 
     #[test]
