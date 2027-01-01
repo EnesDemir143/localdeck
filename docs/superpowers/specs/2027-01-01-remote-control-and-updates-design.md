@@ -230,8 +230,9 @@ no separate permission layer for the person using it, same as This Mac. Per-serv
   `StrictHostKeyChecking=no`, no password or key storage, no forwarding of the agent to the server.
 - Commands are fixed templates, arguments validated and passed as separate arguments; no shell string
   built from names, labels or log content. Server output is untrusted data.
-- A remote identity check (hostname and a stable machine id) before mutating actions guards against
-  a reused IP or host key change.
+- A remote identity check before mutating actions guards against a reused IP or host key change. It
+  compares a hash of the stable machine id, or of the host name where there is none, in the same
+  connection as the action.
 - Actions re-verify target, ownership and permission at call time from a fresh scan; stale snapshot
   data never drives a mutation. After an action, wait for the server's state to match and report the
   outcome. A dropped SSH connection is "unknown", never "stopped".

@@ -7,6 +7,7 @@
 mod activity;
 mod database;
 mod projects;
+mod remote_projects;
 mod remotes;
 mod settings;
 mod updates;
@@ -14,4 +15,5 @@ mod updates;
 pub use activity::{NewActivity, ACTIVITY_LIMIT};
 pub use database::Database;
 pub use projects::ProjectRecord;
+pub use remote_projects::{LastStart, RememberedProject};
 pub use updates::UpdateMemory;

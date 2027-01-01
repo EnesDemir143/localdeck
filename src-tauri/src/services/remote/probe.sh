@@ -1,9 +1,8 @@
 ulimit -t 10 2>/dev/null
-export LC_ALL=C PATH="$PATH:/usr/sbin:/sbin:/usr/local/bin:/snap/bin"
 limit=
-mark="@@ld-$1"
 command -v timeout >/dev/null && limit="timeout 5"
 echo "$mark system"; uname -s; uname -n
+echo "$mark identity"; identity
 echo "$mark homes"; cut -d: -f6 /etc/passwd 2>/dev/null | sort -u
 echo "$mark processes"; grep -HE "^(Name|VmRSS):" /proc/[0-9]*/status 2>/dev/null
 echo "$mark cgroups"; grep -H "" /proc/[0-9]*/cgroup 2>/dev/null
@@ -34,4 +33,3 @@ if command -v docker >/dev/null; then
 fi
 command -v podman >/dev/null && containers podman "index .Labels"
 if command -v tailscale >/dev/null; then echo "$mark serve"; $limit tailscale serve status --json 2>&1; echo "$mark serve-exit $?"; fi
-echo "$mark end"

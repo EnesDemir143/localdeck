@@ -59,6 +59,7 @@ fn command<const N: usize>(program: &Path, args: [OsString; N]) -> ToolCommand {
         program: program.to_path_buf(),
         args: args.into(),
         env: vec![ENV],
+        input: None,
     }
 }
 

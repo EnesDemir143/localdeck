@@ -1,10 +1,11 @@
 //! Running the user's own command-line tools (`cloudflared`, `tailscale`) and reading their output.
 
 use std::ffi::OsString;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -39,13 +40,39 @@ fn bundled_program(os: Os, name: &str) -> Option<PathBuf> {
 /// Starts a tool that keeps running, with its output piped. The caller reads both pipes and waits
 /// for the child. It gets its own process group, so a signal to LocalDeck's doesn't reach it.
 pub fn spawn_tool(program: &Path, args: &[OsString], env: &[(&str, &str)]) -> AppResult<Child> {
+    spawn(program, args, env, Stdio::null())
+}
+
+/// Like [`spawn_tool`], with an open input that gets `input` first. It closes when the child is
+/// dropped or LocalDeck ends, however that happens, so what runs at the other end of an SSH
+/// connection can tell.
+pub fn spawn_tool_with_input(
+    program: &Path,
+    args: &[OsString],
+    env: &[(&str, &str)],
+    input: &[u8],
+) -> AppResult<Child> {
+    let mut child = spawn(program, args, env, Stdio::piped())?;
+    if let Some(pipe) = &mut child.stdin {
+        // One that has ended already says why on its other outputs.
+        let _ = pipe.write_all(input);
+    }
+    Ok(child)
+}
+
+fn spawn(
+    program: &Path,
+    args: &[OsString],
+    env: &[(&str, &str)],
+    stdin: Stdio,
+) -> AppResult<Child> {
     Command::new(program)
         .args(args)
         .envs(env.iter().copied())
         .env("PATH", user_path())
         // Belongs to no project.
         .current_dir("/")
-        .stdin(Stdio::null())
+        .stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0)
@@ -91,13 +118,42 @@ pub fn tool_output(
     env: &[(&str, &str)],
     timeout: Duration,
 ) -> AppResult<ToolOutput> {
-    let mut child = spawn_tool(program, args, env)?;
+    let child = spawn_tool(program, args, env)?;
+    output_of(child, program, timeout, &AtomicBool::new(false))
+}
+
+/// Like [`tool_output`], for a tool that reads `input` to its end. Setting `cancelled` ends it.
+pub fn tool_output_with_input(
+    program: &Path,
+    args: &[OsString],
+    input: &[u8],
+    timeout: Duration,
+    cancelled: &AtomicBool,
+) -> AppResult<ToolOutput> {
+    let mut child = spawn(program, args, &[], Stdio::piped())?;
+    if let Some(mut pipe) = child.stdin.take() {
+        let input = input.to_vec();
+        // A tool that doesn't read would block this thread and not the caller.
+        thread::spawn(move || {
+            let _ = pipe.write_all(&input);
+        });
+    }
+    output_of(child, program, timeout, cancelled)
+}
+
+fn output_of(
+    mut child: Child,
+    program: &Path,
+    timeout: Duration,
+    cancelled: &AtomicBool,
+) -> AppResult<ToolOutput> {
     let stdout = collect(child.stdout.take());
     let stderr = collect(child.stderr.take());
     let deadline = Instant::now() + timeout;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
+            Ok(None) if cancelled.load(Ordering::Relaxed) => break None,
             Ok(None) if Instant::now() < deadline => thread::sleep(POLL),
             Ok(None) | Err(_) => break None,
         }
@@ -107,6 +163,9 @@ pub fn tool_output(
         // would keep the pipes open and the threads reading them.
         signal_tool(child.id(), Signal::Kill);
         let _ = child.wait();
+        if cancelled.load(Ordering::Relaxed) {
+            return Err(AppError::Cancelled);
+        }
         let name = program.file_name().unwrap_or(program.as_os_str());
         return Err(AppError::ToolUnavailable(format!(
             "`{}` did not answer in time",
@@ -183,6 +242,44 @@ mod tests {
         // Both had the pipe open, so this only returns once both have ended.
         pipe.read_to_end(&mut Vec::new()).unwrap();
         assert_eq!(child.wait().unwrap().code(), None, "ended by the signal");
+    }
+
+    #[test]
+    fn input_reaches_the_tool_and_ends_or_stays_open() {
+        let sh = Path::new("/bin/sh");
+        let never = AtomicBool::new(false);
+        let args = ["-c".into(), "cat; echo end".into()];
+        let long = Duration::from_secs(10);
+        let output = tool_output_with_input(sh, &args, b"a\nb\n", long, &never).unwrap();
+        assert_eq!(output.stdout, "a\nb\nend\n");
+
+        let mut child = spawn_tool_with_input(sh, &args, &[], b"a\n").unwrap();
+        let mut pipe = child.stdout.take().unwrap();
+        pipe.read_exact(&mut [0; 2]).unwrap();
+        assert!(child.try_wait().unwrap().is_none(), "its input is open");
+        drop(child.stdin.take());
+        let mut rest = String::new();
+        pipe.read_to_string(&mut rest).unwrap();
+        assert_eq!(rest, "end\n");
+        child.wait().unwrap();
+    }
+
+    #[test]
+    fn a_cancelled_tool_is_ended() {
+        let cancelled = AtomicBool::new(false);
+        let args = ["-c".into(), "exec sleep 30".into()];
+        let started = Instant::now();
+        let err = thread::scope(|scope| {
+            scope.spawn(|| {
+                thread::sleep(Duration::from_millis(50));
+                cancelled.store(true, Ordering::Relaxed);
+            });
+            let long = Duration::from_secs(30);
+            tool_output_with_input(Path::new("/bin/sh"), &args, b"", long, &cancelled)
+        })
+        .unwrap_err();
+        assert!(matches!(err, AppError::Cancelled), "{err:?}");
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 
     #[test]

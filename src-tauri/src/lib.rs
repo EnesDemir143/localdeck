@@ -213,6 +213,36 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
         commands::restart_to_update,
         commands::skip_update,
         commands::open_update_release,
+        commands::set_remote_alias,
+        commands::order_remotes,
+        commands::set_remote_agent_access,
+        commands::set_remote_project_name,
+        commands::set_remote_project_favorite,
+        commands::forget_remote_project,
+        commands::list_remote_project_scripts,
+        commands::set_remote_primary_command,
+        commands::set_remote_launch_profiles,
+        commands::start_remote_project,
+        commands::control_remote,
+        commands::cancel_remote_action,
+        commands::read_remote_log,
+        commands::suggest_remote_free_port,
+        commands::list_remote_activity,
+        commands::clear_remote_activity,
+        commands::share_remote_port,
+        commands::run_remote_tunnel,
+        commands::stop_remote_tunnel,
+        commands::get_remote_address_qr,
+        commands::sign_in_tool,
+        commands::cancel_sign_in,
+        commands::prepare_domain,
+        commands::check_domain,
+        commands::open_access_settings,
+        commands::share_on_domain,
+        commands::get_local_services,
+        commands::control_local_service,
+        commands::cancel_local_service_action,
+        commands::read_local_service_log,
         commands::show_main_window,
         commands::show_main_page,
         commands::page_visibility_changed,
@@ -273,6 +303,7 @@ pub fn run() {
             }
             if let Some(runtime) = handle.try_state::<Arc<Runtime>>() {
                 runtime.end_tunnels();
+                runtime.close_remotes();
             }
         }
         _ => {}

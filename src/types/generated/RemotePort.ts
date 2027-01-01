@@ -4,4 +4,8 @@ export type RemotePort = { id: string, port: number, addresses: Array<string>,
 /**
  * Name of the process or container; `None` when the account may not see it.
  */
-owner: string | null, projectId: string | null, };
+owner: string | null, projectId: string | null, 
+/**
+ * Answers on the server's loopback, where tunnels look for it.
+ */
+onLoopback: boolean, };

@@ -57,6 +57,7 @@ fn missing(platform: Platform) -> TunnelTool {
         version: None,
         message: Some("cloudflared is not installed.".to_string()),
         fix_command: (platform == Platform::Macos).then(|| "brew install cloudflared".to_string()),
+        ..TunnelTool::default()
     }
 }
 
@@ -67,12 +68,14 @@ fn installed(program: &Path) -> TunnelTool {
             version: version(&output.stdout),
             message: None,
             fix_command: None,
+            ..TunnelTool::default()
         },
         _ => TunnelTool {
             state: ToolState::NotReady,
             version: None,
             message: Some("cloudflared is installed but does not run.".to_string()),
             fix_command: None,
+            ..TunnelTool::default()
         },
     }
 }

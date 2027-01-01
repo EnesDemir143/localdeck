@@ -240,7 +240,7 @@ impl From<models::Remote> for Remote {
     fn from(remote: models::Remote) -> Self {
         Self {
             id: remote.id.to_string(),
-            name: remote.name,
+            name: remote.alias.unwrap_or(remote.name),
             target: remote.target,
         }
     }
@@ -598,19 +598,31 @@ mod tests {
 
     #[test]
     fn a_remotes_ports_and_addresses_name_their_project() {
+        let tool = json!({ "state": "missing", "signIn": "notNeeded" });
+        let no = json!({ "available": false });
+        let controls =
+            json!({ "start": no, "stop": no, "restart": no, "forceStop": no, "logs": no });
+        let capabilities = json!({
+            "userUnits": no, "systemUnits": no, "journal": no, "docker": no, "podman": no,
+            "startCommands": no,
+        });
         let snapshot: models::RemoteSnapshot = serde_json::from_value(json!({
             "remoteId": 1, "hostName": "box", "notes": ["Docker can't be read."], "checkedAt": 1,
+            "capabilities": capabilities, "units": [], "tunnels": [],
+            "cloudflared": tool, "tailscale": tool,
             "projects": [{
                 "id": "/srv/web", "name": "Web", "rootPath": "/srv/web", "status": "running",
                 "ports": [3000], "url": null, "processes": [], "containers": [], "memoryBytes": 0,
+                "detectedName": "web", "favorite": false, "units": [], "controls": controls,
+                "launchProfiles": [],
             }],
             "ports": [
-                { "id": "a", "port": 22, "addresses": [], "owner": null, "projectId": null },
-                { "id": "b", "port": 3000, "addresses": [], "owner": "node", "projectId": "/srv/web" },
+                { "id": "a", "port": 22, "addresses": [], "owner": null, "projectId": null, "onLoopback": true },
+                { "id": "b", "port": 3000, "addresses": [], "owner": "node", "projectId": "/srv/web", "onLoopback": true },
             ],
             "addresses": [{
                 "id": "c", "url": "https://box.test", "reach": "tailnet", "service": "http://127.0.0.1:3000",
-                "localPort": 3000, "listening": false, "projectId": "/srv/web",
+                "localPort": 3000, "listening": false, "projectId": "/srv/web", "managed": false,
             }],
         }))
         .unwrap();

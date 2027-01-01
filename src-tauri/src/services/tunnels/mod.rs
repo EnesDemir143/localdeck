@@ -7,11 +7,13 @@
 
 pub mod cloudflared;
 mod discovery;
+mod domain;
 pub(super) mod log;
 mod overview;
 mod qr;
 mod run;
 pub mod service;
+mod sign_in;
 mod supervisor;
 pub mod tailscale;
 pub mod types;
@@ -68,9 +70,11 @@ impl Runtime {
         })?;
         match request.provider {
             TunnelProvider::CloudflareQuick => self.share_with_cloudflare(port, origin, &request),
-            TunnelProvider::CloudflareNamed => Err(AppError::InvalidInput(
-                "A named tunnel can't be made for a port".to_string(),
-            )),
+            TunnelProvider::CloudflareNamed | TunnelProvider::SshForward => {
+                Err(AppError::InvalidInput(
+                    "A port of this machine can't be shared this way".to_string(),
+                ))
+            }
             TunnelProvider::TailscaleServe | TunnelProvider::TailscaleFunnel => {
                 // Ignoring them would show the page to more people than intended.
                 if !request.allowed_emails.is_empty() {

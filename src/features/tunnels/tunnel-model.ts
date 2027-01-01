@@ -5,6 +5,7 @@ export const PROVIDER_LABEL: Record<TunnelProvider, string> = {
   cloudflareNamed: "Cloudflare Named Tunnel",
   tailscaleServe: "Tailscale Serve",
   tailscaleFunnel: "Tailscale Funnel",
+  sshForward: "SSH port forwarding",
 };
 
 /** Who can open the address. Always shown as words, never by colour alone. */
@@ -12,6 +13,8 @@ export const REACH: Record<TunnelReach, { label: string; className: string }> = 
   public: { label: "Public", className: "text-warning" },
   invited: { label: "Invited emails only", className: "text-muted-foreground" },
   tailnet: { label: "Tailnet only", className: "text-muted-foreground" },
+  access: { label: "Allowed people only", className: "text-muted-foreground" },
+  thisDevice: { label: "This device only", className: "text-muted-foreground" },
 };
 
 export const STATUS: Record<TunnelStatus, { label: string; dot: string; className: string }> = {

@@ -7,8 +7,8 @@ use crate::engine::project_detector::{HOME_CACHES, SYSTEM_LOCATIONS};
 use crate::engine::stack_detector::humanize_name;
 use crate::engine::tooling::{is_shell_name, is_tooling_name};
 use crate::models::{
-    ContainerState, RemoteAddress, RemoteContainer, RemoteId, RemotePort, RemoteProcess,
-    RemoteProject, RemoteSnapshot, RuntimeStatus,
+    ContainerEngine, ContainerInfo, ContainerState, Controls, HostCapabilities, RemoteAddress,
+    RemoteId, RemotePort, RemoteProcess, RemoteProject, RemoteSnapshot, RuntimeStatus, TunnelTool,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::net::IpAddr;
@@ -251,6 +251,7 @@ fn ports(facts: &Facts, groups: &BTreeMap<String, Group>) -> Vec<RemotePort> {
                 project_id.as_deref().unwrap_or_default()
             ),
             port,
+            on_loopback: addresses.iter().any(|address| on_loopback(address)),
             addresses,
             owner,
             project_id,
@@ -289,24 +290,29 @@ fn addresses(facts: &Facts, ports: &[RemotePort]) -> Vec<RemoteAddress> {
                 .filter(|_| facts.sockets.is_some())
                 .map(|_| behind.is_some()),
             project_id: behind.and_then(|port| port.project_id.clone()),
+            managed: false,
         });
     }
     addresses
 }
 
-fn container(container: &Container) -> RemoteContainer {
+fn container(container: &Container) -> ContainerInfo {
     let service = container
         .compose
         .as_ref()
         .map(|compose| &compose.service)
         .filter(|service| !service.is_empty());
-    RemoteContainer {
+    ContainerInfo {
         id: container.id.clone(),
+        engine: ContainerEngine::Podman,
         name: service.unwrap_or(&container.name).clone(),
         image: container.image.clone(),
         state: container.state,
         status: container.status.clone(),
         ports: container.ports.clone(),
+        cpu_percent: None,
+        memory_bytes: None,
+        controls: Controls::default(),
     }
 }
 
@@ -317,7 +323,7 @@ pub fn snapshot(remote_id: RemoteId, facts: &Facts, checked_at: i64) -> RemoteSn
     let mut projects: Vec<RemoteProject> = groups
         .iter()
         .map(|(id, group)| {
-            let mut containers: Vec<RemoteContainer> = group
+            let mut containers: Vec<ContainerInfo> = group
                 .containers
                 .iter()
                 .map(|index| container(&facts.containers[*index]))
@@ -339,6 +345,7 @@ pub fn snapshot(remote_id: RemoteId, facts: &Facts, checked_at: i64) -> RemoteSn
                         name: process.name.clone(),
                         service: process.service.clone(),
                         memory_bytes: process.memory_bytes,
+                        cpu_percent: None,
                     }
                 })
                 .collect();
@@ -352,6 +359,8 @@ pub fn snapshot(remote_id: RemoteId, facts: &Facts, checked_at: i64) -> RemoteSn
             RemoteProject {
                 id: id.clone(),
                 name: group.name.clone(),
+                detected_name: group.name.clone(),
+                favorite: false,
                 root_path: group.root.as_deref().map(clean),
                 status: if troubled {
                     RuntimeStatus::Partial
@@ -366,6 +375,11 @@ pub fn snapshot(remote_id: RemoteId, facts: &Facts, checked_at: i64) -> RemoteSn
                 memory_bytes: processes.iter().map(|process| process.memory_bytes).sum(),
                 processes,
                 containers,
+                units: Vec::new(),
+                cpu_percent: None,
+                controls: Controls::default(),
+                primary_command: None,
+                launch_profiles: Vec::new(),
             }
         })
         .collect();
@@ -381,9 +395,14 @@ pub fn snapshot(remote_id: RemoteId, facts: &Facts, checked_at: i64) -> RemoteSn
     RemoteSnapshot {
         remote_id,
         host_name: facts.host_name.clone(),
+        capabilities: HostCapabilities::default(),
         projects,
+        units: Vec::new(),
         ports,
         addresses,
+        tunnels: Vec::new(),
+        cloudflared: TunnelTool::default(),
+        tailscale: TunnelTool::default(),
         notes,
         checked_at,
     }
@@ -393,11 +412,12 @@ pub fn snapshot(remote_id: RemoteId, facts: &Facts, checked_at: i64) -> RemoteSn
 mod tests {
     use super::super::probe::tests::{recorded, MARK};
     use super::super::probe::{self, Socket};
+    use super::super::script::Sections;
     use super::*;
     use crate::services::remote::containers::Compose;
 
     fn read(output: &str) -> RemoteSnapshot {
-        snapshot(1, &probe::parse(output, MARK).unwrap(), 5)
+        snapshot(1, &probe::parse(&Sections::parse(output, MARK)).unwrap(), 5)
     }
 
     fn project<'a>(snapshot: &'a RemoteSnapshot, name: &str) -> &'a RemoteProject {

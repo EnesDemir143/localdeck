@@ -5,6 +5,7 @@ mod action_service;
 pub mod await_project;
 pub mod compose;
 pub mod free_port;
+mod local_services;
 mod managed;
 pub mod pacing;
 mod process_service;

@@ -3,4 +3,4 @@
 /**
  * Who can open the address, as far as LocalDeck can tell.
  */
-export type TunnelReach = "public" | "invited" | "tailnet";
+export type TunnelReach = "public" | "invited" | "tailnet" | "access" | "thisDevice";

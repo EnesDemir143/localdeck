@@ -7,10 +7,12 @@ mod action;
 mod activity;
 mod agent;
 mod component;
+mod host;
 mod port;
 mod process;
 mod project;
 mod remote;
+mod remote_access;
 mod settings;
 mod snapshot;
 mod transfer;
@@ -21,6 +23,11 @@ pub use action::{ProcessFailure, StopReport};
 pub use activity::{ActivityEvent, ActivityKind, ActivityMetadata};
 pub use agent::{AgentAccess, AgentSetup};
 pub use component::{Component, ComponentKind, ComponentStatus, Metrics};
+pub use host::{
+    ActionOutcome, ActionResult, Availability, ContainerEngine, ContainerInfo, ContainerState,
+    ControlAction, ControlTarget, Controls, HostCapabilities, LocalServices, ServiceLog,
+    ServiceLogLine, ServiceUnit, UnitScope, UnitState,
+};
 pub use port::{HttpState, PortInfo, PortOwnership, PortProcess, Transport};
 pub use process::{AccessLevel, ProcessInfo, ProcessOrigin};
 pub use project::{
@@ -29,15 +36,17 @@ pub use project::{
     RootKind, RuntimeStatus, StackTag, StartOption, StartSource,
 };
 pub use remote::{
-    ContainerState, Remote, RemoteAddress, RemoteCandidate, RemoteContainer, RemoteId, RemotePort,
-    RemoteProcess, RemoteProject, RemoteSnapshot,
+    Remote, RemoteAddress, RemoteCandidate, RemoteId, RemotePort, RemoteProcess, RemoteProject,
+    RemoteShareRequest, RemoteSnapshot,
 };
+pub use remote_access::{RemoteActivityEvent, RemoteActivityKind, RemoteAgentAccess};
 pub use settings::{EditorInfo, Settings, TerminalInfo, Theme};
 pub use snapshot::{AccessSummary, AppSnapshot, Platform, ScannerStatus};
 pub use transfer::{ImportReport, ImportSkip};
 pub use tunnel::{
-    LogLevel, ShareRequest, ToolState, Tunnel, TunnelLogLine, TunnelOverview, TunnelProvider,
-    TunnelReach, TunnelRoute, TunnelStatus, TunnelTool,
+    DomainCheck, DomainShareRequest, LogLevel, ShareRequest, SignIn, ToolState, Tunnel,
+    TunnelLogLine, TunnelOverview, TunnelProvider, TunnelReach, TunnelRoute, TunnelStatus,
+    TunnelTool, TunnelToolId,
 };
 pub use update::{UpdateInstall, UpdatePhase, UpdateStatus};
 

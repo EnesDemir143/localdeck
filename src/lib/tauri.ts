@@ -7,24 +7,35 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { isErrorPayload, toErrorPayload } from "./errors";
 import type {
+  ActionOutcome,
   ActivityEvent,
   AgentSetup,
   AppSnapshot,
   ComponentKind,
+  ControlAction,
+  ControlTarget,
+  DomainCheck,
+  DomainShareRequest,
   EditorInfo,
   ErrorPayload,
   ImportReport,
   LaunchProfileInput,
+  LocalServices,
   ProjectOverrides,
   ProjectScripts,
   Remote,
+  RemoteActivityEvent,
+  RemoteAgentAccess,
   RemoteCandidate,
+  RemoteShareRequest,
   RemoteSnapshot,
+  ServiceLog,
   Settings,
   ShareRequest,
   StopReport,
   TerminalInfo,
   TunnelLogLine,
+  TunnelToolId,
   UpdateStatus,
 } from "@/types";
 
@@ -243,6 +254,128 @@ export const refreshRemote = (remoteId: number): Promise<RemoteSnapshot> => call
 /** Opens `RemoteSnapshot.addresses[].id` of the last snapshot in the browser. */
 export const openRemoteAddress = (remoteId: number, addressId: string): Promise<void> =>
   call("open_remote_address", { remoteId, addressId });
+
+export const setRemoteAlias = (remoteId: number, alias: string | null): Promise<Remote> =>
+  call("set_remote_alias", { remoteId, alias });
+
+/** Resolves to the list in the new order. */
+export const orderRemotes = (remoteIds: readonly number[]): Promise<Remote[]> =>
+  call("order_remotes", { remoteIds });
+
+/** For agents only; what the user does here is never limited. */
+export const setRemoteAgentAccess = (remoteId: number, access: RemoteAgentAccess): Promise<Remote> =>
+  call("set_remote_agent_access", { remoteId, access });
+
+/** `null` goes back to the detected name. */
+export const setRemoteProjectName = (remoteId: number, projectId: string, name: string | null): Promise<void> =>
+  call("set_remote_project_name", { remoteId, projectId, name });
+
+export const setRemoteProjectFavorite = (remoteId: number, projectId: string, favorite: boolean): Promise<void> =>
+  call("set_remote_project_favorite", { remoteId, projectId, favorite });
+
+/** Takes a stopped project off the list; the server stays as it is. */
+export const forgetRemoteProject = (remoteId: number, projectId: string): Promise<void> =>
+  call("forget_remote_project", { remoteId, projectId });
+
+/** Reads the project's files on the server for the commands they offer. */
+export const listRemoteProjectScripts = (remoteId: number, projectId: string): Promise<ProjectScripts> =>
+  call("list_remote_project_scripts", { remoteId, projectId });
+
+export const setRemotePrimaryCommand = (
+  remoteId: number,
+  projectId: string,
+  optionId: string | null,
+): Promise<void> => call("set_remote_primary_command", { remoteId, projectId, optionId });
+
+export const setRemoteLaunchProfiles = (
+  remoteId: number,
+  projectId: string,
+  profiles: LaunchProfileInput[],
+): Promise<void> => call("set_remote_launch_profiles", { remoteId, projectId, profiles });
+
+/** Waits until the server shows that it runs, or says that this couldn't be confirmed. */
+export const startRemoteProject = (
+  remoteId: number,
+  projectId: string,
+  options: { profileId?: string | null; port?: number | null } = {},
+): Promise<ActionOutcome> =>
+  call("start_remote_project", {
+    remoteId,
+    projectId,
+    profileId: options.profileId ?? null,
+    port: options.port ?? null,
+  });
+
+export const controlRemote = (
+  remoteId: number,
+  target: ControlTarget,
+  action: ControlAction,
+): Promise<ActionOutcome> => call("control_remote", { remoteId, target, action });
+
+/** Stops waiting. What was asked for may still happen. */
+export const cancelRemoteAction = (remoteId: number, target: ControlTarget): Promise<void> =>
+  call("cancel_remote_action", { remoteId, target });
+
+export const readRemoteLog = (remoteId: number, target: ControlTarget): Promise<ServiceLog> =>
+  call("read_remote_log", { remoteId, target });
+
+export const suggestRemoteFreePort = (remoteId: number, preferred: number): Promise<number> =>
+  call("suggest_remote_free_port", { remoteId, preferred });
+
+/** Newest first. */
+export const listRemoteActivity = (remoteId: number): Promise<RemoteActivityEvent[]> =>
+  call("list_remote_activity", { remoteId });
+
+export const clearRemoteActivity = (remoteId: number): Promise<void> =>
+  call("clear_remote_activity", { remoteId });
+
+/** Resolves to the tunnel's id, or the address's for Serve and Funnel. */
+export const shareRemotePort = (remoteId: number, request: RemoteShareRequest): Promise<string> =>
+  call("share_remote_port", { remoteId, request });
+
+/** Runs a named tunnel that is set up on the server. */
+export const runRemoteTunnel = (remoteId: number, tunnelId: string): Promise<void> =>
+  call("run_remote_tunnel", { remoteId, tunnelId });
+
+/** Takes the id of a tunnel, or of an address that LocalDeck published there. */
+export const stopRemoteTunnel = (remoteId: number, tunnelId: string): Promise<void> =>
+  call("stop_remote_tunnel", { remoteId, tunnelId });
+
+/** An SVG `data:` URL. */
+export const getRemoteAddressQr = (remoteId: number, addressId: string): Promise<string> =>
+  call("get_remote_address_qr", { remoteId, addressId });
+
+/* ── Units and containers of this machine (Linux) ──────────────────────── */
+
+export const getLocalServices = (): Promise<LocalServices> => call("get_local_services");
+
+export const controlLocalService = (target: ControlTarget, action: ControlAction): Promise<ActionOutcome> =>
+  call("control_local_service", { target, action });
+
+export const cancelLocalServiceAction = (target: ControlTarget): Promise<void> =>
+  call("cancel_local_service_action", { target });
+
+export const readLocalServiceLog = (target: ControlTarget): Promise<ServiceLog> =>
+  call("read_local_service_log", { target });
+
+/* ── Signing in, and the user's own domain ─────────────────────────────── */
+
+/** Opens the tool's login page; `TunnelTool.signIn` says how it goes. */
+export const signInTool = (tool: TunnelToolId): Promise<void> => call("sign_in_tool", { tool });
+
+export const cancelSignIn = (tool: TunnelToolId): Promise<void> => call("cancel_sign_in", { tool });
+
+/** Reserves the address in the user's Cloudflare account. Nothing is connected to it yet. */
+export const prepareDomain = (hostName: string): Promise<DomainCheck> => call("prepare_domain", { hostName });
+
+/** Opens the address without signing in, and says whether Cloudflare Access answers. */
+export const checkDomain = (hostName: string): Promise<DomainCheck> => call("check_domain", { hostName });
+
+export const openAccessSettings = (): Promise<void> => call("open_access_settings");
+
+/** Resolves to the tunnel's id. Refused while the address isn't protected, unless asked for. */
+export const shareOnDomain = (request: DomainShareRequest): Promise<string> =>
+  call("share_on_domain", { request });
 
 /* ── Updates ───────────────────────────────────────────────────────────── */
 

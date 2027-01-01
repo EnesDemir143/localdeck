@@ -118,7 +118,16 @@ impl Tunnels {
 
     /// Starts the tool of the listed run `serial`. It may have been asked to stop since.
     pub fn start(self: &Arc<Self>, serial: u64, command: &ToolCommand) -> AppResult<()> {
-        let started = platform::spawn_tool(&command.program, &command.args, &command.env);
+        let ToolCommand {
+            program,
+            args,
+            env,
+            input,
+        } = command;
+        let started = match input {
+            Some(input) => platform::spawn_tool_with_input(program, args, env, input),
+            None => platform::spawn_tool(program, args, env),
+        };
         let mut state = lock(&self.state);
         let mut child = match started {
             Ok(child) => child,
@@ -251,6 +260,7 @@ mod tests {
             program: "/bin/sleep".into(),
             args: vec!["60".into()],
             env: Vec::new(),
+            input: None,
         };
         tunnels.start(serial, &command).unwrap();
         let wait = Duration::from_secs(10);
@@ -270,6 +280,7 @@ mod tests {
             program: "/nowhere/cloudflared".into(),
             args: Vec::new(),
             env: Vec::new(),
+            input: None,
         };
         let err = tunnels.start(1, &command).unwrap_err();
         assert!(matches!(err, AppError::CommandSpawnFailed(_)), "{err:?}");

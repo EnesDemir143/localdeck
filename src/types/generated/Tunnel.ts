@@ -4,7 +4,11 @@ import type { TunnelReach } from "./TunnelReach";
 import type { TunnelRoute } from "./TunnelRoute";
 import type { TunnelStatus } from "./TunnelStatus";
 
-export type Tunnel = { id: string, provider: TunnelProvider, 
+export type Tunnel = { id: string, 
+/**
+ * The remote it runs on or leads to; `None` is this machine. Ports are those of that machine.
+ */
+remoteId: number | null, provider: TunnelProvider, 
 /**
  * Named tunnels only.
  */

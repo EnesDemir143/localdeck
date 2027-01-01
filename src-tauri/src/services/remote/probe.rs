@@ -2,6 +2,7 @@
 //! shape: what can't be read is left out or noted.
 
 use super::containers::{self, Container};
+use super::script::Sections;
 use super::ssh::Failure;
 use crate::services::tunnels::tailscale::ServeConfig;
 use crate::services::tunnels::types::ServeEntry;
@@ -41,6 +42,8 @@ pub struct Socket {
 
 #[derive(Debug, Default)]
 pub struct Facts {
+    /// Tells this machine from any other, without saying which it is.
+    pub identity: String,
     pub host_name: String,
     pub homes: HashSet<String>,
     pub processes: BTreeMap<u32, Process>,
@@ -62,38 +65,16 @@ pub fn clean(text: &str) -> String {
         .collect()
 }
 
-/// The script's sections by name. Lines before the first belong to a login message.
-fn sections<'a>(output: &'a str, mark: &str) -> HashMap<&'a str, Vec<&'a str>> {
-    let mark = format!("@@ld-{mark} ");
-    let mut sections: HashMap<&str, Vec<&str>> = HashMap::new();
-    let mut current = None;
-    for line in output.lines() {
-        if let Some(name) = line.strip_prefix(&mark) {
-            // `ports-exit 0` is a section named `ports-exit` with one line.
-            let (name, value) = name.split_once(' ').unwrap_or((name, ""));
-            let lines = sections.entry(name).or_default();
-            if !value.is_empty() {
-                lines.push(value);
-            }
-            current = Some(name);
-        } else if let Some(name) = current {
-            sections.entry(name).or_default().push(line);
-        }
-    }
-    sections
-}
-
-/// `mark` is the one the script was given.
-pub fn parse(output: &str, mark: &str) -> Result<Facts, Failure> {
-    let sections = sections(output, mark);
-    let lines = |name: &str| sections.get(name).map(Vec::as_slice).unwrap_or_default();
-    let ended_well = |name: &str| lines(name).first() == Some(&"0");
+pub fn parse(sections: &Sections) -> Result<Facts, Failure> {
+    let lines =
+        |name: &str| -> Vec<&str> { sections.lines(name).iter().map(String::as_str).collect() };
+    let ended_well = |name: &str| sections.first(name) == Some("0");
 
     let system = lines("system");
     if system.first().is_some_and(|name| *name != "Linux") {
         return Err(Failure::new("LocalDeck can only read servers with Linux."));
     }
-    if !sections.contains_key("end") {
+    if !sections.has("end") {
         return Err(Failure::new(
             "The connection ended before everything was read.",
         ));
@@ -105,9 +86,10 @@ pub fn parse(output: &str, mark: &str) -> Result<Facts, Failure> {
         .map(|home| home.to_string())
         .collect();
     let mut facts = Facts {
+        identity: sections.first("identity").map(clean).unwrap_or_default(),
         host_name: system.get(1).map(|name| clean(name)).unwrap_or_default(),
-        processes: processes(lines("processes"), lines("cgroups"), lines("folders")),
-        roots: roots(lines("roots"), &homes),
+        processes: processes(&lines("processes"), &lines("cgroups"), &lines("folders")),
+        roots: roots(&lines("roots"), &homes),
         homes,
         ..Facts::default()
     };
@@ -121,12 +103,13 @@ pub fn parse(output: &str, mark: &str) -> Result<Facts, Failure> {
     }
     let mut seen = HashSet::new();
     for (engine, name) in [("docker", "Docker"), ("podman", "Podman")] {
-        if !sections.contains_key(engine) {
+        if !sections.has(engine) {
             continue;
         }
         if ended_well(&format!("{engine}-exit")) {
             // `docker` may be Podman under another name.
-            let found = lines(engine).iter().filter_map(|l| containers::parse(l));
+            let found = sections.lines(engine).iter();
+            let found = found.filter_map(|line| containers::parse(line));
             facts
                 .containers
                 .extend(found.filter(|container| seen.insert(container.id.clone())));
@@ -144,8 +127,8 @@ pub fn parse(output: &str, mark: &str) -> Result<Facts, Failure> {
             ));
         }
     }
-    if sections.contains_key("serve") {
-        match serve(lines("serve")) {
+    if sections.has("serve") {
+        match serve(&lines("serve")) {
             Some(entries) => facts.serve = entries,
             None => facts
                 .notes
@@ -383,7 +366,7 @@ LISTEN 0      4096   [fd7a:115c:a1e0::1]%tailscale0:443      [::]:*
 
     #[test]
     fn a_recorded_answer_is_read_completely() {
-        let facts = parse(&recorded(), MARK).unwrap();
+        let facts = parse(&Sections::parse(&recorded(), MARK)).unwrap();
         assert_eq!(facts.host_name, "home-server");
         assert!(facts.notes.is_empty(), "{:?}", facts.notes);
         assert!(!facts.processes.contains_key(&2), "a kernel thread");
@@ -418,22 +401,26 @@ LISTEN 0      4096   [fd7a:115c:a1e0::1]%tailscale0:443      [::]:*
     #[test]
     fn a_cut_answer_and_another_system_are_failures() {
         let cut = recorded().replace("@@ld-1f end\n", "");
-        assert!(parse(&cut, MARK)
+        assert!(parse(&Sections::parse(&cut, MARK))
             .unwrap_err()
             .message
             .contains("ended before"));
-        let mac = parse("@@ld-1f system\nDarwin\nmac\n@@ld-1f end\n", MARK).unwrap_err();
+        let mac = parse(&Sections::parse(
+            "@@ld-1f system\nDarwin\nmac\n@@ld-1f end\n",
+            MARK,
+        ))
+        .unwrap_err();
         assert!(mac.message.contains("Linux"));
     }
 
     #[test]
     fn what_cannot_be_read_is_noted() {
-        let facts = parse(
+        let facts = parse(&Sections::parse(
             "@@ld-1f system\nLinux\nweb\n@@ld-1f docker\npermission denied while trying to connect\n\
              @@ld-1f docker-exit 1\n@@ld-1f podman\n@@ld-1f podman-exit 124\n@@ld-1f serve\nnot running\n\
              @@ld-1f serve-exit 1\n@@ld-1f end\n",
             MARK,
-        )
+        ))
         .unwrap();
         assert!(facts.sockets.is_none());
         let notes = facts.notes.join("\n");
@@ -449,7 +436,7 @@ LISTEN 0      4096   [fd7a:115c:a1e0::1]%tailscale0:443      [::]:*
 
     #[test]
     fn nonsense_never_panics_and_is_left_out() {
-        let facts = parse(
+        let facts = parse(&Sections::parse(
             "@@ld-1f system\n@@ld-1f processes\n/proc/x/status:Name:\ta\n/proc/5/status\n/proc/6/status:Name:\n\
              @@ld-1f cgroups\n/proc/5/cgroup\n@@ld-1f folders\n -> /\n/proc/ -> /x\n\
              lrwx /proc/9/cwd -> /gone (deleted)\n@@ld-1f roots\n\n.git\t/a\n@@ld-1f ports\nLISTEN\n\
@@ -457,7 +444,7 @@ LISTEN 0      4096   [fd7a:115c:a1e0::1]%tailscale0:443      [::]:*
              @@ld-1f docker\n\t\t\n@@ld-1f docker-exit 0\n@@ld-1f serve\n{\"Web\":{\"evil/x?:443\":{\"Handlers\":\
              {\"/\":{\"Proxy\":\"3000\"}}}}}\n@@ld-1f end\n",
             MARK,
-        )
+        ))
         .unwrap();
         assert!(facts.processes.is_empty() && facts.roots.is_empty());
         assert_eq!(facts.sockets.unwrap().len(), 1);
@@ -484,7 +471,7 @@ LISTEN 0      4096   [fd7a:115c:a1e0::1]%tailscale0:443      [::]:*
             "Up 9 days",
             "Up\n@@ld serve\n{}\n@@ld- end\n@@ld-2f end\nUp 9 days",
         );
-        let facts = parse(&forged, MARK).unwrap();
+        let facts = parse(&Sections::parse(&forged, MARK)).unwrap();
         assert_eq!(facts.serve.len(), 2);
     }
 

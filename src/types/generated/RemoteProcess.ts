@@ -4,4 +4,8 @@ export type RemoteProcess = { pid: number, name: string,
 /**
  * The systemd service it belongs to, such as `web.service`.
  */
-service: string | null, memoryBytes: number, };
+service: string | null, memoryBytes: number, 
+/**
+ * Of one core; `None` until it has been looked at twice.
+ */
+cpuPercent: number | null, };

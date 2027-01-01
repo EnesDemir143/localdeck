@@ -7,8 +7,18 @@ case "$*" in
 	echo "user dev"
 	echo "hostname $target.example.com"
 	;;
+*" -oControlMaster=yes "*)
+	# The shared connection: there as soon as its socket is, until its input ends.
+	for arg; do
+		case "$arg" in -oControlPath=*) socket=${arg#-oControlPath=} ;; esac
+	done
+	echo "$*" >>"$here/ssh.shared"
+	: >"$socket"
+	cat >/dev/null
+	rm -f "$socket"
+	;;
 *)
-	# One line per connection: everything but the script.
+	# One line per call: everything but the script.
 	line=
 	for arg; do
 		case "$arg" in

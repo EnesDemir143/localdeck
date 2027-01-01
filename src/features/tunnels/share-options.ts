@@ -47,6 +47,14 @@ export const CONSEQUENCE: Record<TunnelReach, { text: string; action: string }> 
     text: "Devices in your tailnet can reach this server while the tunnel is active.",
     action: "Share on tailnet",
   },
+  access: {
+    text: "Only people you allow in Cloudflare Access can reach this server while the tunnel is active.",
+    action: "Share with allowed people",
+  },
+  thisDevice: {
+    text: "Only this device can reach it while the connection is open.",
+    action: "Open on this device",
+  },
 };
 
 /** The provider used last; kept until LocalDeck quits. */

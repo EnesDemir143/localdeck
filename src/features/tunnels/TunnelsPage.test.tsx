@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { backend } from "@/test/backend";
-import { makePort, makeProject, makeScanner, makeSnapshot, makeTunnel, makeTunnels } from "@/test/fixtures";
+import { makePort, makeProject, makeScanner, makeSnapshot, makeTool, makeTunnel, makeTunnels } from "@/test/fixtures";
 import { renderWithProviders, seedRuntime } from "@/test/render";
 import type { AppSnapshot, Tunnel, TunnelLogLine, TunnelOverview } from "@/types";
 import { TunnelsPage } from "./TunnelsPage";
@@ -340,7 +340,7 @@ describe("log", () => {
 });
 
 describe("tools and the empty page", () => {
-  const tool = { state: "ready", version: "1", message: null, fixCommand: null } as const;
+  const tool = makeTool({ version: "1" });
 
   test("only tools that need something are mentioned, with the command that helps", async () => {
     await setup(

@@ -1,26 +1,20 @@
-//! Running the script on a server with the system's `ssh`.
+//! How the system's `ssh` is called, and what its failures mean.
 
-use super::probe::{self, Facts};
 use crate::error::{AppError, AppResult};
-use crate::platform::{tool_output, ToolOutput};
+use crate::platform::ToolOutput;
 use std::ffi::OsString;
-use std::hash::{BuildHasher, RandomState};
 use std::path::Path;
-use std::time::Duration;
 
-const SCRIPT: &str = include_str!("probe.sh");
-const TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_TARGET: usize = 255;
 const MAX_REASON: usize = 200;
 
 /// Nobody is there to answer a question, so `ssh` must not ask one. Forwards, remote commands and
 /// shared connections from the user's config are for terminals: one left behind would keep the
 /// output open.
-const OPTIONS: [&str; 12] = [
+const OPTIONS: [&str; 10] = [
     "-T",
     "-oBatchMode=yes",
     "-oConnectTimeout=10",
-    "-oControlMaster=no",
     "-oClearAllForwardings=yes",
     "-oForwardAgent=no",
     "-oForwardX11=no",
@@ -28,8 +22,42 @@ const OPTIONS: [&str; 12] = [
     "-oRemoteCommand=none",
     "-oServerAliveInterval=5",
     "-oServerAliveCountMax=3",
-    "--",
 ];
+
+/// Which connection a call uses.
+#[derive(Debug, Clone, Copy)]
+pub enum Via<'a> {
+    /// One of its own.
+    Own,
+    /// The shared one behind this socket. `ssh` makes one of its own if that is gone.
+    Shared(&'a Path),
+    /// Opens the shared one.
+    Share(&'a Path),
+}
+
+/// `command` is run by the login shell, so it holds no input: that goes through stdin.
+pub fn arguments(target: &str, via: Via, command: &str) -> Vec<OsString> {
+    let mut args: Vec<OsString> = OPTIONS.map(OsString::from).into();
+    let mut path = OsString::from("-oControlPath=");
+    let master = match via {
+        Via::Own => {
+            path.push("none");
+            "no"
+        }
+        Via::Shared(socket) => {
+            path.push(socket);
+            "no"
+        }
+        Via::Share(socket) => {
+            path.push(socket);
+            "yes"
+        }
+    };
+    args.push(format!("-oControlMaster={master}").into());
+    args.push(path);
+    args.extend(["--".into(), target.into(), command.into()]);
+    args
+}
 
 /// Why a server couldn't be read, in a form that callers waiting for the same answer can share.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +78,22 @@ impl Failure {
         Self {
             message: message.into(),
             fix_command: Some(format!("ssh {target}")),
+        }
+    }
+}
+
+/// Callers that wait for the same answer share it, which `AppError` can't be.
+impl From<AppError> for Failure {
+    fn from(err: AppError) -> Self {
+        match err {
+            AppError::RemoteUnavailable {
+                message,
+                fix_command,
+            } => Self {
+                message,
+                fix_command,
+            },
+            err => Self::new(err.to_string()),
         }
     }
 }
@@ -81,41 +125,12 @@ pub fn checked_target(target: &str) -> AppResult<&str> {
     Ok(target)
 }
 
-/// What the script begins each section with is different every time. Otherwise a text on the server,
-/// such as the label of a container, could pass for a section.
-fn new_mark() -> String {
-    format!("{:016x}", RandomState::new().hash_one(()))
+pub fn no_answer(target: &str) -> Failure {
+    Failure::fixed_by_connecting("The server did not answer in time.", target)
 }
 
-fn arguments(target: &str, mark: &str) -> Vec<OsString> {
-    // The login shell passes a single-quoted text on as it is. Only csh and tcsh allow no line break
-    // in it. Sending the script encoded would work there too, but look like an attack in the
-    // server's logs.
-    let script = format!("sh -c '{SCRIPT}' localdeck {mark}");
-    let mut args: Vec<OsString> = OPTIONS.map(OsString::from).into();
-    args.extend([target.into(), script.into()]);
-    args
-}
-
-/// What the script finds on `target`.
-pub fn read(ssh: Option<&Path>, target: &str) -> Result<Facts, Failure> {
-    let ssh = ssh.ok_or_else(|| Failure::new("The `ssh` command was not found."))?;
-    let mark = new_mark();
-    match tool_output(ssh, &arguments(target, &mark), &[], TIMEOUT) {
-        // Without it, the script never ran.
-        Ok(output) if output.stdout.contains(&format!("@@ld-{mark} system")) => {
-            probe::parse(&output.stdout, &mark)
-        }
-        Ok(output) => Err(failure(&output, target)),
-        Err(AppError::ToolUnavailable(_)) => Err(Failure::fixed_by_connecting(
-            "The server did not answer in time.",
-            target,
-        )),
-        Err(err) => Err(Failure::new(err.to_string())),
-    }
-}
-
-fn failure(output: &ToolOutput, target: &str) -> Failure {
+/// Why `ssh` ended without having run the script.
+pub fn failure(output: &ToolOutput, target: &str) -> Failure {
     let stderr = &output.stderr;
     let says = |text: &str| stderr.contains(text);
     if says("REMOTE HOST IDENTIFICATION HAS CHANGED") {
@@ -208,14 +223,28 @@ mod tests {
     }
 
     #[test]
-    fn the_script_reaches_the_server_as_one_argument_after_the_options() {
-        assert!(!SCRIPT.contains('\''), "it is sent in single quotes");
-        let args = arguments("web", "1f");
-        let at = args.iter().position(|arg| arg == "--").unwrap();
-        assert_eq!(args[at + 1], "web");
-        assert_eq!(args.len(), at + 3);
-        assert!(args[at + 2].to_str().unwrap().ends_with("' localdeck 1f"));
-        assert_ne!(new_mark(), new_mark());
+    fn the_target_comes_after_the_options_and_the_connection_is_named() {
+        let socket = Path::new("/tmp/x/1");
+        for (via, path, master) in [
+            (Via::Own, "-oControlPath=none", "-oControlMaster=no"),
+            (
+                Via::Shared(socket),
+                "-oControlPath=/tmp/x/1",
+                "-oControlMaster=no",
+            ),
+            (
+                Via::Share(socket),
+                "-oControlPath=/tmp/x/1",
+                "-oControlMaster=yes",
+            ),
+        ] {
+            let args = arguments("web", via, "true");
+            let at = args.iter().position(|arg| arg == "--").unwrap();
+            assert_eq!(args[at + 1..], ["web", "true"]);
+            for option in [path, master, "-oBatchMode=yes", "-oForwardAgent=no"] {
+                assert!(args[..at].iter().any(|arg| arg == option), "{option}");
+            }
+        }
     }
 
     #[test]
@@ -266,20 +295,5 @@ mod tests {
             assert!(failure.message.contains(message), "{failure:?}");
             assert_eq!(&failure.fix_command, fix, "{stderr}");
         }
-    }
-
-    /// An earlier script never ended on a folder it was not allowed to read.
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn the_real_script_ends_and_can_be_read() {
-        let output = tool_output(
-            Path::new("/bin/sh"),
-            &["-c".into(), SCRIPT.into(), "localdeck".into(), "1f".into()],
-            &[],
-            TIMEOUT,
-        )
-        .unwrap();
-        let facts = probe::parse(&output.stdout, "1f").unwrap();
-        assert!(facts.processes.contains_key(&std::process::id()));
     }
 }

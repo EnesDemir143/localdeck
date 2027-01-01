@@ -12,4 +12,8 @@ service: string, localPort: number | null,
 /**
  * Whether something listens on `local_port`; `None` when that can't be told.
  */
-listening: boolean | null, projectId: string | null, };
+listening: boolean | null, projectId: string | null, 
+/**
+ * Published by LocalDeck, which can take it back. Anyone else's is left alone.
+ */
+managed: boolean, };

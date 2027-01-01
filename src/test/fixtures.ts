@@ -7,23 +7,31 @@ import type {
   ActivityEvent,
   AppSnapshot,
   AttentionItem,
+  Availability,
   Component,
+  ContainerInfo,
+  Controls,
+  HostCapabilities,
+  LocalServices,
   Metrics,
   PortInfo,
   PrimaryCommand,
   ProcessInfo,
   Project,
   Remote,
+  RemoteActivityEvent,
   RemoteAddress,
+  RemoteAgentAccess,
   RemoteCandidate,
-  RemoteContainer,
   RemotePort,
   RemoteProject,
   RemoteSnapshot,
   ScannerStatus,
+  ServiceUnit,
   Settings,
   Tunnel,
   TunnelOverview,
+  TunnelTool,
   UpdateStatus,
 } from "@/types";
 
@@ -197,6 +205,7 @@ export function makeScanner(overrides: Partial<ScannerStatus> = {}): ScannerStat
 export function makeTunnel(overrides: Partial<Tunnel> = {}): Tunnel {
   return {
     id: "share:1",
+    remoteId: null,
     provider: "cloudflareQuick",
     name: null,
     status: "active",
@@ -216,12 +225,24 @@ export function makeTunnel(overrides: Partial<Tunnel> = {}): Tunnel {
   };
 }
 
+export function makeTool(overrides: Partial<TunnelTool> = {}): TunnelTool {
+  return {
+    state: "ready",
+    version: null,
+    message: null,
+    fixCommand: null,
+    signIn: "notNeeded",
+    signInError: null,
+    ...overrides,
+  };
+}
+
 /** No tunnels, both tools ready. */
 export function makeTunnels(overrides: Partial<TunnelOverview> = {}): TunnelOverview {
   return {
     tunnels: [],
-    cloudflared: { state: "ready", version: "2026.12.2", message: null, fixCommand: null },
-    tailscale: { state: "ready", version: "1.106.7", message: null, fixCommand: null },
+    cloudflared: makeTool({ version: "2026.12.2" }),
+    tailscale: makeTool({ version: "1.106.7" }),
     accountChecked: true,
     ...overrides,
   };
@@ -239,21 +260,108 @@ export function makeSnapshot(overrides: Partial<AppSnapshot> = {}): AppSnapshot 
 }
 
 export function makeRemote(overrides: Partial<Remote> = {}): Remote {
-  return { id: 1, target: "box-agent", name: "box", ...overrides };
+  return { id: 1, target: "box-agent", name: "box", alias: null, agentAccess: makeRemoteAgentAccess(), ...overrides };
+}
+
+/** Everything off, as for a remote that was just added. */
+export function makeRemoteAgentAccess(overrides: Partial<RemoteAgentAccess> = {}): RemoteAgentAccess {
+  return {
+    readLogs: false,
+    control: false,
+    forwardPorts: false,
+    privateTunnels: false,
+    publicTunnels: false,
+    ...overrides,
+  };
+}
+
+export function makeAvailability(overrides: Partial<Availability> = {}): Availability {
+  return { available: true, reason: null, fixCommand: null, ...overrides };
+}
+
+/** Of something that runs. */
+export function makeControls(overrides: Partial<Controls> = {}): Controls {
+  return {
+    start: makeAvailability({ available: false, reason: "It is running already." }),
+    stop: makeAvailability(),
+    restart: makeAvailability(),
+    forceStop: makeAvailability(),
+    logs: makeAvailability(),
+    ...overrides,
+  };
+}
+
+/** A server with user services and Podman, but without Docker. */
+export function makeCapabilities(overrides: Partial<HostCapabilities> = {}): HostCapabilities {
+  return {
+    userUnits: makeAvailability(),
+    systemUnits: makeAvailability({ available: false, reason: "Only an administrator may change system services." }),
+    journal: makeAvailability(),
+    docker: makeAvailability({ available: false, reason: "Docker isn't installed." }),
+    podman: makeAvailability(),
+    startCommands: makeAvailability(),
+    ...overrides,
+  };
+}
+
+export function makeServiceUnit(overrides: Partial<ServiceUnit> = {}): ServiceUnit {
+  return {
+    id: "user:web.service",
+    scope: "user",
+    name: "web.service",
+    description: "Web",
+    state: "running",
+    status: "active (running)",
+    managed: false,
+    projectId: "/srv/web",
+    cpuPercent: 1.5,
+    memoryBytes: 120 * 1024 * 1024,
+    controls: makeControls(),
+    ...overrides,
+  };
+}
+
+export function makeRemoteActivity(overrides: Partial<RemoteActivityEvent> = {}): RemoteActivityEvent {
+  return {
+    id: 1,
+    kind: "restarted",
+    target: "web",
+    projectId: "/srv/web",
+    result: "done",
+    detail: null,
+    byAgent: false,
+    createdAt: FIXTURE_NOW,
+    ...overrides,
+  };
+}
+
+export function makeLocalServices(overrides: Partial<LocalServices> = {}): LocalServices {
+  return {
+    capabilities: makeCapabilities(),
+    units: [makeServiceUnit({ projectId: null })],
+    containers: [makeContainer()],
+    notes: [],
+    checkedAt: FIXTURE_NOW,
+    ...overrides,
+  };
 }
 
 export function makeRemoteCandidate(overrides: Partial<RemoteCandidate> = {}): RemoteCandidate {
   return { target: "box-agent", hostName: "100.64.0.7", user: "agent", online: true, added: false, ...overrides };
 }
 
-export function makeRemoteContainer(overrides: Partial<RemoteContainer> = {}): RemoteContainer {
+export function makeContainer(overrides: Partial<ContainerInfo> = {}): ContainerInfo {
   return {
-    id: "3f2a",
+    id: "podman:3f2a",
+    engine: "podman",
     name: "db",
     image: "postgres:18",
     state: "running",
     status: "Up 9 days (healthy)",
     ports: [],
+    cpuPercent: 0.5,
+    memoryBytes: 64 * 1024 * 1024,
+    controls: makeControls(),
     ...overrides,
   };
 }
@@ -263,20 +371,27 @@ export function makeRemoteProject(overrides: Partial<RemoteProject> = {}): Remot
   return {
     id: "/srv/web",
     name: "web",
+    detectedName: "web",
+    favorite: false,
     rootPath: "/srv/web",
     status: "running",
     ports: [3000],
     url: "https://box.tail1234.ts.net",
-    processes: [{ pid: 812, name: "node", service: "web.service", memoryBytes: 120 * 1024 * 1024 }],
+    processes: [{ pid: 812, name: "node", service: "web.service", memoryBytes: 120 * 1024 * 1024, cpuPercent: 1.5 }],
     containers: [],
+    units: [makeServiceUnit()],
     memoryBytes: 120 * 1024 * 1024,
+    cpuPercent: 1.5,
+    controls: makeControls(),
+    primaryCommand: null,
+    launchProfiles: [],
     ...overrides,
   };
 }
 
 export function makeRemotePort(overrides: Partial<RemotePort> = {}): RemotePort {
   const port = overrides.port ?? 3000;
-  return { id: `tcp:${port}`, port, addresses: ["127.0.0.1"], owner: "node", projectId: "/srv/web", ...overrides };
+  return { id: `tcp:${port}`, port, addresses: ["127.0.0.1"], owner: "node", projectId: "/srv/web", onLoopback: true, ...overrides };
 }
 
 /** A tailnet address that leads to :3000. */
@@ -289,6 +404,7 @@ export function makeRemoteAddress(overrides: Partial<RemoteAddress> = {}): Remot
     localPort: 3000,
     listening: true,
     projectId: "/srv/web",
+    managed: false,
     ...overrides,
   };
 }
@@ -298,9 +414,14 @@ export function makeRemoteSnapshot(overrides: Partial<RemoteSnapshot> = {}): Rem
   return {
     remoteId: 1,
     hostName: "box",
+    capabilities: makeCapabilities(),
     projects: [makeRemoteProject()],
+    units: [makeServiceUnit()],
     ports: [makeRemotePort()],
     addresses: [makeRemoteAddress()],
+    tunnels: [],
+    cloudflared: makeTool({ version: "2026.12.2" }),
+    tailscale: makeTool({ version: "1.106.7" }),
     notes: [],
     checkedAt: FIXTURE_NOW,
     ...overrides,

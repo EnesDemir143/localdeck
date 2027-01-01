@@ -19,6 +19,9 @@ pub struct ToolCommand {
     pub program: PathBuf,
     pub args: Vec<OsString>,
     pub env: Vec<(&'static str, &'static str)>,
+    /// For a tool on a remote: what its script reads first. The input stays open after that, and
+    /// the script ends the tool when it closes.
+    pub input: Option<Vec<u8>>,
 }
 
 /// What one line of a tool's output means for its tunnel.

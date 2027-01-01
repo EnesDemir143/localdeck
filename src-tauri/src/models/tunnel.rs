@@ -8,6 +8,8 @@ pub enum TunnelProvider {
     CloudflareNamed,
     TailscaleServe,
     TailscaleFunnel,
+    /// A port of a remote on this machine, through SSH.
+    SshForward,
 }
 
 /// Who can open the address, as far as LocalDeck can tell.
@@ -19,6 +21,10 @@ pub enum TunnelReach {
     /// Visitors confirm an invited email address first.
     Invited,
     Tailnet,
+    /// Visitors sign in at Cloudflare Access first. Only said after it has been checked.
+    Access,
+    /// Nobody but this machine.
+    ThisDevice,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +58,9 @@ pub struct TunnelRoute {
 #[serde(rename_all = "camelCase")]
 pub struct Tunnel {
     pub id: String,
+    /// The remote it runs on or leads to; `None` is this machine. Ports are those of that machine.
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub remote_id: Option<super::RemoteId>,
     pub provider: TunnelProvider,
     /// Named tunnels only.
     pub name: Option<String>,
@@ -89,6 +98,27 @@ pub enum ToolState {
     Ready,
 }
 
+/// Whether the browser can sign a tool in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub enum SignIn {
+    /// Signed in already, or not something LocalDeck can start.
+    #[default]
+    NotNeeded,
+    Possible,
+    /// The user has the page open in the browser.
+    Waiting,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub enum TunnelToolId {
+    Cloudflared,
+    Tailscale,
+}
+
 /// A command-line tool LocalDeck uses but doesn't ship.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -100,6 +130,10 @@ pub struct TunnelTool {
     pub message: Option<String>,
     /// A command the user can run to fix it. Shown, never run.
     pub fix_command: Option<String>,
+    /// Of `cloudflared`: to the Cloudflare account, which only an own domain needs.
+    pub sign_in: SignIn,
+    /// Why the last sign-in did not work.
+    pub sign_in_error: Option<String>,
 }
 
 impl Default for TunnelTool {
@@ -109,6 +143,8 @@ impl Default for TunnelTool {
             version: None,
             message: None,
             fix_command: None,
+            sign_in: SignIn::NotNeeded,
+            sign_in_error: None,
         }
     }
 }
@@ -159,4 +195,30 @@ pub struct TunnelLogLine {
     pub at: i64,
     pub level: LogLevel,
     pub text: String,
+}
+
+/// An address on the user's own domain, before anything is connected to it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct DomainCheck {
+    pub host_name: String,
+    /// Opening it without signing in leads to Cloudflare Access.
+    pub protected: bool,
+    /// What the address answered instead, in one sentence.
+    pub message: Option<String>,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub checked_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct DomainShareRequest {
+    pub port_id: String,
+    /// One that `prepare_domain` has reserved.
+    pub host_name: String,
+    /// Only share while Cloudflare Access protects it. `false` is for anyone with the link.
+    pub protected: bool,
+    pub local_host_header: bool,
 }

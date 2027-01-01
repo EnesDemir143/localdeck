@@ -27,9 +27,12 @@ const REMOTE_PID: u32 = 700;
 const SEND: &str = r#"sed "s/^@@ld /@@ld-$mark /" "$here/server.txt""#;
 
 const SERVER: &str = r#"Last login: yesterday
+@@ld begin
 @@ld system
 Linux
 home-server
+@@ld identity
+machine-one
 @@ld homes
 /home/dev
 @@ld processes
@@ -115,6 +118,7 @@ impl Harness {
         fs::write(self.tmp.path().join("ssh.sh"), script).unwrap();
     }
 
+    /// Every call that ran the script.
     fn connections(&self) -> Vec<String> {
         let args = fs::read_to_string(self.tmp.path().join("ssh.args")).unwrap_or_default();
         args.lines().map(str::to_string).collect()

@@ -28,6 +28,9 @@ pub enum ErrorCode {
     ToolUnavailable,
     RemoteNotFound,
     RemoteUnavailable,
+    /// Agents may not do this on that remote.
+    RemoteAccessDenied,
+    Cancelled,
     EditorNotFound,
     PathNotFound,
     OpenFailed,
@@ -85,6 +88,11 @@ pub enum AppError {
         fix_command: Option<String>,
     },
     #[error("{0}")]
+    RemoteAccessDenied(String),
+    /// The user stopped waiting. What was asked for may still happen.
+    #[error("Cancelled. What was already asked for may still happen.")]
+    Cancelled,
+    #[error("{0}")]
     EditorNotFound(String),
     #[error("Path does not exist: {0}")]
     PathNotFound(String),
@@ -113,6 +121,8 @@ impl AppError {
             Self::ToolUnavailable(_) => ErrorCode::ToolUnavailable,
             Self::RemoteNotFound { .. } => ErrorCode::RemoteNotFound,
             Self::RemoteUnavailable { .. } => ErrorCode::RemoteUnavailable,
+            Self::RemoteAccessDenied(_) => ErrorCode::RemoteAccessDenied,
+            Self::Cancelled => ErrorCode::Cancelled,
             Self::EditorNotFound(_) => ErrorCode::EditorNotFound,
             Self::PathNotFound(_) => ErrorCode::PathNotFound,
             Self::OpenFailed(_) => ErrorCode::OpenFailed,

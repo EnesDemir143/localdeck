@@ -51,6 +51,7 @@ fn tool(program: &Path, args: Vec<OsString>) -> ToolCommand {
         program: program.to_path_buf(),
         args,
         env: Vec::new(),
+        input: None,
     }
 }
 

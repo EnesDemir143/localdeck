@@ -4,7 +4,7 @@
 use super::log::{Log, Source};
 use super::types::Update;
 use super::{cloudflared, tailscale};
-use crate::models::{Tunnel, TunnelProvider, TunnelReach, TunnelRoute, TunnelStatus};
+use crate::models::{RemoteId, Tunnel, TunnelProvider, TunnelReach, TunnelRoute, TunnelStatus};
 use std::collections::BTreeSet;
 
 const MAX_ERROR_CHARS: usize = 300;
@@ -14,6 +14,10 @@ pub struct Run {
     pub serial: u64,
     pub id: String,
     pub provider: TunnelProvider,
+    /// Where the tool runs, or for SSH where the port is; `None` is this machine.
+    pub remote_id: Option<RemoteId>,
+    /// Shared only while Cloudflare Access protects it, which was checked before it was started.
+    pub protected: bool,
     pub name: Option<String>,
     /// What a share leads to, such as `http://localhost:3000`.
     pub origin: Option<String>,
@@ -41,6 +45,8 @@ impl Run {
             serial,
             id,
             provider,
+            remote_id: None,
+            protected: false,
             name: None,
             origin: None,
             local_port: None,
@@ -89,6 +95,8 @@ impl Run {
             TunnelProvider::TailscaleServe | TunnelProvider::TailscaleFunnel => {
                 tailscale::parse_line(line)
             }
+            // `ssh` says nothing when a port is open; whoever starts it finds out.
+            TunnelProvider::SshForward => Vec::new(),
         };
         let mut changed = false;
         for update in updates {
@@ -137,6 +145,7 @@ impl Run {
         let tool = match self.provider {
             TunnelProvider::CloudflareQuick | TunnelProvider::CloudflareNamed => "cloudflared",
             TunnelProvider::TailscaleServe | TunnelProvider::TailscaleFunnel => "tailscale",
+            TunnelProvider::SshForward => "ssh",
         };
         self.error = Some(match exit_code {
             _ if self.setup_url.is_some() => "Your tailnet has to allow this first".to_string(),
@@ -153,11 +162,14 @@ impl Run {
         let status = self.status();
         Tunnel {
             id: self.id.clone(),
+            remote_id: self.remote_id,
             provider: self.provider,
             name: self.name.clone(),
             status,
             reach: match self.provider {
                 TunnelProvider::TailscaleServe => TunnelReach::Tailnet,
+                TunnelProvider::SshForward => TunnelReach::ThisDevice,
+                _ if self.protected => TunnelReach::Access,
                 _ if !self.allowed_emails.is_empty() => TunnelReach::Invited,
                 _ => TunnelReach::Public,
             },

@@ -170,7 +170,7 @@ fn process_row(stranger: &Stranger) -> Tunnel {
 fn serve_row(entry: &ServeEntry) -> Tunnel {
     let provider = match entry.reach {
         TunnelReach::Tailnet => TunnelProvider::TailscaleServe,
-        TunnelReach::Public | TunnelReach::Invited => TunnelProvider::TailscaleFunnel,
+        _ => TunnelProvider::TailscaleFunnel,
     };
     Tunnel {
         routes: vec![entry.route.clone()],
@@ -184,6 +184,7 @@ fn serve_row(entry: &ServeEntry) -> Tunnel {
 fn foreign(id: String, provider: TunnelProvider, reach: TunnelReach) -> Tunnel {
     Tunnel {
         id,
+        remote_id: None,
         provider,
         name: None,
         status: TunnelStatus::Active,

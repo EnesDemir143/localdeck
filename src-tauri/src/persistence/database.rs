@@ -49,6 +49,54 @@ const MIGRATIONS: &[&str] = &[
         name TEXT NOT NULL,
         created_at INTEGER NOT NULL
     );",
+    // 4: control of remotes, and addresses on the user's own domain
+    "ALTER TABLE remotes ADD COLUMN alias TEXT;
+    ALTER TABLE remotes ADD COLUMN identity TEXT;
+    ALTER TABLE remotes ADD COLUMN position INTEGER;
+    ALTER TABLE remotes ADD COLUMN agent_access TEXT;
+    CREATE TABLE remote_projects (
+        remote_id INTEGER NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
+        project_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        root_path TEXT,
+        display_name TEXT,
+        favorite INTEGER NOT NULL DEFAULT 0,
+        primary_command TEXT,
+        launch_profiles TEXT,
+        last_start TEXT,
+        last_seen_at INTEGER NOT NULL,
+        PRIMARY KEY (remote_id, project_id)
+    );
+    CREATE TABLE remote_activity (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        remote_id INTEGER NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        target TEXT NOT NULL,
+        project_id TEXT,
+        result TEXT NOT NULL,
+        detail TEXT,
+        by_agent INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+    );
+    CREATE INDEX idx_remote_activity ON remote_activity(remote_id, id DESC);
+    CREATE TABLE remote_addresses (
+        remote_id INTEGER NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
+        identity TEXT NOT NULL,
+        https_port INTEGER NOT NULL,
+        mount TEXT NOT NULL,
+        service TEXT NOT NULL,
+        public INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (remote_id, https_port, mount)
+    );
+    CREATE TABLE domain_shares (
+        host_name TEXT PRIMARY KEY,
+        tunnel_id TEXT NOT NULL,
+        protected INTEGER NOT NULL DEFAULT 1,
+        local_port INTEGER,
+        local_host_header INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+    );",
 ];
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);

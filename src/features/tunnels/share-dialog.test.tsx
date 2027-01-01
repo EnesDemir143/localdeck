@@ -3,20 +3,20 @@ import { act, screen, waitFor } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 import { useRuntimeStore } from "@/stores/runtime-store";
 import { backend } from "@/test/backend";
-import { makePort, makeRunningProject, makeSnapshot, makeTunnel, makeTunnels } from "@/test/fixtures";
+import { makePort, makeRunningProject, makeSnapshot, makeTool, makeTunnel, makeTunnels } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import type { StackTag, TunnelOverview, TunnelTool } from "@/types";
 import { ShareDialog } from "./share-dialog";
 import { lastShare } from "./share-options";
 
-const READY: TunnelTool = { state: "ready", version: "2026.12.2", message: null, fixCommand: null };
-const UNKNOWN: TunnelTool = { state: "unknown", version: null, message: null, fixCommand: null };
-const SIGNED_OUT: TunnelTool = {
+const READY: TunnelTool = makeTool({ version: "2026.12.2" });
+const UNKNOWN: TunnelTool = makeTool({ state: "unknown" });
+const SIGNED_OUT: TunnelTool = makeTool({
   state: "notReady",
   version: "1.106.7",
   message: "Tailscale is switched off.",
   fixCommand: "tailscale up",
-};
+});
 
 const port = makePort({
   port: 3000,

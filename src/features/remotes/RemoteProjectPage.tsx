@@ -6,7 +6,7 @@ import { ActionButton } from "@/components/shared/action-button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatBytes, formatPort, formatPortList, shortenHome } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { ContainerState, Remote, RemoteAddress, RemoteContainer, RemoteProcess, RemoteProject } from "@/types";
+import type { ContainerState, Remote, RemoteAddress, ContainerInfo, RemoteProcess, RemoteProject } from "@/types";
 import { AddressRow, openAddress } from "./address-row";
 import { RefreshButton } from "./refresh-button";
 import { RemoteIcon } from "./remote-icon";
@@ -108,7 +108,7 @@ const CONTAINER: Record<ContainerState, { dot: string; text: string }> = {
   idle: { dot: "border border-muted-foreground/60", text: "text-muted-foreground" },
 };
 
-function Containers({ containers }: { containers: readonly RemoteContainer[] }) {
+function Containers({ containers }: { containers: readonly ContainerInfo[] }) {
   if (containers.length === 0) return null;
   return (
     <section aria-label="Containers" className="space-y-2">

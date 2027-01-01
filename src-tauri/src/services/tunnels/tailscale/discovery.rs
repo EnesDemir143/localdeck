@@ -90,6 +90,7 @@ fn missing(platform: Platform) -> TunnelTool {
         message: Some("The `tailscale` command was not found.".to_string()),
         fix_command: (platform == Platform::Macos)
             .then(|| "brew install --cask tailscale-app".to_string()),
+        ..TunnelTool::default()
     }
 }
 
@@ -99,6 +100,7 @@ fn not_ready(version: Option<String>, message: String, fix_command: Option<&str>
         version,
         message: Some(message),
         fix_command: fix_command.map(str::to_string),
+        ..TunnelTool::default()
     }
 }
 
@@ -121,6 +123,7 @@ fn tool(output: AppResult<ToolOutput>) -> TunnelTool {
                 version,
                 message: None,
                 fix_command: None,
+                ..TunnelTool::default()
             }
         }
         "Stopped" => ("Tailscale is switched off.", Some("tailscale up")),

@@ -1,14 +1,34 @@
-//! Servers reached with the user's own `ssh`. They are only read, never changed.
-//! See `docs/superpowers/specs/2027-01-01-remotes-design.md`.
+//! Servers reached with the user's own `ssh`.
+//! See `docs/superpowers/specs/2027-01-01-remotes-design.md` for reading them, and
+//! `2027-01-01-remote-control-and-updates-design.md` next to it for changing something there.
 //!
-//! `ssh` runs `probe.sh` on the server, `probe` and `containers` read what it printed, `compose`
-//! turns that into what the page shows. This file is what the commands call.
+//! `script` runs LocalDeck's fixed scripts over the shared `connection`; `ssh` knows how to call it.
+//! `probe` and `containers` read what `probe.sh` printed, and `compose` turns that into what the page
+//! shows. `access` decides who may change something, and `actions`, `logs` and `tunnels` do it.
+//! What was done is in `activity`, what the user decided about a project in `projects`.
 
+pub mod access;
+mod actions;
+mod activity;
 mod candidates;
 mod compose;
+mod connection;
 mod containers;
+mod logs;
 mod probe;
+mod projects;
+// Until every slice that uses it is there.
+#[allow(dead_code)]
+mod script;
 mod ssh;
+mod tunnels;
+#[allow(dead_code)]
+mod units;
+
+pub use access::{Actor, Permission};
+pub use activity::NewRemoteActivity;
+#[allow(unused_imports)]
+pub(crate) use script::{Answer, Host, Sections};
 
 use super::runtime::{lock, unix_ms, Runtime};
 use crate::error::{AppError, AppResult};
@@ -17,7 +37,9 @@ use crate::platform;
 use ssh::{checked_target, Failure};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
 
 /// Where `ssh` and its config are. Replaced in tests.
 #[derive(Debug, Clone, Default)]
@@ -26,13 +48,17 @@ pub struct SshPaths {
     pub config: Option<PathBuf>,
 }
 
+const PROBE: &str = include_str!("probe.sh");
+const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
+
 #[derive(Default)]
 pub(super) struct Remotes {
     paths: Mutex<Option<SshPaths>>,
     visits: Mutex<HashMap<RemoteId, Arc<Visit>>>,
+    connections: connection::Connections,
 }
 
-type Answer = Result<Arc<RemoteSnapshot>, Failure>;
+type Look = Result<Arc<RemoteSnapshot>, Failure>;
 
 /// Reading one server. Whoever asks while that goes on gets the same answer.
 #[derive(Default)]
@@ -46,13 +72,13 @@ struct VisitState {
     running: bool,
     /// How many have ended.
     count: u64,
-    answer: Option<Answer>,
+    answer: Option<Look>,
     /// The last one that succeeded.
     snapshot: Option<Arc<RemoteSnapshot>>,
 }
 
 impl Visit {
-    fn share(&self, read: impl FnOnce() -> Answer) -> Answer {
+    fn share(&self, read: impl FnOnce() -> Look) -> Look {
         let mut state = lock(&self.state);
         if state.running {
             let current = state.count;
@@ -81,7 +107,7 @@ fn stopped() -> Failure {
 /// Lets the others go on even if reading panics.
 struct Ending<'a> {
     visit: &'a Visit,
-    answer: Answer,
+    answer: Look,
 }
 
 impl Drop for Ending<'_> {
@@ -110,9 +136,16 @@ impl Remotes {
         lock(&self.visits).entry(id).or_default().clone()
     }
 
-    fn read(&self, id: RemoteId, target: &str) -> Result<RemoteSnapshot, Failure> {
-        let facts = ssh::read(self.paths().ssh.as_deref(), target)?;
-        Ok(compose::snapshot(id, &facts, unix_ms()))
+    /// Over the shared connection if `id` names a remote.
+    fn read(&self, id: Option<RemoteId>, target: &str) -> AppResult<probe::Facts> {
+        let script = script::read_only(PROBE);
+        let never = AtomicBool::new(false);
+        match self.run(id, target, &script, b"", PROBE_TIMEOUT, &never)? {
+            Answer::Complete(sections) | Answer::Lost(sections) if sections.has("system") => {
+                Ok(probe::parse(&sections)?)
+            }
+            _ => Err(ssh::no_answer(target).into()),
+        }
     }
 }
 
@@ -122,7 +155,7 @@ impl Runtime {
         *lock(&self.remotes.paths) = Some(paths);
     }
 
-    /// By name.
+    /// In the user's order.
     pub fn list_remotes(&self) -> AppResult<Vec<Remote>> {
         lock(&self.db).list_remotes()
     }
@@ -149,15 +182,15 @@ impl Runtime {
         if self.list_remotes()?.iter().any(|r| r.target == target) {
             return Err(taken());
         }
-        let mut snapshot = self.remotes.read(0, target)?;
-        let name = match snapshot.host_name.as_str() {
+        let facts = self.remotes.read(None, target)?;
+        let name = match facts.host_name.as_str() {
             "" => target,
             name => name,
         };
         let remote = lock(&self.db)
-            .insert_remote(target, name, unix_ms())?
+            .insert_remote(target, name, &facts.identity, unix_ms())?
             .ok_or_else(taken)?;
-        snapshot.remote_id = remote.id;
+        let snapshot = compose::snapshot(remote.id, &facts, unix_ms());
         lock(&self.remotes.visit(remote.id).state).snapshot = Some(Arc::new(snapshot));
         Ok(remote)
     }
@@ -168,20 +201,28 @@ impl Runtime {
             return Err(AppError::RemoteNotFound { id });
         }
         lock(&self.remotes.visits).remove(&id);
+        self.remotes.connections.close(id);
         Ok(())
     }
 
     /// Reads the server now. Callers at the same time share one connection.
     pub fn refresh_remote(&self, id: RemoteId) -> AppResult<RemoteSnapshot> {
-        let remotes = self.list_remotes()?;
-        let target = remotes
-            .into_iter()
-            .find(|remote| remote.id == id)
-            .ok_or(AppError::RemoteNotFound { id })?
-            .target;
+        let target = self.remote(id)?.target;
         let visit = self.remotes.visit(id);
-        let answer = visit.share(|| self.remotes.read(id, &target).map(Arc::new));
+        let read = || -> AppResult<Arc<RemoteSnapshot>> {
+            let facts = self.remotes.read(Some(id), &target)?;
+            self.check_identity(id, &facts.identity)?;
+            let mut snapshot = compose::snapshot(id, &facts, unix_ms());
+            self.mark_own_addresses(&mut snapshot, &facts.identity);
+            Ok(Arc::new(snapshot))
+        };
+        let answer = visit.share(|| read().map_err(Failure::from));
         Ok(Arc::unwrap_or_clone(answer?))
+    }
+
+    /// LocalDeck is quitting.
+    pub fn close_remotes(&self) {
+        self.remotes.connections.close_all();
     }
 
     /// Opens an address of the last answer, so that the page can't open anything else.
