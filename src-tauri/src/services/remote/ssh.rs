@@ -14,9 +14,10 @@ const MAX_REASON: usize = 200;
 ///
 /// With `ControlPersist` from the config, a shared connection would leave LocalDeck's child for the
 /// background. It and the ports open through it would outlive LocalDeck.
-const OPTIONS: [&str; 11] = [
+const OPTIONS: [&str; 12] = [
     "-T",
     "-oBatchMode=yes",
+    "-oStrictHostKeyChecking=yes",
     "-oConnectTimeout=10",
     "-oClearAllForwardings=yes",
     "-oControlPersist=no",
@@ -249,6 +250,7 @@ mod tests {
                 path,
                 master,
                 "-oBatchMode=yes",
+                "-oStrictHostKeyChecking=yes",
                 "-oForwardAgent=no",
                 "-oControlPersist=no",
             ] {

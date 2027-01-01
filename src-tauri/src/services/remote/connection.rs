@@ -56,9 +56,11 @@ impl Open {
 
 impl Drop for Open {
     fn drop(&mut self) {
-        // Closing its input is enough for one that works; this is for one that hangs.
-        platform::signal_tool(self.child.id(), Signal::Terminate);
-        let _ = self.child.wait();
+        // A reaped child's process group number may already have been reused.
+        if matches!(self.child.try_wait(), Ok(None)) {
+            platform::signal_tool(self.child.id(), Signal::Kill);
+            let _ = self.child.wait();
+        }
         let _ = std::fs::remove_file(&self.socket);
     }
 }
@@ -101,9 +103,10 @@ impl Connections {
         let mut open = lock(&link.open);
         if !open.as_mut().is_some_and(Open::is_alive) {
             *open = None;
-            *open = Some(self.connect(ssh, target)?);
+            let connection = self.connect(ssh, target)?;
+            close_when_idle(&link, connection.child.id());
+            *open = Some(connection);
             call.reused = false;
-            close_when_idle(&link);
         }
         if let Some(open) = &mut *open {
             open.used = Instant::now();
@@ -184,9 +187,9 @@ pub fn await_socket(mut child: Child, socket: &Path, target: &str) -> Result<Chi
         }
         let ended = !matches!(child.try_wait(), Ok(None));
         if ended || Instant::now() >= deadline {
-            platform::signal_tool(child.id(), Signal::Kill);
-            let _ = child.wait();
             if !ended {
+                platform::signal_tool(child.id(), Signal::Kill);
+                let _ = child.wait();
                 return Err(ssh::no_answer(target));
             }
             let output = ToolOutput {
@@ -200,7 +203,7 @@ pub fn await_socket(mut child: Child, socket: &Path, target: &str) -> Result<Chi
     }
 }
 
-fn close_when_idle(link: &Arc<Link>) {
+fn close_when_idle(link: &Arc<Link>, pid: u32) {
     let link = Arc::downgrade(link);
     thread::spawn(move || loop {
         thread::sleep(IDLE / 5);
@@ -208,8 +211,9 @@ fn close_when_idle(link: &Arc<Link>) {
         let busy = *lock(&link.calls) > 0;
         let mut open = lock(&link.open);
         match &*open {
+            // A new connection comes with a thread of its own.
+            Some(known) if known.child.id() != pid => return,
             Some(known) if busy || known.used.elapsed() < IDLE => {}
-            // A new one comes with a thread of its own.
             _ => {
                 *open = None;
                 return;
