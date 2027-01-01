@@ -2,11 +2,12 @@
 import type { PortInfo } from "./PortInfo";
 import type { Project } from "./Project";
 import type { ScannerStatus } from "./ScannerStatus";
+import type { TunnelOverview } from "./TunnelOverview";
 
 /**
  * Everything the UI renders. Rust-owned; React keeps a projection.
  */
-export type AppSnapshot = { projects: Array<Project>, ports: Array<PortInfo>, scanner: ScannerStatus, 
+export type AppSnapshot = { projects: Array<Project>, ports: Array<PortInfo>, tunnels: TunnelOverview, scanner: ScannerStatus, 
 /**
  * Epoch milliseconds of the scan that produced this snapshot.
  */

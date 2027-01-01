@@ -1,0 +1,17 @@
+#!/bin/sh
+# Stands in for cloudflared in tests/tunnels.rs. Run through a link in the test's folder, which
+# holds what it has to say and to do.
+here=$(dirname "$0")
+case " $* " in
+" --version ")
+	echo "cloudflared version 2026.12.2 (built 2026-12-17T13:15:26Z)"
+	;;
+*" list "*)
+	cat "$here/account.json"
+	;;
+*)
+	echo "$$" >>"$here/pids"
+	echo "$*" >>"$here/cloudflared.args"
+	. "$here/cloudflared.sh"
+	;;
+esac

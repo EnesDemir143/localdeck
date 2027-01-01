@@ -12,7 +12,7 @@ use tauri::{
 
 /// Window label; `capabilities/tray.json` refers to it.
 pub const LABEL: &str = "tray";
-const WIDTH: f64 = 304.0;
+const WIDTH: f64 = 340.0;
 /// Until the page reports how tall its content is.
 const INITIAL_HEIGHT: f64 = 320.0;
 const HEIGHT_RANGE: (f64, f64) = (60.0, 900.0);

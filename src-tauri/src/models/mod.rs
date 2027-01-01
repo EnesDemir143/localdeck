@@ -12,6 +12,7 @@ mod project;
 mod settings;
 mod snapshot;
 mod transfer;
+mod tunnel;
 
 pub use action::{ProcessFailure, StopReport};
 pub use activity::{ActivityEvent, ActivityKind, ActivityMetadata};
@@ -26,6 +27,10 @@ pub use project::{
 pub use settings::{EditorInfo, Settings, TerminalInfo, Theme};
 pub use snapshot::{AccessSummary, AppSnapshot, Platform, ScannerStatus};
 pub use transfer::{ImportReport, ImportSkip};
+pub use tunnel::{
+    LogLevel, ShareRequest, ToolState, Tunnel, TunnelLogLine, TunnelOverview, TunnelProvider,
+    TunnelReach, TunnelRoute, TunnelStatus, TunnelTool,
+};
 
 /// Database identity of a project (stable across restarts).
 pub type ProjectId = i64;

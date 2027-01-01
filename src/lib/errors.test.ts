@@ -59,6 +59,8 @@ describe("describeError", () => {
     PROJECT_ALREADY_RUNNING: true,
     PROCESSES_STILL_RUNNING: true,
     INTERNAL: true,
+    TUNNEL_NOT_FOUND: true,
+    TOOL_UNAVAILABLE: true,
     EDITOR_NOT_FOUND: true,
     PATH_NOT_FOUND: true,
     OPEN_FAILED: true,

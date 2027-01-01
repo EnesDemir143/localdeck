@@ -8,6 +8,7 @@ mod processes;
 mod projects;
 mod settings;
 mod transfer;
+mod tunnels;
 mod windows;
 
 pub use actions::*;
@@ -16,6 +17,7 @@ pub use processes::*;
 pub use projects::*;
 pub use settings::*;
 pub use transfer::*;
+pub use tunnels::*;
 pub use windows::*;
 
 use crate::error::{AppError, AppResult};

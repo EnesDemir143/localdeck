@@ -86,6 +86,11 @@ const TITLES: Record<string, { title: string; hint: string | null }> = {
     title: "Processes are still running",
     hint: "They ignored the graceful stop. Use Force Stop if you're sure.",
   },
+  TUNNEL_NOT_FOUND: {
+    title: "Tunnel not found",
+    hint: "It may have ended in the meantime.",
+  },
+  TOOL_UNAVAILABLE: { title: "Tool not ready", hint: null },
   EDITOR_NOT_FOUND: {
     title: "Editor not found",
     hint: "Pick an installed editor in Settings.",

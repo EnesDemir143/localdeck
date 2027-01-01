@@ -1,0 +1,20 @@
+#!/bin/sh
+# Stands in for tailscale in tests/tunnels.rs, like cloudflared next to it.
+here=$(dirname "$0")
+case "$*" in
+"status "*)
+	echo '{"Version":"1.106.7-t6e0a772fa","BackendState":"Running"}'
+	;;
+"serve status --json")
+	cat "$here/serve.json"
+	;;
+*" off")
+	echo "$*" >>"$here/tailscale.args"
+	echo '{}' >"$here/serve.json"
+	;;
+*)
+	echo "$$" >>"$here/pids"
+	echo "$*" >>"$here/tailscale.args"
+	. "$here/tailscale.sh"
+	;;
+esac

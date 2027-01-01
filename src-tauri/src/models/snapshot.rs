@@ -1,4 +1,4 @@
-use super::{PortInfo, Project};
+use super::{PortInfo, Project, TunnelOverview};
 use crate::error::ErrorPayload;
 use serde::{Deserialize, Serialize};
 
@@ -58,6 +58,7 @@ pub struct ScannerStatus {
 pub struct AppSnapshot {
     pub projects: Vec<Project>,
     pub ports: Vec<PortInfo>,
+    pub tunnels: TunnelOverview,
     pub scanner: ScannerStatus,
     /// Epoch milliseconds of the scan that produced this snapshot.
     #[cfg_attr(test, ts(type = "number"))]

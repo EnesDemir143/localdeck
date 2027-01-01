@@ -15,6 +15,8 @@ import type {
   Project,
   ScannerStatus,
   Settings,
+  Tunnel,
+  TunnelOverview,
 } from "@/types";
 
 /** A fixed "now" (epoch ms) used by every default timestamp. */
@@ -183,10 +185,45 @@ export function makeScanner(overrides: Partial<ScannerStatus> = {}): ScannerStat
   };
 }
 
+/** An active public Quick Tunnel to :3000 that LocalDeck started. */
+export function makeTunnel(overrides: Partial<Tunnel> = {}): Tunnel {
+  return {
+    id: "share:1",
+    provider: "cloudflareQuick",
+    name: null,
+    status: "active",
+    reach: "public",
+    routes: [{ url: "https://quick-fox.trycloudflare.com", service: "http://localhost:3000", localPort: 3000 }],
+    localPort: 3000,
+    managed: true,
+    canStart: false,
+    canStop: true,
+    runsElsewhere: false,
+    allowedEmails: [],
+    error: null,
+    needsSetup: false,
+    startedAt: FIXTURE_NOW - 60_000,
+    hasLog: true,
+    ...overrides,
+  };
+}
+
+/** No tunnels, both tools ready. */
+export function makeTunnels(overrides: Partial<TunnelOverview> = {}): TunnelOverview {
+  return {
+    tunnels: [],
+    cloudflared: { state: "ready", version: "2026.12.2", message: null, fixCommand: null },
+    tailscale: { state: "ready", version: "1.106.7", message: null, fixCommand: null },
+    accountChecked: true,
+    ...overrides,
+  };
+}
+
 export function makeSnapshot(overrides: Partial<AppSnapshot> = {}): AppSnapshot {
   return {
     projects: [],
     ports: [],
+    tunnels: makeTunnels(),
     scanner: makeScanner(),
     updatedAt: FIXTURE_NOW,
     ...overrides,

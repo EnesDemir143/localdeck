@@ -478,6 +478,7 @@ mod tests {
         AppSnapshot {
             projects,
             ports: vec![],
+            tunnels: Default::default(),
             scanner: ScannerStatus {
                 interval_ms: 2000,
                 scan_count: 1,

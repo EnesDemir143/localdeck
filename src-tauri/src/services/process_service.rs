@@ -38,7 +38,12 @@ pub fn still_alive(pid: u32, started_at: Option<i64>) -> bool {
     }
 }
 
-fn signal_checked(pid: u32, expected_start: Option<i64>, signal: Signal) -> AppResult<()> {
+/// Signals `pid` if it still is the process that was seen.
+pub(super) fn signal_checked(
+    pid: u32,
+    expected_start: Option<i64>,
+    signal: Signal,
+) -> AppResult<()> {
     if pid == std::process::id() {
         return Err(AppError::InvalidInput(
             "LocalDeck cannot signal its own process".to_string(),

@@ -17,8 +17,10 @@ import type {
   ProjectOverrides,
   ProjectScripts,
   Settings,
+  ShareRequest,
   StopReport,
   TerminalInfo,
+  TunnelLogLine,
 } from "@/types";
 
 export { describeError, isErrorPayload, toErrorPayload } from "./errors";
@@ -30,6 +32,8 @@ export const OPEN_PROJECT_EVENT = "ui://open-project";
 export const OPEN_PALETTE_EVENT = "ui://open-palette";
 /** Emitted when a tray quick action fails (payload: `ErrorPayload`). */
 export const ACTION_FAILED_EVENT = "ui://action-failed";
+/** Emitted when the tray panel opens a page that isn't a project (payload: its route). */
+export const OPEN_PAGE_EVENT = "ui://open-page";
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
@@ -182,11 +186,44 @@ export const openProcessCwd = (pid: number): Promise<void> =>
 export const dismissAttention = (projectId: number, attentionId: string): Promise<void> =>
   call("dismiss_attention", { projectId, attentionId });
 
+/* ── Tunnels ───────────────────────────────────────────────────────────── */
+
+/** Shares a listening HTTP port. Resolves to the new tunnel's id, before it is connected. */
+export const sharePort = (request: ShareRequest): Promise<string> => call("share_port", { request });
+
+/** `evenIfElsewhere`: also when another machine already runs this tunnel. */
+export const runNamedTunnel = (tunnelId: string, evenIfElsewhere = false): Promise<void> =>
+  call("run_named_tunnel", { tunnelId, evenIfElsewhere });
+
+/** Stops a tunnel; a failed one is taken off the list. */
+export const stopTunnel = (tunnelId: string): Promise<void> => call("stop_tunnel", { tunnelId });
+
+/** Looks at the tools again. `account` also asks Cloudflare for the user's named tunnels. */
+export const refreshTunnels = (account: boolean): Promise<void> => call("refresh_tunnels", { account });
+
+export const getTunnelLog = (tunnelId: string): Promise<TunnelLogLine[]> =>
+  call("get_tunnel_log", { tunnelId });
+
+/** Opens `Tunnel.routes[route]` in the browser. */
+export const openTunnelUrl = (tunnelId: string, route = 0): Promise<void> =>
+  call("open_tunnel_url", { tunnelId, route });
+
+/** Opens the Tailscale page where the tailnet can allow Serve or Funnel. */
+export const openTunnelSetup = (tunnelId: string): Promise<void> => call("open_tunnel_setup", { tunnelId });
+
+/** `Tunnel.routes[route]` as a QR code: an SVG `data:` URL. */
+export const getTunnelQr = (tunnelId: string, route = 0): Promise<string> =>
+  call("get_tunnel_qr", { tunnelId, route });
+
 /* ── Windows (tray panel) ──────────────────────────────────────────────── */
 
 /** Brings the main window to the front, on `projectId`'s page when given. */
 export const showMainWindow = (projectId: number | null = null): Promise<void> =>
   call("show_main_window", { projectId });
+
+/** Brings the main window to the front on a page that isn't a project. */
+export const showMainPage = (page: "ports" | "tunnels" | "settings"): Promise<void> =>
+  call("show_main_page", { page });
 
 export const hideTrayPanel = (): Promise<void> => call("hide_tray_panel");
 
@@ -232,6 +269,12 @@ export const listenRuntimeUpdates = (
 /** Emitted when a tray project entry is clicked. Resolves to the unlisten function. */
 export const listenOpenProject = (callback: (projectId: number) => void): Promise<UnlistenFn> =>
   subscribe(OPEN_PROJECT_EVENT, isProjectId, callback);
+
+const isRoute = (payload: unknown): payload is string => typeof payload === "string" && payload.startsWith("/");
+
+/** The tray panel asked for a page. Resolves to the unlisten function. */
+export const listenOpenPage = (callback: (route: string) => void): Promise<UnlistenFn> =>
+  subscribe(OPEN_PAGE_EVENT, isRoute, callback);
 
 const isErrorEvent = (payload: unknown): payload is ErrorPayload => isErrorPayload(payload);
 

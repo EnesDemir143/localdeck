@@ -6,7 +6,9 @@
 
 use crate::models::ProjectId;
 use crate::services::runtime::{lock, Runtime};
-use crate::{appearance, tray_panel, OPEN_PALETTE_EVENT, OPEN_PROJECT_EVENT, RUNTIME_EVENT};
+use crate::{
+    appearance, tray_panel, OPEN_PAGE_EVENT, OPEN_PALETTE_EVENT, OPEN_PROJECT_EVENT, RUNTIME_EVENT,
+};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -110,6 +112,32 @@ pub fn show_main<R: TauriRuntime>(app: &AppHandle<R>) {
 pub fn show_project<R: TauriRuntime>(app: &AppHandle<R>, project: ProjectId) {
     if raise(app, |_| format!("/projects/{project}")) {
         let _ = app.emit(OPEN_PROJECT_EVENT, project);
+    }
+}
+
+/// A page of the main window that isn't a project's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Page {
+    Ports,
+    Tunnels,
+    Settings,
+}
+
+impl Page {
+    fn route(self) -> &'static str {
+        match self {
+            Self::Ports => "/ports",
+            Self::Tunnels => "/tunnels",
+            Self::Settings => "/settings",
+        }
+    }
+}
+
+/// Brings the main window to the front on `page`.
+pub fn show_page<R: TauriRuntime>(app: &AppHandle<R>, page: Page) {
+    if raise(app, |_| page.route().to_string()) {
+        let _ = app.emit(OPEN_PAGE_EVENT, page.route());
     }
 }
 

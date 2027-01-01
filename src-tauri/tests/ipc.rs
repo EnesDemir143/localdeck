@@ -99,6 +99,9 @@ fn get_snapshot_serialises_the_camel_case_projection_the_ui_expects() {
     let snapshot = call(&h, "get_snapshot", json!({})).unwrap();
     assert_eq!(snapshot["scanner"]["intervalMs"], 2000);
     assert!(snapshot["scanner"]["platform"].is_string());
+    assert_eq!(snapshot["tunnels"]["tunnels"], json!([]));
+    assert_eq!(snapshot["tunnels"]["cloudflared"]["state"], "unknown");
+    assert_eq!(snapshot["tunnels"]["accountChecked"], false);
     let project = &snapshot["projects"][0];
     assert_eq!(project["id"], h.project_id);
     assert_eq!(project["runtimeStatus"], "stopped");

@@ -32,6 +32,8 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 pub const RUNTIME_EVENT: &str = "runtime://updated";
 /// Project id payload, emitted when a tray project entry is chosen.
 pub const OPEN_PROJECT_EVENT: &str = "ui://open-project";
+/// Route payload such as `/tunnels`, emitted when the tray panel opens a page that isn't a project.
+pub const OPEN_PAGE_EVENT: &str = "ui://open-page";
 /// Emitted by the global shortcut: show the window and open the command palette.
 pub const OPEN_PALETTE_EVENT: &str = "ui://open-palette";
 /// Emitted when a tray quick action fails (payload: `ErrorPayload`).
@@ -92,9 +94,13 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(runtime.clone());
 
     // Resolve the user's login-shell PATH off the scanner thread, so the first
-    // Start click does not wait for it.
-    std::thread::spawn(|| {
+    // Start click does not wait for it. Looking for the tunnel tools needs it first.
+    let lookup = runtime.clone();
+    std::thread::spawn(move || {
         platform::user_path();
+        if let Err(err) = lookup.refresh_tunnels(false) {
+            tracing::warn!(%err, "could not look for tunnels");
+        }
     });
 
     // Restore the global shortcut; a failure (taken by another app) is not fatal.
@@ -172,7 +178,16 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
         commands::import_overrides,
         commands::list_activity,
         commands::clear_activity,
+        commands::share_port,
+        commands::run_named_tunnel,
+        commands::stop_tunnel,
+        commands::refresh_tunnels,
+        commands::get_tunnel_log,
+        commands::open_tunnel_url,
+        commands::open_tunnel_setup,
+        commands::get_tunnel_qr,
         commands::show_main_window,
+        commands::show_main_page,
         commands::page_visibility_changed,
         commands::hide_tray_panel,
         commands::resize_tray_panel,
@@ -223,6 +238,11 @@ pub fn run() {
         } if tray::is_available(handle) => api.prevent_exit(),
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => windows::show_main(handle),
+        RunEvent::Exit => {
+            if let Some(runtime) = handle.try_state::<Arc<Runtime>>() {
+                runtime.end_tunnels();
+            }
+        }
         _ => {}
     });
 }

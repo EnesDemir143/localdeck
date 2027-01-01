@@ -16,6 +16,13 @@ pub fn show_main_window<R: TauriRuntime>(app: AppHandle<R>, project_id: Option<P
     }
 }
 
+/// Brings the main window to the front on Ports, Tunnels or Settings. Not `async`, as above.
+#[tauri::command]
+pub fn show_main_page<R: TauriRuntime>(app: AppHandle<R>, page: windows::Page) {
+    tray_panel::hide(&app);
+    windows::show_page(&app, page);
+}
+
 /// The main window's page came into sight, or went out of it: covered, on another desktop, …
 #[tauri::command]
 pub fn page_visibility_changed<R: TauriRuntime>(app: AppHandle<R>, visible: bool) {

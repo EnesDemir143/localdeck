@@ -2,10 +2,11 @@
 //! mirror, managed-process registry and the latest `AppSnapshot`.
 //!
 //! One scan = [`Runtime::apply_scan`]. Lock order is always
-//! `state` → `db` (engine is only held on its own).
+//! `state` → `db` (engine and the tunnels' state are only held on their own).
 
 use super::compose::{compose_project, ports_by_project, ProjectFacts};
 use super::tracker::{Observation, Tracker};
+use super::tunnels::Tunnels;
 use crate::engine::raw::{RawProcess, SocketScan};
 use crate::engine::{DiscoveredProject, Engine, ScanInput, STOPPED_STACK_TTL};
 use crate::error::{AppError, AppResult, ErrorPayload};
@@ -42,6 +43,18 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Wakes the scanner. Cloned into threads that report changes on their own.
+#[derive(Clone, Default)]
+pub struct ScanTrigger(Arc<Mutex<Option<Sender<()>>>>);
+
+impl ScanTrigger {
+    pub fn request(&self) {
+        if let Some(sender) = lock(&self.0).as_ref() {
+            let _ = sender.send(());
+        }
+    }
 }
 
 /// Result of reading the OS for one scan.
@@ -368,7 +381,8 @@ pub struct Runtime {
     pub(super) settings: Mutex<Settings>,
     pub(super) restart_policy: Mutex<RestartPolicy>,
     pub pacing: super::pacing::Pacing,
-    scan_trigger: Mutex<Option<Sender<()>>>,
+    pub(super) tunnels: Arc<Tunnels>,
+    scan_trigger: ScanTrigger,
     /// Startup-time storage problem (for example the database could not be
     /// opened and LocalDeck fell back to in-memory state). Always surfaced.
     persistence_notice: Mutex<Option<ErrorPayload>>,
@@ -378,6 +392,7 @@ fn empty_snapshot(platform: Platform) -> AppSnapshot {
     AppSnapshot {
         projects: Vec::new(),
         ports: Vec::new(),
+        tunnels: Default::default(),
         scanner: ScannerStatus {
             interval_ms: SCAN_INTERVAL_MS,
             scan_count: 0,
@@ -410,6 +425,7 @@ impl Runtime {
         let mut recent = db.recent_activity(ACTIVITY_LIMIT)?;
         recent.reverse();
         state.push_activity(recent);
+        let scan_trigger = ScanTrigger::default();
         Ok(Self {
             db: Mutex::new(db),
             engine: Mutex::new(engine),
@@ -418,7 +434,8 @@ impl Runtime {
             settings: Mutex::new(settings),
             restart_policy: Mutex::new(RestartPolicy::default()),
             pacing: super::pacing::Pacing::default(),
-            scan_trigger: Mutex::new(None),
+            tunnels: Arc::new(Tunnels::new(scan_trigger.clone())),
+            scan_trigger,
             persistence_notice: Mutex::new(None),
         })
     }
@@ -433,14 +450,12 @@ impl Runtime {
     }
 
     pub fn set_scan_trigger(&self, sender: Sender<()>) {
-        *lock(&self.scan_trigger) = Some(sender);
+        *lock(&self.scan_trigger.0) = Some(sender);
     }
 
     /// Ask the scanner for an immediate scan (after an action or edit).
     pub fn request_scan(&self) {
-        if let Some(sender) = lock(&self.scan_trigger).as_ref() {
-            let _ = sender.send(());
-        }
+        self.scan_trigger.request();
     }
 
     pub fn snapshot(&self) -> Arc<AppSnapshot> {
@@ -539,6 +554,8 @@ impl Runtime {
             }
             (output, stacks)
         };
+
+        let tunnels = self.tunnels.observe(&scan);
 
         // 3. Merge with persisted identity and compose the snapshot.
         let mut st = lock(&self.state);
@@ -760,6 +777,7 @@ impl Runtime {
         let snapshot = Arc::new(AppSnapshot {
             projects,
             ports,
+            tunnels,
             scanner: ScannerStatus {
                 interval_ms: self.pacing.current_ms(),
                 scan_count: st.scan_count,

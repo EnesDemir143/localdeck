@@ -1,0 +1,162 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub enum TunnelProvider {
+    CloudflareQuick,
+    CloudflareNamed,
+    TailscaleServe,
+    TailscaleFunnel,
+}
+
+/// Who can open the address, as far as LocalDeck can tell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub enum TunnelReach {
+    Public,
+    /// Visitors confirm an invited email address first.
+    Invited,
+    Tailnet,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub enum TunnelStatus {
+    /// Started, but the provider hasn't confirmed a connection (or has lost it).
+    Connecting,
+    Active,
+    Stopping,
+    /// A named tunnel that isn't running on this machine.
+    Stopped,
+    /// Ended without having been asked to; `Tunnel::error` says why.
+    Failed,
+}
+
+/// One address of a tunnel and the local service behind it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct TunnelRoute {
+    pub url: String,
+    /// Where it leads, such as `http://localhost:3000`.
+    pub service: String,
+    /// The port of `service`, when it is on this machine.
+    pub local_port: Option<u16>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct Tunnel {
+    pub id: String,
+    pub provider: TunnelProvider,
+    /// Named tunnels only.
+    pub name: Option<String>,
+    pub status: TunnelStatus,
+    pub reach: TunnelReach,
+    /// Empty until an address is known.
+    pub routes: Vec<TunnelRoute>,
+    /// The shared local port, known before there is an address.
+    pub local_port: Option<u16>,
+    /// Started by this LocalDeck. Anything else is stopped only after asking.
+    pub managed: bool,
+    pub can_start: bool,
+    pub can_stop: bool,
+    /// Connected from another machine: running it here too would split its visitors.
+    pub runs_elsewhere: bool,
+    pub allowed_emails: Vec<String>,
+    /// One sentence; set when `status` is `failed`.
+    pub error: Option<String>,
+    /// The tailnet has to allow this first; `open_tunnel_setup` opens the page.
+    pub needs_setup: bool,
+    #[cfg_attr(test, ts(type = "number | null"))]
+    pub started_at: Option<i64>,
+    pub has_log: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub enum ToolState {
+    /// Not looked for yet.
+    Unknown,
+    Missing,
+    /// Installed, but signed out or switched off.
+    NotReady,
+    Ready,
+}
+
+/// A command-line tool LocalDeck uses but doesn't ship.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct TunnelTool {
+    pub state: ToolState,
+    pub version: Option<String>,
+    /// What is missing, in one sentence.
+    pub message: Option<String>,
+    /// A command the user can run to fix it. Shown, never run.
+    pub fix_command: Option<String>,
+}
+
+impl Default for TunnelTool {
+    fn default() -> Self {
+        Self {
+            state: ToolState::Unknown,
+            version: None,
+            message: None,
+            fix_command: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct TunnelOverview {
+    /// Running ones first, then by name or port.
+    pub tunnels: Vec<Tunnel>,
+    pub cloudflared: TunnelTool,
+    pub tailscale: TunnelTool,
+    /// Whether named tunnels were looked up at the Cloudflare account; without that, only those with
+    /// credentials on this machine are listed.
+    pub account_checked: bool,
+}
+
+/// What the Share dialog asks for. The address to share comes from the port, never from the page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ShareRequest {
+    pub port_id: String,
+    /// Any provider but `cloudflareNamed`.
+    pub provider: TunnelProvider,
+    /// Quick tunnels only; empty means public.
+    pub allowed_emails: Vec<String>,
+    /// Quick tunnels only: tell the server it was asked for under its local name.
+    pub local_host_header: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub enum LogLevel {
+    Info,
+    Warning,
+    Error,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct TunnelLogLine {
+    /// Grows by one per line of a tunnel, also across lines already dropped.
+    pub number: u32,
+    #[cfg_attr(test, ts(type = "number"))]
+    pub at: i64,
+    pub level: LogLevel,
+    pub text: String,
+}

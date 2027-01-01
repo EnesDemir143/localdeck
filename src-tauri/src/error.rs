@@ -24,6 +24,8 @@ pub enum ErrorCode {
     NoPrimaryCommand,
     ProjectAlreadyRunning,
     ProcessesStillRunning,
+    TunnelNotFound,
+    ToolUnavailable,
     EditorNotFound,
     PathNotFound,
     OpenFailed,
@@ -67,6 +69,11 @@ pub enum AppError {
     ProjectAlreadyRunning,
     #[error("{remaining} process(es) are still running after the graceful stop request")]
     ProcessesStillRunning { remaining: u32 },
+    #[error("This tunnel is no longer there")]
+    TunnelNotFound { id: String },
+    /// `cloudflared` or `tailscale` is missing, signed out or too old.
+    #[error("{0}")]
+    ToolUnavailable(String),
     #[error("{0}")]
     EditorNotFound(String),
     #[error("Path does not exist: {0}")]
@@ -92,6 +99,8 @@ impl AppError {
             Self::NoPrimaryCommand => ErrorCode::NoPrimaryCommand,
             Self::ProjectAlreadyRunning => ErrorCode::ProjectAlreadyRunning,
             Self::ProcessesStillRunning { .. } => ErrorCode::ProcessesStillRunning,
+            Self::TunnelNotFound { .. } => ErrorCode::TunnelNotFound,
+            Self::ToolUnavailable(_) => ErrorCode::ToolUnavailable,
             Self::EditorNotFound(_) => ErrorCode::EditorNotFound,
             Self::PathNotFound(_) => ErrorCode::PathNotFound,
             Self::OpenFailed(_) => ErrorCode::OpenFailed,
@@ -111,6 +120,9 @@ impl AppError {
             }
             Self::PortNotFound { id } => {
                 ctx.insert("portId".to_string(), id.clone());
+            }
+            Self::TunnelNotFound { id } => {
+                ctx.insert("tunnelId".to_string(), id.clone());
             }
             Self::ProcessesStillRunning { remaining } => {
                 ctx.insert("remaining".to_string(), remaining.to_string());

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { structuralShare } from "@/lib/structural-share";
-import type { AppSnapshot, ErrorPayload, PortInfo, Project, ScannerStatus, Settings } from "@/types";
+import type { AppSnapshot, ErrorPayload, PortInfo, Project, ScannerStatus, Settings, Tunnel, TunnelOverview } from "@/types";
 
 export type BootstrapStatus = "loading" | "ready" | "error";
 
@@ -49,12 +49,19 @@ export const useRuntimeStore = create<RuntimeState>()((set) => ({
 
 const EMPTY_PROJECTS: readonly Project[] = [];
 const EMPTY_PORTS: readonly PortInfo[] = [];
+const EMPTY_TUNNELS: readonly Tunnel[] = [];
 
 export const selectProjects = (state: RuntimeState): readonly Project[] =>
   state.snapshot?.projects ?? EMPTY_PROJECTS;
 
 export const selectPorts = (state: RuntimeState): readonly PortInfo[] =>
   state.snapshot?.ports ?? EMPTY_PORTS;
+
+export const selectTunnelOverview = (state: RuntimeState): TunnelOverview | null =>
+  state.snapshot?.tunnels ?? null;
+
+export const selectTunnels = (state: RuntimeState): readonly Tunnel[] =>
+  state.snapshot?.tunnels.tunnels ?? EMPTY_TUNNELS;
 
 export const selectScanner = (state: RuntimeState): ScannerStatus | null =>
   state.snapshot?.scanner ?? null;
