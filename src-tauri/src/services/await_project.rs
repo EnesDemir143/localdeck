@@ -211,6 +211,11 @@ impl Runtime {
             let late = Instant::now() >= deadline;
             let processes = self.still_running(id, &asked, &commands);
             if processes == 0 && (scanned || late) {
+                // A process can exit between sampling it and checking liveness. Publish its
+                // disappearance before returning, without waiting on a concurrent new start.
+                if !late && keys(&self.find_project(id)?).any(|key| asked.contains(&key)) {
+                    self.wait_for_scan(deadline);
+                }
                 return Ok(StopOutcome::Stopped);
             }
             if late {
