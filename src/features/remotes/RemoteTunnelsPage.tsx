@@ -1,41 +1,72 @@
 import { Waypoints } from "lucide-react";
-import { EmptyState, PageHeader } from "@/components/shared";
+import type { ReactNode } from "react";
+import { Link } from "react-router";
+import { EmptyState, PageHeader, SectionHeader } from "@/components/shared";
+import { Button } from "@/components/ui/button";
+import { ToolNotices } from "@/features/tunnels/tool-notices";
+import { TunnelRow } from "@/features/tunnels/tunnel-row";
+import { useRemotePorts, useTunnelsOf } from "@/features/tunnels/use-tunnels";
+import { formatListCount } from "@/lib/format";
 import { AddressRow } from "./address-row";
 import { RefreshButton } from "./refresh-button";
+import { remoteName, remotePath } from "./remote-model";
 import { useRemotePage } from "./RemoteLayout";
 
-/** `/remotes/:remoteId/tunnels`: every address the server publishes, those that lead nowhere included. */
-export function RemoteTunnelsPage() {
-  const {
-    remote,
-    snapshot: { addresses, projects },
-  } = useRemotePage();
-  const count = addresses.length === 1 ? "1 address" : `${addresses.length} addresses`;
+function Group({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+  if (count === 0) return null;
   return (
-    <section className="flex flex-col gap-4">
+    <section aria-label={title} className="space-y-2">
+      <SectionHeader title={title} count={count} />
+      <ul aria-label={title} className="panel">
+        {children}
+      </ul>
+    </section>
+  );
+}
+
+/** `/remotes/:remoteId/tunnels`: every way to the server's ports, those that lead nowhere included. */
+export function RemoteTunnelsPage() {
+  const { remote, snapshot } = useRemotePage();
+  const { addresses, projects, cloudflared, tailscale } = snapshot;
+  const tunnels = useTunnelsOf(remote.id);
+  const local = useRemotePorts(remote.id);
+  const total = addresses.length + tunnels.length;
+  const name = remoteName(remote);
+  return (
+    <section className="flex flex-col gap-5">
       <PageHeader
         title="Tunnels"
-        count={`${count} on ${remote.name}`}
+        count={`${formatListCount(total, total, "tunnel")} on ${name}`}
         actions={<RefreshButton remoteId={remote.id} />}
       />
-      {addresses.length === 0 ? (
+      {total === 0 && (
         <EmptyState
           icon={Waypoints}
-          title="No published addresses found"
-          description={`Addresses that ${remote.name} publishes with Tailscale Serve or Funnel are listed here.`}
+          title="Nothing is shared"
+          description={`What makes a port of ${name} reachable from elsewhere is listed here. To share one, open it on the Ports page and choose Share…`}
+          action={
+            <Button asChild variant="outline" size="sm">
+              <Link to={remotePath(remote.id, "/ports")}>Show ports</Link>
+            </Button>
+          }
         />
-      ) : (
-        <ul aria-label="Tunnels" className="panel">
-          {addresses.map((address) => (
-            <AddressRow
-              key={address.id}
-              remoteId={remote.id}
-              address={address}
-              projectName={projects.find(({ id }) => id === address.projectId)?.name}
-            />
-          ))}
-        </ul>
       )}
+      <Group title="Cloudflare and SSH" count={tunnels.length}>
+        {tunnels.map((tunnel) => (
+          <TunnelRow key={tunnel.id} tunnel={tunnel} local={local} />
+        ))}
+      </Group>
+      <Group title="Kept by Tailscale" count={addresses.length}>
+        {addresses.map((address) => (
+          <AddressRow
+            key={address.id}
+            remoteId={remote.id}
+            address={address}
+            projectName={projects.find(({ id }) => id === address.projectId)?.name}
+          />
+        ))}
+      </Group>
+      <ToolNotices overview={{ tunnels: [], accountChecked: true, cloudflared, tailscale }} />
     </section>
   );
 }

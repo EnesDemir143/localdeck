@@ -72,11 +72,11 @@ export function filterActivity(events: readonly ActivityEvent[], filters: Activi
   );
 }
 
-export interface ActivityDay {
+export interface ActivityDay<T> {
   /** Local calendar day, `YYYY-MM-DD`. */
   key: string;
   label: string;
-  events: ActivityEvent[];
+  events: T[];
 }
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -99,8 +99,8 @@ export function dayLabel(epochMs: number, now: number): string {
 }
 
 /** Group an already newest-first list into local-time days, preserving order. */
-export function groupByDay(events: readonly ActivityEvent[], now: number): ActivityDay[] {
-  const days: ActivityDay[] = [];
+export function groupByDay<T extends { createdAt: number }>(events: readonly T[], now: number): ActivityDay<T>[] {
+  const days: ActivityDay<T>[] = [];
   for (const event of events) {
     const key = dayKey(new Date(event.createdAt));
     const last = days[days.length - 1];

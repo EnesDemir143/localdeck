@@ -1,9 +1,11 @@
-import { useCallback, useLayoutEffect } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation } from "react-router";
 import { usePolling } from "@/hooks/use-polling";
 import { selectRemote, useRemoteStore } from "@/stores/remote-store";
 
 const REFRESH_MS = 30_000;
+/** CPU is the difference between two looks, so the first one is soon followed by another. */
+const SECOND_LOOK_MS = 3_000;
 
 /** The remote the route is about; `null` is this machine. Settings belong to no device and keep the last one. */
 export function useDeviceId(): number | null {
@@ -20,6 +22,15 @@ function Poller({ remoteId }: { remoteId: number }) {
     useCallback(() => refresh(remoteId), [refresh, remoteId]),
     REFRESH_MS,
   );
+  const read = useRemoteStore((state) => Boolean(state.views[remoteId]?.snapshot));
+  const readBefore = useRef(read);
+  useEffect(() => {
+    if (!read || readBefore.current) return;
+    const timer = setTimeout(() => {
+      if (document.visibilityState !== "hidden") void refresh(remoteId);
+    }, SECOND_LOOK_MS);
+    return () => clearTimeout(timer);
+  }, [read, refresh, remoteId]);
   return null;
 }
 

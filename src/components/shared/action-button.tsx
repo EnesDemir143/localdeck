@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
  */
 export function ActionButton({
   label,
+  name,
   icon: Icon,
   variant = "outline",
   disabled = false,
@@ -17,6 +18,8 @@ export function ActionButton({
   onClick,
 }: {
   label: string;
+  /** Accessible name, where several buttons have the same label: "Stop web". */
+  name?: string;
   icon: LucideIcon;
   variant?: "default" | "outline" | "destructive";
   disabled?: boolean;
@@ -31,6 +34,7 @@ export function ActionButton({
       variant={variant}
       size="sm"
       disabled={disabled}
+      aria-label={name}
       aria-describedby={explained ? reasonId : undefined}
       onClick={onClick}
     >

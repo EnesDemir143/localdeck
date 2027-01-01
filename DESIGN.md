@@ -135,14 +135,44 @@ An icon-only button needs both `aria-label` and `title`.
 ## Remotes
 
 How another machine follows the rules above. What it does is in
-`docs/superpowers/specs/2027-01-01-remotes-design.md`.
+`docs/superpowers/specs/2027-01-01-remotes-design.md` and Part 2 of
+`docs/superpowers/specs/2027-01-01-remote-control-and-updates-design.md`.
 
 - **The device switcher** is a `ghost` button as wide as the sidebar, above the search: device icon, name,
   chevron. Its menu checks the current device. A target stands under a name only when two names are equal.
-- **Every page names its server**: a project says `on box` beside its status, a list says `10 ports on box`.
-- **The same rows as at home, without local actions.** Refresh is the only thing to do besides Open and Copy.
+  `Move up` and `Move down` change the place of the current remote and leave the menu open.
+- **Every page names its server**: a project says `on box` beside its status, a list says `10 ports on box`. The
+  user's own name for it goes before the host name. A question before something forceful names it too.
+- **The same page as at home**, with the same actions in the same places. None of them reaches this machine.
   A project has a plain folder, or a container when it has no folder: its own icon stays on the server.
-- **Addresses** are always published ones, never `localhost`, with their reach in words.
+- **The sidebar** groups projects as Pinned, Running and Stopped. Below are Services, Ports, Tunnels, Activity and
+  `Remote settings`; LocalDeck's own Settings stay last.
+- Activity and `Remote settings` work while the server can't be reached.
+
+### Actions
+
+| State | Shown as |
+| --- | --- |
+| Under way | the action in words (`Stopping…`) with a pulsing dot, and `Stop waiting` |
+| Done | the new state, once the server was read again, and a short toast |
+| Not confirmed | a `warning` toast "Not confirmed: Stop web" with the reason. Never as done |
+| Given up | "Stopped waiting", and that it may still happen |
+| Not available | disabled with the reason. A command that helps stands below, with a `CopyButton` |
+
+- Stop and Restart ask nothing, as at home. `Force stop…` is in the menu, `destructive` and confirmed.
+- Processes are only listed. What is controlled is the project, container or service they belong to.
+
+### Services
+
+- One list for units and containers, here (Linux only) and on a remote: `ServiceList`. Groups: Needs attention,
+  Running, Stopped. A row has Log, Start or Stop, and a menu with the rest.
+- What the account may not do stands below the list, in `text-xs`, never as an empty list.
+- A log is read when it is opened and on Refresh, stays at its end until the user scrolls up, and says that secrets
+  can still appear in it.
+
+### Addresses
+
+Always published ones, with their reach in words. `localhost` only for a port that is forwarded to this machine.
 
 | Something listens behind it | Dot | Text | Open |
 | --- | --- | --- | --- |
@@ -151,6 +181,16 @@ How another machine follows the rules above. What it does is in
 | Can't be told | hollow | Not known if something is listening | yes |
 
 - A port without an address reads "Not reachable from here", one without an owner "Owner not visible".
+- Stopping an address that LocalDeck published is confirmed by its name. Any other says "Set up outside
+  LocalDeck" and can't be stopped here.
+
+### Agent permissions
+
+One switch per capability, all off, with a line that says which level `Settings › Agent access` is on. Turning on
+Public exposure is confirmed. The user's own actions have no switch.
+
+### Reading
+
 - The first look says `Connecting to box…`. Later ones are quiet unless the user asked.
 - A failed look keeps the facts, and says above them why and how old they are. Without any facts the reason takes
   the page, with Retry. Where a command helps, it is shown with a `CopyButton`.

@@ -54,21 +54,30 @@ function describeHolder(entry: PortInfo, projects: readonly Project[]): string {
   return project ? `${holder} of ${project.name}` : holder;
 }
 
+/** What the dialog needs to know of a project and its machine, here or on a remote. */
+export interface FreePortSource {
+  name: string;
+  /** Filled in while the machine is asked for a free one. */
+  preferred: number;
+  /** The next port at or after `from` that nothing listens on. */
+  suggest: (from: number) => Promise<number>;
+  /** Who listens on `port` now, in words. */
+  holder: (port: number) => string | null;
+  /** Reports its outcome itself; `false` keeps the dialog open. */
+  run: (port: number) => Promise<boolean>;
+}
+
 function FreePortForm({
-  project,
+  source,
   mode,
-  profileId,
   onOpenChange,
 }: {
-  project: Project;
+  source: FreePortSource;
   mode: FreePortMode;
-  profileId: string | null;
   onOpenChange: (open: boolean) => void;
 }) {
   const fieldId = useId();
-  const ports = useRuntimeStore(selectPorts);
-  const projects = useRuntimeStore(selectProjects);
-  const [text, setText] = useState(() => String(preferredPort(project)));
+  const [text, setText] = useState(() => String(source.preferred));
   const [looking, setLooking] = useState(true);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -80,7 +89,7 @@ function FreePortForm({
     setLooking(true);
     setLookupError(null);
     try {
-      const free = await suggestFreePort(from);
+      const free = await source.suggest(from);
       if (seq === lookupSeq.current) setText(String(free));
     } catch (failure) {
       if (seq === lookupSeq.current) setLookupError(describeError(failure).message);
@@ -90,7 +99,7 @@ function FreePortForm({
   };
 
   useEffect(() => {
-    void lookup(preferredPort(project));
+    void lookup(source.preferred);
     return () => {
       lookupSeq.current++;
     };
@@ -98,21 +107,14 @@ function FreePortForm({
   }, []);
 
   const port = parsePort(text);
-  const holder = port === null ? undefined : ports.find((entry) => entry.port === port);
-  // A restart frees the project's own ports first, so they are not a conflict.
-  const conflict = holder && !(mode === "restart" && holder.projectId === project.id) ? holder : undefined;
+  const holder = port === null ? null : source.holder(port);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (port === null) return;
     lookupSeq.current++;
     setBusy(true);
-    const verb = mode === "start" ? "Start" : "Restart";
-    const run = mode === "start" ? startProject : restartProject;
-    const done = await runAction(`${verb} ${project.name} on port ${port}`, async () => {
-      await run(project.id, profileId, port);
-      return true;
-    }, { success: `${mode === "start" ? "Starting" : "Restarting"} ${project.name} on port ${port}` });
+    const done = await source.run(port);
     setBusy(false);
     if (done) onOpenChange(false);
   };
@@ -140,7 +142,7 @@ function FreePortForm({
             variant="outline"
             size="sm"
             disabled={looking || busy}
-            onClick={() => void lookup(port ?? preferredPort(project))}
+            onClick={() => void lookup(port ?? source.preferred)}
           >
             Find next free
           </Button>
@@ -153,12 +155,12 @@ function FreePortForm({
               : "LocalDeck sets PORT for the command and adds --port for known dev servers."}
         </p>
         {lookupError && <p className="text-xs text-destructive">Couldn't look up a free port: {lookupError}</p>}
-        {conflict && (
+        {holder !== null && (
           <p role="status" className="flex items-start gap-1.5 text-xs text-warning">
             <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
             <span>
-              Port {conflict.port} is already in use by {describeHolder(conflict, projects)}. The command will
-              probably fail to bind; pick another port or use Find next free.
+              Port {port} is already in use by {holder}. The command will probably fail to bind; pick another port or
+              use Find next free.
             </span>
           </p>
         )}
@@ -176,6 +178,38 @@ function FreePortForm({
 }
 
 /** "Start on a free port…" / "Restart on a free port…": runs the chosen command with `PORT` set. */
+export function PortDialog({
+  source,
+  mode,
+  profileName,
+  open,
+  onOpenChange,
+}: {
+  source: FreePortSource;
+  mode: FreePortMode;
+  /** Without one, the primary command. */
+  profileName: string | undefined;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const verb = mode === "start" ? "Start" : "Restart";
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{verb} on a free port</DialogTitle>
+          <DialogDescription>
+            {verb} <span className="font-medium text-foreground">{source.name}</span>
+            {profileName !== undefined && <> with the “{profileName}” profile</>} listening on a port of your choice.
+          </DialogDescription>
+        </DialogHeader>
+        {open && <FreePortForm source={source} mode={mode} onOpenChange={onOpenChange} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The dialog for a project on this machine. */
 export function FreePortDialog({
   project,
   mode,
@@ -190,20 +224,35 @@ export function FreePortDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const verb = mode === "start" ? "Start" : "Restart";
-  const profile = profileId === null ? null : project.launchProfiles.find((candidate) => candidate.id === profileId);
+  const ports = useRuntimeStore(selectPorts);
+  const projects = useRuntimeStore(selectProjects);
+  const source: FreePortSource = {
+    name: project.name,
+    preferred: preferredPort(project),
+    suggest: suggestFreePort,
+    holder: (port) => {
+      const entry = ports.find((candidate) => candidate.port === port);
+      // A restart frees the project's own ports first, so they are not a conflict.
+      const own = mode === "restart" && entry?.projectId === project.id;
+      return entry && !own ? describeHolder(entry, projects) : null;
+    },
+    run: async (port) => {
+      const verb = mode === "start" ? "Start" : "Restart";
+      const run = mode === "start" ? startProject : restartProject;
+      const done = await runAction(`${verb} ${project.name} on port ${port}`, async () => {
+        await run(project.id, profileId, port);
+        return true;
+      }, { success: `${mode === "start" ? "Starting" : "Restarting"} ${project.name} on port ${port}` });
+      return done === true;
+    },
+  };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{verb} on a free port</DialogTitle>
-          <DialogDescription>
-            {verb} <span className="font-medium text-foreground">{project.name}</span>
-            {profile ? <> with the “{profile.name}” profile</> : null} listening on a port of your choice.
-          </DialogDescription>
-        </DialogHeader>
-        {open && <FreePortForm project={project} mode={mode} profileId={profileId} onOpenChange={onOpenChange} />}
-      </DialogContent>
-    </Dialog>
+    <PortDialog
+      source={source}
+      mode={mode}
+      profileName={project.launchProfiles.find(({ id }) => id === profileId)?.name}
+      open={open}
+      onOpenChange={onOpenChange}
+    />
   );
 }

@@ -15,7 +15,7 @@ import { useDeviceId } from "@/features/remotes/use-device";
 import { usePlatform } from "@/hooks/use-platform";
 import { shortcutLabel } from "@/lib/platform";
 import { listEditors } from "@/lib/tauri";
-import { selectRemoteSnapshot, useRemoteStore } from "@/stores/remote-store";
+import { selectRemote, selectRemoteSnapshot, useRemoteStore } from "@/stores/remote-store";
 import {
   selectPorts,
   selectSettings,
@@ -50,7 +50,9 @@ function PaletteBody({
   const defaultEditorId = useRuntimeStore((state) => selectSettings(state)?.preferredEditor ?? null);
   const deviceId = useDeviceId();
   const remotes = useRemoteStore((state) => state.remotes ?? NO_REMOTES);
+  const remote = useRemoteStore(selectRemote(deviceId));
   const remoteSnapshot = useRemoteStore(selectRemoteSnapshot(deviceId));
+  const pending = useRemoteStore((state) => state.pending);
   const setAddOpen = useRemoteStore((state) => state.setAddOpen);
   const platform = usePlatform();
   const navigate = useNavigate();
@@ -72,9 +74,15 @@ function PaletteBody({
   const items = useMemo(
     () =>
       deviceId === null
-        ? buildPaletteItems({ projects, ports, tunnels, editors, defaultEditorId }, context)
-        : remoteItems(deviceId, remoteSnapshot, context.navigate),
-    [deviceId, remoteSnapshot, projects, ports, tunnels, editors, defaultEditorId, context],
+        ? buildPaletteItems(
+            { projects, ports, tunnels, remotes, editors, defaultEditorId, services: platform === "linux" },
+            context,
+          )
+        : // Without the remote there is nothing to offer, least of all something of this machine.
+          remote
+          ? remoteItems(remote, remoteSnapshot, tunnels, pending, context.navigate)
+          : [],
+    [deviceId, remote, remoteSnapshot, pending, platform, projects, ports, tunnels, remotes, editors, defaultEditorId, context],
   );
   const devices = useMemo(
     () => deviceItems(deviceId, remotes, thisDevice(platform), context.navigate, () => setAddOpen(true)),

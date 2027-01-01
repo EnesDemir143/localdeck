@@ -1,10 +1,25 @@
-import { ExternalLink, Folder, Network, Plus, Server, Settings, Waypoints } from "lucide-react";
+import {
+  Boxes,
+  ExternalLink,
+  Folder,
+  History,
+  Network,
+  Plus,
+  Server,
+  Settings,
+  SlidersHorizontal,
+  Waypoints,
+} from "lucide-react";
 import { openAddress } from "@/features/remotes/address-row";
-import { ambiguousTarget, remotePath, remoteProjectPath } from "@/features/remotes/remote-model";
+import { ambiguousTarget, remoteName, remotePath, remoteProjectPath } from "@/features/remotes/remote-model";
+import { getRemoteProjectActions, selectProjectPending } from "@/features/remotes/remote-project-actions";
 import { REACH, stripScheme } from "@/features/tunnels/tunnel-model";
 import { formatPortList } from "@/lib/format";
-import type { Remote, RemoteSnapshot } from "@/types";
+import type { ProjectActionId } from "@/lib/project-actions";
+import type { RemoteState } from "@/stores/remote-store";
+import type { Remote, RemoteProject, RemoteSnapshot, Tunnel } from "@/types";
 import type { PaletteItem } from "./palette-items";
+import { tunnelItems } from "./tunnel-items";
 
 /** The other devices, and the way to one more. */
 export function deviceItems(
@@ -18,7 +33,7 @@ export function deviceItems(
     { id: null, name: here, target: null, to: "/" },
     ...remotes.map((remote) => ({
       id: remote.id,
-      name: remote.name,
+      name: remoteName(remote),
       target: ambiguousTarget(remote, remotes),
       to: remotePath(remote.id),
     })),
@@ -40,18 +55,61 @@ export function deviceItems(
   ];
 }
 
-/** What can be done on a remote: open its pages and the addresses that may answer. */
+/** In the palette's words. The rest is on the project's page. */
+const PROJECT_ACTIONS: Partial<Record<ProjectActionId, (name: string) => string>> = {
+  "open-url": (name) => `Open ${name}`,
+  start: (name) => `Start ${name}`,
+  restart: (name) => `Restart ${name}`,
+  stop: (name) => `Stop ${name}`,
+};
+
+/** What can be done on a remote: its pages, its projects and their actions, and what leads to it. */
 export function remoteItems(
-  remoteId: number,
+  remote: Remote,
   snapshot: RemoteSnapshot | null,
+  tunnels: readonly Tunnel[],
+  pending: RemoteState["pending"],
   navigate: (to: string) => void,
 ): PaletteItem[] {
+  const remoteId = remote.id;
   const pages = [
+    { to: remotePath(remoteId, "/services"), label: "Go to Services", icon: Boxes },
     { to: remotePath(remoteId, "/ports"), label: "Go to Ports", icon: Network },
     { to: remotePath(remoteId, "/tunnels"), label: "Go to Tunnels", icon: Waypoints },
+    { to: remotePath(remoteId, "/activity"), label: "Open Activity", icon: History },
+    { to: remotePath(remoteId, "/settings"), label: "Go to Remote settings", icon: SlidersHorizontal },
     { to: "/settings", label: "Go to Settings", icon: Settings },
   ];
   const projects = snapshot?.projects ?? [];
+  const where = `on ${remoteName(remote)}`;
+  const searchText = ({ rootPath, ports }: RemoteProject) =>
+    [rootPath, ...ports.map((port) => `:${port}`)].join(" ").toLowerCase();
+
+  const projectActions = (project: RemoteProject): PaletteItem[] =>
+    snapshot === null
+      ? []
+      : getRemoteProjectActions(
+          remote,
+          project,
+          snapshot,
+          selectProjectPending(remoteId, project.id)({ pending }) !== undefined,
+        ).flatMap(({ id, label, profileId, disabled, icon, run }): PaletteItem[] => {
+          const text = profileId === undefined ? PROJECT_ACTIONS[id]?.(project.name) : label;
+          if (text === undefined || disabled) return [];
+          return [
+            {
+              id: `remote-action:${project.id}:${id}`,
+              group: "actions",
+              label: text,
+              // A profile's name says nothing of its project.
+              meta: profileId === undefined ? where : `${project.name} ${where}`,
+              icon,
+              extra: searchText(project),
+              run,
+            },
+          ];
+        });
+
   return [
     ...pages.map(
       ({ to, label, icon }): PaletteItem => ({
@@ -63,16 +121,17 @@ export function remoteItems(
       }),
     ),
     ...projects.map(
-      ({ id, name, ports, rootPath }): PaletteItem => ({
-        id: `remote-project:${id}`,
+      (project): PaletteItem => ({
+        id: `remote-project:${project.id}`,
         group: "projects",
-        label: name,
-        meta: ports.length > 0 ? formatPortList(ports, 2) : undefined,
+        label: project.name,
+        meta: project.ports.length > 0 ? formatPortList(project.ports, 2) : undefined,
         icon: Folder,
-        extra: [rootPath, ...ports.map((port) => `:${port}`)].join(" ").toLowerCase(),
-        run: () => navigate(remoteProjectPath(remoteId, id)),
+        extra: searchText(project),
+        run: () => navigate(remoteProjectPath(remoteId, project.id)),
       }),
     ),
+    ...projects.flatMap(projectActions),
     ...(snapshot?.addresses ?? [])
       .filter(({ listening }) => listening !== false)
       .map(
@@ -87,5 +146,6 @@ export function remoteItems(
           run: () => openAddress(remoteId, address),
         }),
       ),
+    ...tunnelItems(tunnels.filter((tunnel) => tunnel.remoteId === remoteId), [remote]),
   ];
 }

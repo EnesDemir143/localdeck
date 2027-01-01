@@ -1,13 +1,16 @@
 import { Copy, ExternalLink, Square } from "lucide-react";
 import { copyAddress, openAddress, stop, stopConfirmation } from "@/features/tunnels/tunnel-actions";
 import { isLive, PROVIDER_LABEL, stripScheme, tunnelTitle } from "@/features/tunnels/tunnel-model";
-import type { Tunnel } from "@/types";
+import { remoteName } from "@/features/remotes/remote-model";
+import type { Remote, Tunnel } from "@/types";
 import type { PaletteItem } from "./palette-items";
 
 /** Open and copy for every address of the live tunnels, and stop for each of them. */
-export function tunnelItems(tunnels: readonly Tunnel[]): PaletteItem[] {
+export function tunnelItems(tunnels: readonly Tunnel[], remotes: readonly Remote[]): PaletteItem[] {
   return tunnels.filter(isLive).flatMap((tunnel) => {
-    const title = tunnelTitle(tunnel);
+    // `:3000` alone would be read as a port of this machine.
+    const remote = remotes.find(({ id }) => id === tunnel.remoteId);
+    const title = remote ? `${tunnelTitle(tunnel)} on ${remoteName(remote)}` : tunnelTitle(tunnel);
     const common = { group: "tunnels", extra: PROVIDER_LABEL[tunnel.provider].toLowerCase() } as const;
     const items = tunnel.routes.flatMap(({ url, localPort }, index): PaletteItem[] => {
       const address = { ...common, meta: title, portNumber: localPort ?? undefined };

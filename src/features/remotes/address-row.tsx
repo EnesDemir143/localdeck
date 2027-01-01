@@ -1,14 +1,16 @@
-import { ExternalLink } from "lucide-react";
-import { memo } from "react";
+import { CircleStop, ExternalLink, QrCode } from "lucide-react";
+import { memo, useId, useState } from "react";
 import { Link } from "react-router";
-import { CopyButton } from "@/components/shared";
+import { ConfirmDialog, CopyButton } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { REACH, stripScheme } from "@/features/tunnels/tunnel-model";
 import { runAction } from "@/lib/actions";
 import { formatPort } from "@/lib/format";
-import { openRemoteAddress } from "@/lib/tauri";
+import { openRemoteAddress, stopRemoteTunnel } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
+import { useRemoteStore } from "@/stores/remote-store";
 import type { RemoteAddress } from "@/types";
+import { AddressQr } from "./address-qr";
 import { describeAddress, remoteProjectPath } from "./remote-model";
 
 /** Reports its outcome itself and never rejects. */
@@ -16,14 +18,55 @@ export async function openAddress(remoteId: number, { id, url }: RemoteAddress):
   await runAction("Open address", () => openRemoteAddress(remoteId, id), { success: `Opened ${url}` });
 }
 
+/** Takes back an address that LocalDeck published. It is named in the question: others may use it. */
+function StopAddress({ remoteId, address: { id, url, localPort } }: { remoteId: number; address: RemoteAddress }) {
+  const [asking, setAsking] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const name = stripScheme(url);
+  const stop = async () => {
+    setStopping(true);
+    await runAction(`Stop ${name}`, () => stopRemoteTunnel(remoteId, id), { success: `${name} is no longer published` });
+    await useRemoteStore.getState().reread(remoteId);
+    setStopping(false);
+  };
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-label={stopping ? `Stopping ${url}` : `Stop ${url}`}
+        disabled={stopping}
+        onClick={() => setAsking(true)}
+      >
+        <CircleStop aria-hidden />
+        {stopping ? "Stopping…" : "Stop"}
+      </Button>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={`Stop ${name}?`}
+        description={`The address stops working for everyone who uses it.${
+          localPort === null ? "" : ` What listens on ${formatPort(localPort)} keeps running.`
+        }`}
+        confirmLabel="Stop"
+        onConfirm={stop}
+      />
+    </>
+  );
+}
+
 /** One published address: who can open it, and whether something is behind it. */
 export const AddressRow = memo(function AddressRow({
   remoteId,
   address,
   projectName,
+  showPort = true,
 }: {
   remoteId: number;
   address: RemoteAddress;
+  /** Not where it stands under its port already. */
+  showPort?: boolean;
   /** Left out where the page is about the project already. */
   projectName?: string;
 }) {
@@ -31,6 +74,8 @@ export const AddressRow = memo(function AddressRow({
   const status = describeAddress(address);
   const reach = REACH[address.reach];
   const openable = address.listening !== false;
+  const [showQr, setShowQr] = useState(false);
+  const qrId = useId();
   const open = () => void openAddress(remoteId, address);
   return (
     <li aria-label={stripScheme(url)} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 pr-2 pl-3.5">
@@ -67,18 +112,41 @@ export const AddressRow = memo(function AddressRow({
             </Link>
           )}
           {/* The status names a dead port already. */}
-          {(openable || localPort === null) && (
+          {((openable && showPort) || localPort === null) && (
             <span className="min-w-0 truncate tabular-nums">
               {localPort === null ? stripScheme(service) : formatPort(localPort)}
             </span>
           )}
+          {!address.managed && <span>Set up outside LocalDeck</span>}
         </p>
       </div>
-      {openable && (
-        <Button type="button" variant="outline" size="sm" aria-label={`Open ${url}`} onClick={open}>
-          <ExternalLink aria-hidden />
-          Open
-        </Button>
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        {openable && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label={`QR code for ${stripScheme(url)}`}
+            aria-expanded={showQr}
+            aria-controls={showQr ? qrId : undefined}
+            onClick={() => setShowQr((shown) => !shown)}
+          >
+            <QrCode aria-hidden />
+            QR code
+          </Button>
+        )}
+        {openable && (
+          <Button type="button" variant="outline" size="sm" aria-label={`Open ${url}`} onClick={open}>
+            <ExternalLink aria-hidden />
+            Open
+          </Button>
+        )}
+        {address.managed && <StopAddress remoteId={remoteId} address={address} />}
+      </div>
+      {openable && showQr && (
+        <div id={qrId} className="basis-full pl-4">
+          <AddressQr remoteId={remoteId} addressId={address.id} url={url} />
+        </div>
       )}
     </li>
   );

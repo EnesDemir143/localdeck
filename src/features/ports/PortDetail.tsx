@@ -1,5 +1,5 @@
 import { ChevronDown, CircleStop, Copy, ExternalLink, FolderSearch, OctagonX, ShieldAlert, Terminal } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ConfirmDialog, CopyButton, Mono } from "@/components/shared";
 import { Button } from "@/components/ui/button";
@@ -12,11 +12,11 @@ import {
 import { PortShares } from "@/features/tunnels/port-shares";
 import { ShareDialog } from "@/features/tunnels/share-dialog";
 import { copyToClipboard, runAction } from "@/lib/actions";
-import { describeError } from "@/lib/errors";
 import { formatUptime } from "@/lib/format";
 import { killCommand, lsofPortCommand } from "@/lib/shell-quote";
 import { forceKillProcess, openPortUrl, suggestFreePort, terminateProcess } from "@/lib/tauri";
 import type { PortProcess } from "@/types";
+import { NextFreePort } from "./next-free-port";
 import { formatEndpoint, type PortRow } from "./port-model";
 
 const OWNERSHIP_NOTE = {
@@ -27,32 +27,6 @@ const OWNERSHIP_NOTE = {
   shared: "One project owns this port, but more than one of its components holds it.",
   assigned: null,
 } as const;
-
-type FreePortState =
-  | { status: "loading" }
-  | { status: "ready"; port: number }
-  | { status: "error"; message: string };
-
-/** Asks the backend for the next free port after `port`, once, when the panel opens. */
-function useNextFreePort(port: number): FreePortState {
-  const [state, setState] = useState<FreePortState>({ status: "loading" });
-  useEffect(() => {
-    let cancelled = false;
-    setState({ status: "loading" });
-    suggestFreePort(port + 1).then(
-      (free) => {
-        if (!cancelled) setState({ status: "ready", port: free });
-      },
-      (error: unknown) => {
-        if (!cancelled) setState({ status: "error", message: describeError(error).message });
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [port]);
-  return state;
-}
 
 function copyAction(label: string, text: string, success: string) {
   void runAction(label, () => copyToClipboard(text), { success });
@@ -143,7 +117,6 @@ export function PortDetail({ row, onReveal }: { row: PortRow; onReveal: (project
   const { port, project, component } = row;
   const [killTarget, setKillTarget] = useState<PortProcess | null>(null);
   const note = OWNERSHIP_NOTE[port.ownership];
-  const freePort = useNextFreePort(port.port);
 
   return (
     <div
@@ -197,18 +170,7 @@ export function PortDetail({ row, onReveal }: { row: PortRow; onReveal: (project
 
       {note && <p className="text-xs text-muted-foreground">{note}</p>}
 
-      <p className="flex items-center gap-1 text-muted-foreground" aria-live="polite">
-        {freePort.status === "loading" && "Looking for a free port…"}
-        {freePort.status === "error" && `Couldn't find a free port: ${freePort.message}`}
-        {freePort.status === "ready" && (
-          <>
-            <span>
-              Next free port: <Mono className="text-foreground">{freePort.port}</Mono>
-            </span>
-            <CopyButton value={String(freePort.port)} label="Copy free port" />
-          </>
-        )}
-      </p>
+      <NextFreePort port={port.port} suggest={suggestFreePort} />
 
       <div>
         <h3 className="mb-0.5 text-xs font-medium text-muted-foreground">

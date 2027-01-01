@@ -63,6 +63,23 @@ function ProjectMenu({
     // While the project is stopping, Force Stop takes the place of Stop.
     ({ id, disabled }) => MENU_ACTIONS[id] && !disabled && !(id === "stop" && project.stopPending),
   );
+  return <RowMenu label={project.name} at={target} actions={actions} onInvoke={onInvoke} onClose={onClose} />;
+}
+
+/** The menu a right click on a row opens, where the pointer is. */
+export function RowMenu({
+  label,
+  at,
+  actions,
+  onInvoke,
+  onClose,
+}: {
+  label: string;
+  at: { x: number; y: number };
+  actions: readonly ProjectAction[];
+  onInvoke: (action: ProjectAction) => void;
+  onClose: () => void;
+}) {
   return (
     <DropdownMenu
       open
@@ -71,19 +88,19 @@ function ProjectMenu({
       }}
     >
       <DropdownMenuTrigger asChild>
-        <span className="pointer-events-none fixed" style={{ left: target.x, top: target.y }} />
+        <span className="pointer-events-none fixed" style={{ left: at.x, top: at.y }} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-52" aria-label={project.name}>
+      <DropdownMenuContent align="start" className="w-52" aria-label={label}>
         <ActionItems actions={actions} onInvoke={onInvoke} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-function StartButton({ project }: { project: Project }) {
-  const start = getProjectActions(project).find((action) => action.id === "start");
+/** Beside a stopped project's row; nothing while it can't be started. */
+export function StartButton({ name, start }: { name: string; start: ProjectAction | undefined }) {
   if (!start || start.disabled) return null;
-  const label = `Start ${project.name}`;
+  const label = `Start ${name}`;
   return (
     <Button
       type="button"
@@ -148,7 +165,9 @@ const ProjectItem = memo(function ProjectItem({
         <span className="min-w-0 flex-1 truncate">{project.name}</span>
         <ProjectNote project={project} className={ON_ACCENT} />
       </Link>
-      {stopped && <StartButton project={project} />}
+      {stopped && (
+        <StartButton name={project.name} start={getProjectActions(project).find(({ id }) => id === "start")} />
+      )}
     </li>
   );
 });

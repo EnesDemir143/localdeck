@@ -3,7 +3,12 @@ import type { Platform, Remote, RemoteAddress, RemotePort, RemoteProject } from 
 
 export const thisDevice = (platform: Platform): string => (platform === "macos" ? "This Mac" : "This computer");
 
-export const remotePath = (remoteId: number, page: "" | "/ports" | "/tunnels" = ""): string =>
+/** What the user calls it, or else its own host name. */
+export const remoteName = ({ alias, name }: Remote): string => alias ?? name;
+
+export type RemotePageRoute = "/services" | "/ports" | "/tunnels" | "/activity" | "/settings";
+
+export const remotePath = (remoteId: number, page: "" | RemotePageRoute = ""): string =>
   `/remotes/${remoteId}${page}`;
 
 export const remoteProjectPath = (remoteId: number, projectId: string): string =>
@@ -11,7 +16,7 @@ export const remoteProjectPath = (remoteId: number, projectId: string): string =
 
 /** The target, where the name alone doesn't tell two remotes apart. */
 export const ambiguousTarget = (remote: Remote, remotes: readonly Remote[]): string | null =>
-  remotes.some(({ id, name }) => id !== remote.id && name === remote.name) ? remote.target : null;
+  remotes.some((other) => other.id !== remote.id && remoteName(other) === remoteName(remote)) ? remote.target : null;
 
 /** Every word of `query` must be part of a text, or the beginning of a port. */
 function matches(query: string, texts: readonly (string | null)[], ports: readonly number[]): boolean {

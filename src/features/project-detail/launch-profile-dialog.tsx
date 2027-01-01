@@ -2,7 +2,6 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ErrorState } from "@/components/shared/error-state";
 import { Mono } from "@/components/shared/mono";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,10 +14,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { describeError, toErrorPayload } from "@/lib/errors";
-import { listProjectScripts, setLaunchProfiles } from "@/lib/tauri";
+import { toErrorPayload } from "@/lib/errors";
 import { cn } from "@/lib/utils";
-import type { ErrorPayload, LaunchProfile, LaunchProfileInput, Project, ProjectScripts, StartOption } from "@/types";
+import type { ErrorPayload, LaunchProfile, LaunchProfileInput, ProjectScripts, StartOption } from "@/types";
+import type { CommandedProject, ProjectCommands } from "./project-commands";
+import { InlineError } from "./project-settings-dialog";
 import { groupBySource, SOURCE_LABEL } from "./start-options";
 
 export const MAX_PROFILES = 8;
@@ -54,14 +54,14 @@ type ScriptsState =
 
 function ProfileForm({
   project,
+  commands,
   profile,
   onOpenChange,
-  onSaved,
 }: {
-  project: Project;
+  project: CommandedProject;
+  commands: ProjectCommands;
   profile: LaunchProfile | null;
   onOpenChange: (open: boolean) => void;
-  onSaved: () => void;
 }) {
   const ids = { name: useId(), options: useId() };
   const [name, setName] = useState(profile?.name ?? "");
@@ -77,7 +77,7 @@ function ProfileForm({
   useEffect(() => {
     let cancelled = false;
     setScripts({ status: "loading" });
-    listProjectScripts(project.id).then(
+    commands.listScripts().then(
       (data: ProjectScripts) => {
         if (!cancelled) setScripts({ status: "ready", options: data.options });
       },
@@ -88,7 +88,7 @@ function ProfileForm({
     return () => {
       cancelled = true;
     };
-  }, [project.id, attempt]);
+  }, [commands, attempt]);
 
   const toggle = (optionId: string) => {
     setOptionsProblem(null);
@@ -120,9 +120,8 @@ function ProfileForm({
     setBusy(true);
     setError(null);
     try {
-      await setLaunchProfiles(project.id, next);
+      await commands.setProfiles(next);
       toast.success(profile ? `Saved profile “${edited.name}”` : `Created profile “${edited.name}”`);
-      onSaved();
       onOpenChange(false);
     } catch (failure) {
       setError(toErrorPayload(failure));
@@ -267,30 +266,19 @@ function OptionRow({
   );
 }
 
-function InlineError({ error }: { error: ErrorPayload }) {
-  const { title, message } = describeError(error);
-  return (
-    <Alert variant="destructive">
-      <AlertTitle>{title}</AlertTitle>
-      <AlertDescription>{message}</AlertDescription>
-    </Alert>
-  );
-}
-
 /** Create (`profile === null`) or edit one launch profile of a project. */
 export function LaunchProfileDialog({
   project,
+  commands,
   profile,
   open,
   onOpenChange,
-  onSaved,
 }: {
-  project: Project;
+  project: CommandedProject;
+  commands: ProjectCommands;
   profile: LaunchProfile | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Called after the backend accepted the new profile list. */
-  onSaved: () => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -303,7 +291,7 @@ export function LaunchProfileDialog({
           </DialogDescription>
         </DialogHeader>
         {open && (
-          <ProfileForm project={project} profile={profile} onOpenChange={onOpenChange} onSaved={onSaved} />
+          <ProfileForm project={project} commands={commands} profile={profile} onOpenChange={onOpenChange} />
         )}
       </DialogContent>
     </Dialog>

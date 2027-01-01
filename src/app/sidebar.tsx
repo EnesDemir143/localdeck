@@ -1,4 +1,15 @@
-import { History, Plug, Search, Settings, ShieldAlert, Waypoints, X, type LucideIcon } from "lucide-react";
+import {
+  Boxes,
+  History,
+  Plug,
+  Search,
+  Settings,
+  ShieldAlert,
+  SlidersHorizontal,
+  Waypoints,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { Fragment, type ComponentType, type KeyboardEvent } from "react";
 import { Link, useLocation } from "react-router";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
@@ -6,7 +17,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { DeviceSwitcher } from "@/features/remotes/device-switcher";
 import { remotePath } from "@/features/remotes/remote-model";
 import { useDeviceId } from "@/features/remotes/use-device";
-import { isLive } from "@/features/tunnels/tunnel-model";
+import { isListedHere, isLive } from "@/features/tunnels/tunnel-model";
+import { useTunnelsOf } from "@/features/tunnels/use-tunnels";
 import { UpdateChip } from "@/features/updates/update-chip";
 import { usePlatform } from "@/hooks/use-platform";
 import { shortcutLabel } from "@/lib/platform";
@@ -30,18 +42,22 @@ function Count({ count, of }: { count: number; of: string }) {
   );
 }
 
-/** How many tunnels are up right now. */
+/** How many of the tunnels on this machine's page are up right now. */
 const LiveTunnels = () => (
-  <Count count={useRuntimeStore((state) => selectTunnels(state).filter(isLive).length)} of="running" />
+  <Count
+    count={useRuntimeStore((state) => selectTunnels(state).filter((t) => isListedHere(t) && isLive(t)).length)}
+    of="running"
+  />
 );
 
-/** How many of the remote's addresses are known to lead somewhere. */
+/** The remote's tunnels that are up, and the published addresses that are known to lead somewhere. */
 function WorkingAddresses() {
   const remoteId = useDeviceId();
-  const count = useRemoteStore((state) =>
+  const live = useTunnelsOf(remoteId).filter(isLive).length;
+  const published = useRemoteStore((state) =>
     remoteId === null ? 0 : selectRemoteAddresses(remoteId)(state).filter(({ listening }) => listening).length,
   );
-  return <Count count={count} of="working" />;
+  return <Count count={live + published} of="working" />;
 }
 
 interface Place {
@@ -51,6 +67,9 @@ interface Place {
   Note?: ComponentType;
 }
 
+/** Only Linux has systemd. */
+const LOCAL_SERVICES: Place = { to: "/services", label: "Services", icon: Boxes };
+
 const PLACES: readonly Place[] = [
   { to: "/ports", label: "Ports", icon: Plug },
   { to: "/tunnels", label: "Tunnels", icon: Waypoints, Note: LiveTunnels },
@@ -58,10 +77,13 @@ const PLACES: readonly Place[] = [
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 
-/** Activity is about this machine only. */
+/** The remote's own pages, and LocalDeck's settings. */
 const remotePlaces = (remoteId: number): readonly Place[] => [
+  { to: remotePath(remoteId, "/services"), label: "Services", icon: Boxes },
   { to: remotePath(remoteId, "/ports"), label: "Ports", icon: Plug },
   { to: remotePath(remoteId, "/tunnels"), label: "Tunnels", icon: Waypoints, Note: WorkingAddresses },
+  { to: remotePath(remoteId, "/activity"), label: "Activity", icon: History },
+  { to: remotePath(remoteId, "/settings"), label: "Remote settings", icon: SlidersHorizontal },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -166,6 +188,7 @@ export function Sidebar() {
   const { pathname } = useLocation();
   const deviceId = useDeviceId();
   const ready = useRuntimeStore((state) => state.status === "ready");
+  const local = usePlatform() === "linux" ? [LOCAL_SERVICES, ...PLACES] : PLACES;
   return (
     <nav
       aria-label="Primary"
@@ -184,7 +207,7 @@ export function Sidebar() {
       </div>
       <ul className="space-y-px border-t px-2.5 py-2">
         {deviceId === null && <LimitedAccess />}
-        {(deviceId === null ? PLACES : remotePlaces(deviceId)).map(({ to, label, icon: Icon, Note }) => (
+        {(deviceId === null ? local : remotePlaces(deviceId)).map(({ to, label, icon: Icon, Note }) => (
           <Fragment key={to}>
             {to === "/settings" && <UpdateChip className={ITEM} />}
             <li>

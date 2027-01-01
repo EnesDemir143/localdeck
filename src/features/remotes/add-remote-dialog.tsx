@@ -230,7 +230,7 @@ export function AddRemoteDialog() {
         <DialogHeader>
           <DialogTitle>Add remote</DialogTitle>
           <DialogDescription>
-            A Linux server you reach with ssh. LocalDeck uses your own keys, only reads, and installs nothing there.
+            A Linux server you reach with ssh. LocalDeck uses your own keys and installs nothing there.
           </DialogDescription>
         </DialogHeader>
         <AddRemoteForm onClose={() => setOpen(false)} />

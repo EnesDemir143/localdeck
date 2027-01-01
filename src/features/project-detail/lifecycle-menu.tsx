@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { ProjectAction } from "@/lib/project-actions";
-import type { Project } from "@/types";
+import type { CommandedProject } from "./project-commands";
 
 export type LifecycleMode = "start" | "restart";
 
@@ -21,12 +21,15 @@ export type LifecycleMode = "start" | "restart";
 export function LifecycleMenu({
   mode,
   project,
+  primaryLabel = "Primary command",
   actions,
   onInvoke,
   onFreePort,
 }: {
   mode: LifecycleMode;
-  project: Project;
+  project: CommandedProject;
+  /** What runs without a profile. */
+  primaryLabel?: string;
   actions: readonly ProjectAction[];
   onInvoke: (action: ProjectAction) => void;
   /** Opens the free-port dialog for the primary command (`null`) or one profile. */
@@ -58,7 +61,7 @@ export function LifecycleMenu({
         >
           <Icon aria-hidden />
           <span className="min-w-0 flex-1 truncate">
-            Primary command
+            {primaryLabel}
             {primaryCommand && <Mono className="ml-1.5 text-xs text-muted-foreground">{primaryCommand.label}</Mono>}
           </span>
         </DropdownMenuItem>
@@ -75,9 +78,12 @@ export function LifecycleMenu({
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{verb} on a free port</DropdownMenuLabel>
-        <DropdownMenuItem disabled={primary?.disabled ?? true} onSelect={() => onFreePort(null)}>
+        <DropdownMenuItem
+          disabled={(primary?.disabled ?? true) || primaryCommand === null}
+          onSelect={() => onFreePort(null)}
+        >
           <Icon aria-hidden />
-          <span className="min-w-0 flex-1 truncate">Primary command…</span>
+          <span className="min-w-0 flex-1 truncate">{primaryLabel}…</span>
         </DropdownMenuItem>
         {profileActions.map((action) => (
           <DropdownMenuItem

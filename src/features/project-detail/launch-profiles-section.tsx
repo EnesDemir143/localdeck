@@ -5,23 +5,18 @@ import { Mono } from "@/components/shared/mono";
 import { SectionHeader } from "@/components/shared/section-header";
 import { Button } from "@/components/ui/button";
 import { runAction } from "@/lib/actions";
-import { getSnapshot, setLaunchProfiles } from "@/lib/tauri";
-import { useRuntimeStore } from "@/stores/runtime-store";
-import type { LaunchProfile, Project } from "@/types";
+import type { LaunchProfile } from "@/types";
 import { LaunchProfileDialog, MAX_PROFILES, toProfileInput } from "./launch-profile-dialog";
-
-/** Pull a fresh snapshot so the list reflects the change before the next 2 s scan. Best effort. */
-function refreshSnapshot(): void {
-  getSnapshot().then(
-    (snapshot) => useRuntimeStore.getState().setSnapshot(snapshot),
-    () => {
-      // The next runtime update delivers the change.
-    },
-  );
-}
+import type { CommandedProject, ProjectCommands } from "./project-commands";
 
 /** Named sets of commands that start together; managed here, started from the header menu. */
-export function LaunchProfilesSection({ project }: { project: Project }) {
+export function LaunchProfilesSection({
+  project,
+  commands,
+}: {
+  project: CommandedProject;
+  commands: ProjectCommands;
+}) {
   const [editing, setEditing] = useState<LaunchProfile | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [deleting, setDeleting] = useState<LaunchProfile | null>(null);
@@ -39,15 +34,9 @@ export function LaunchProfilesSection({ project }: { project: Project }) {
     if (!deleting) return;
     const target = deleting;
     const remaining = profiles.filter((profile) => profile.id !== target.id).map(toProfileInput);
-    const done = await runAction(
-      `Delete profile ${target.name}`,
-      async () => {
-        await setLaunchProfiles(project.id, remaining);
-        return true;
-      },
-      { success: `Deleted profile “${target.name}”` },
-    );
-    if (done) refreshSnapshot();
+    await runAction(`Delete profile ${target.name}`, () => commands.setProfiles(remaining), {
+      success: `Deleted profile “${target.name}”`,
+    });
   };
 
   return (
@@ -121,10 +110,10 @@ export function LaunchProfilesSection({ project }: { project: Project }) {
 
       <LaunchProfileDialog
         project={project}
+        commands={commands}
         profile={editing}
         open={editorOpen}
         onOpenChange={setEditorOpen}
-        onSaved={refreshSnapshot}
       />
       <ConfirmDialog
         open={deleteOpen}

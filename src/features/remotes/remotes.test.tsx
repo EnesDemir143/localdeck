@@ -1,104 +1,47 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, jest, test } from "bun:test";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation } from "react-router";
-import { Providers } from "@/app/providers";
-import { AppRoutes } from "@/app/router";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type { UserEvent } from "@testing-library/user-event";
 import { useRemoteStore } from "@/stores/remote-store";
 import { useUiStore } from "@/stores/ui-store";
 import { backend } from "@/test/backend";
 import {
   FIXTURE_NOW,
-  makeRemote,
   makeRemoteAddress,
   makeRemoteCandidate,
   makeContainer,
   makeRemotePort,
   makeRemoteProject,
   makeRemoteSnapshot,
-  makeRunningProject,
   makeScanner,
-  makeSettings,
   makeSnapshot,
 } from "@/test/fixtures";
+import { box, heading, location, NAS, nas, nav, reads, renderApp, rows, server, useRemoteApp } from "@/test/remote-app";
 import type { ErrorPayload, Remote, RemoteSnapshot } from "@/types";
 
-// Radix menus poke at pointer capture, which happy-dom lacks.
-beforeAll(() => {
-  const proto = Element.prototype as unknown as Record<string, unknown>;
-  proto.hasPointerCapture ??= () => false;
-  proto.setPointerCapture ??= () => {};
-  proto.releasePointerCapture ??= () => {};
-});
+useRemoteApp();
 
-const box = makeRemote();
-const nas = makeRemote({ id: 2, target: "root@nas", name: "nas" });
-const NAS = makeRemoteSnapshot({
-  remoteId: 2,
-  hostName: "nas",
-  projects: [makeRemoteProject({ id: "/srv/photos", name: "photos", rootPath: "/srv/photos", ports: [2283], url: null })],
-  ports: [makeRemotePort({ port: 2283, projectId: "/srv/photos" })],
-  addresses: [],
-});
 const OFFLINE: ErrorPayload = {
   code: "REMOTE_UNAVAILABLE",
   message: "The server's key is not known yet",
   context: { fixCommand: "ssh box-agent" },
 };
 
-/** What `refresh_remote` answers, by remote; a function decides at every call. */
-let answers: Record<number, RemoteSnapshot | (() => unknown)>;
-
-beforeEach(() => {
-  answers = { 1: makeRemoteSnapshot(), 2: NAS };
-  backend.reply("get_snapshot", makeSnapshot({ projects: [makeRunningProject({ id: 7, name: "Alpha" })] }));
-  backend.reply("get_settings", makeSettings());
-  backend.reply("list_remotes", [box, nas]);
-  backend.handle("refresh_remote", (args) => {
-    const answer = answers[args?.remoteId as number];
-    return typeof answer === "function" ? answer() : answer;
-  });
-});
-
 afterEach(() => {
   jest.useRealTimers();
   Reflect.deleteProperty(document, "visibilityState");
 });
 
-function LocationProbe() {
-  return <output aria-label="location">{useLocation().pathname}</output>;
-}
+/** The pages of a remote, and LocalDeck's own settings. */
+const PLACES = (tunnels = "Tunnels") => ["Services", "Ports", tunnels, "Activity", "Remote settings", "Settings"];
 
-function renderApp(route = "/") {
-  const user = userEvent.setup();
-  render(
-    <MemoryRouter initialEntries={[route]}>
-      <Providers>
-        <AppRoutes />
-        <LocationProbe />
-      </Providers>
-    </MemoryRouter>,
-  );
-  return user;
-}
-
-const location = () => screen.getByLabelText("location").textContent;
-const nav = () => within(screen.getByRole("navigation", { name: "Primary" }));
-const rows = () =>
-  nav()
-    .getAllByRole("link")
-    .map((link) => link.textContent?.trim());
-const heading = (name: string) => screen.findByRole("heading", { level: 1, name });
-const reads = () => backend.callsTo("refresh_remote").map((args) => args?.remoteId);
-
-async function choose(user: ReturnType<typeof userEvent.setup>, item: string) {
+async function choose(user: UserEvent, item: string) {
   await user.click(nav().getByRole("button", { name: /^(This Mac|This computer|box|nas|Remote)$/ }));
   await user.click(await screen.findByRole(/…$/.test(item) ? "menuitem" : "menuitemradio", { name: item }));
 }
 
 describe("switching the device", () => {
   test("shows that remote's projects and places, without anything that acts on this machine", async () => {
-    answers[1] = makeRemoteSnapshot({
+    server.answers[1] = makeRemoteSnapshot({
       projects: [
         makeRemoteProject({ id: "/srv/api", name: "api", status: "partial", ports: [4000], url: null }),
         // Known by the port behind its address, not by its first.
@@ -118,16 +61,14 @@ describe("switching the device", () => {
     await heading("api");
     expect(location()).toBe("/remotes/1/projects/%2Fsrv%2Fapi");
     expect(nav().getByRole("button", { name: "box" })).toBeInTheDocument();
-    expect(rows()).toEqual(["api Partial", "web 3000", "Ports", "Tunnels 1 working", "Settings"]);
+    expect(rows()).toEqual(["api Partial", "web 3000", ...PLACES("Tunnels 1 working")]);
     expect(nav().getByRole("textbox")).toHaveValue("");
 
-    expect(screen.queryByRole("button", { name: /add project|^start|^stop|^restart|terminal|folder|terminate/i })).toBeNull();
-    fireEvent.contextMenu(nav().getByRole("link", { name: /^web/ }));
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /add project|terminal|open folder|terminate/i })).toBeNull();
   });
 
   test("the chosen one is checked, and equal names come with their targets", async () => {
-    backend.reply("list_remotes", [box, { ...nas, name: "box" }]);
+    server.remotes = [box, { ...nas, name: "box" }];
     const user = renderApp("/remotes/1");
     await heading("web");
     await user.click(nav().getByRole("button", { name: "box" }));
@@ -150,13 +91,13 @@ describe("switching the device", () => {
     await user.click(nav().getByRole("link", { name: "Settings" }));
     await heading("Settings");
     expect(rows()).toContain("web 3000");
-    expect(rows()).not.toContain("Activity");
+    expect(rows()).toContain("Remote settings");
 
     act(() => backend.emit("ui://open-project", 7));
     await heading("Alpha");
     expect(nav().getByRole("button", { name: "This Mac" })).toBeInTheDocument();
     await user.click(nav().getByRole("link", { name: "Settings" }));
-    expect(rows()).toContain("Activity");
+    expect(rows()).not.toContain("Remote settings");
   });
 
   test.each(["/remotes/9", "/remotes/9/ports", "/remotes/x/projects/a"])("%s is unknown and leads back", async (route) => {
@@ -169,7 +110,7 @@ describe("switching the device", () => {
     backend.fail("list_remotes", { code: "DATABASE_ERROR", message: "locked" });
     const user = renderApp();
     await heading("Alpha");
-    backend.reply("list_remotes", [box]);
+    backend.handle("list_remotes", () => [box]);
     await user.click(nav().getByRole("button", { name: "This Mac" }));
     expect(await screen.findByRole("menuitemradio", { name: "box" })).toBeInTheDocument();
   });
@@ -177,7 +118,7 @@ describe("switching the device", () => {
 
 describe("the sidebar of a remote", () => {
   beforeEach(() => {
-    answers[1] = makeRemoteSnapshot({
+    server.answers[1] = makeRemoteSnapshot({
       projects: [
         makeRemoteProject({ id: "/srv/çay evi/a%b", name: "çay", rootPath: "/srv/çay evi", ports: [5000], url: null }),
         makeRemoteProject(),
@@ -195,7 +136,7 @@ describe("the sidebar of a remote", () => {
     await heading("web");
     expect(current()).toHaveFocus();
     await user.keyboard("{ArrowDown}");
-    await heading("Ports");
+    await heading("Services");
     await user.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}");
     expect(nav().getByRole("textbox")).toHaveFocus();
     fireEvent.keyDown(window, { key: "2", code: "Digit2", metaKey: true });
@@ -219,18 +160,18 @@ describe("the sidebar of a remote", () => {
 
 describe("a remote project", () => {
   test("a port stays listed when an address leads to another program on the same number", async () => {
-    answers[1] = makeRemoteSnapshot({
+    server.answers[1] = makeRemoteSnapshot({
       projects: [makeRemoteProject({ url: null })],
       addresses: [makeRemoteAddress({ listening: false, projectId: null })],
     });
     renderApp("/remotes/1");
     await heading("web");
-    const address = within(screen.getByRole("region", { name: "Address" }));
+    const address = within(screen.getByRole("region", { name: "Addresses" }));
     expect(address.getByText(":3000").closest("li")).toHaveTextContent(":3000 Not reachable from here");
   });
 
   test("its address opens and is copied; a port without one is not reachable, and localhost is never offered", async () => {
-    answers[1] = makeRemoteSnapshot({
+    server.answers[1] = makeRemoteSnapshot({
       projects: [makeRemoteProject({ ports: [3000, 9229] })],
       notes: ["Docker could not be read."],
     });
@@ -238,7 +179,7 @@ describe("a remote project", () => {
     const user = renderApp("/remotes/1");
     await heading("web");
     expect(screen.getByText("on box")).toBeInTheDocument();
-    const address = within(screen.getByRole("region", { name: "Address" }));
+    const address = within(screen.getByRole("region", { name: "Addresses" }));
     expect(address.getByText("Tailnet only")).toBeInTheDocument();
     expect(address.getByText(":9229").closest("li")).toHaveTextContent(":9229 Not reachable from here");
     expect(address.getByText(":9229").closest("li")?.querySelector("button")).toBeNull();
@@ -251,14 +192,14 @@ describe("a remote project", () => {
     expect(await navigator.clipboard.readText()).toBe("https://box.tail1234.ts.net");
 
     expect(within(screen.getByRole("region", { name: "Processes" })).getByRole("row", { name: /812/ })).toHaveTextContent(
-      "nodeweb.service120 MB812",
+      "nodeweb.service1.5%120 MB812",
     );
     expect(screen.getByText("Docker could not be read.")).toBeInTheDocument();
     expect(screen.getByRole("main").innerHTML).not.toMatch(/localhost|127\.0\.0\.1/);
   });
 
   test("of containers only: no memory is claimed, and a failed one is listed with its words", async () => {
-    answers[1] = makeRemoteSnapshot({
+    server.answers[1] = makeRemoteSnapshot({
       projects: [
         makeRemoteProject({
           rootPath: null,
@@ -278,15 +219,15 @@ describe("a remote project", () => {
     expect(screen.queryByRole("button", { name: "Copy path" })).not.toBeInTheDocument();
     const containers = within(screen.getByRole("region", { name: "Containers" })).getAllByRole("listitem");
     expect(containers.map((row) => row.textContent)).toEqual([
-      "db postgres:18 :5432 Up 9 days (healthy)",
-      "job postgres:18  Exited (1) 3 hours ago",
+      expect.stringMatching(/^db Up 9 days \(healthy\) Podman container · postgres:18 :5432 /),
+      expect.stringMatching(/^job Exited \(1\) 3 hours ago Podman container · postgres:18 /),
     ]);
   });
 
   test("one that ended says so, and a server without projects says what was found", async () => {
     const user = renderApp("/remotes/1/projects/gone");
     expect(await screen.findByRole("heading", { name: "Project not found" })).toBeInTheDocument();
-    answers[2] = { ...NAS, projects: [] };
+    server.answers[2] = { ...NAS, projects: [] };
     await choose(user, "nas");
     await heading("nas");
     expect(screen.getByRole("link", { name: "1 port" })).toHaveAttribute("href", "/remotes/2/ports");
@@ -296,7 +237,7 @@ describe("a remote project", () => {
 
 describe("the remote's ports and tunnels", () => {
   test("a hidden owner is said, and ⌘F searches the ports", async () => {
-    answers[1] = makeRemoteSnapshot({
+    server.answers[1] = makeRemoteSnapshot({
       ports: [makeRemotePort(), makeRemotePort({ port: 5432, owner: null, projectId: null, addresses: ["0.0.0.0"] })],
     });
     const user = renderApp("/remotes/1/ports");
@@ -317,7 +258,7 @@ describe("the remote's ports and tunnels", () => {
 
   test("a dead address can be copied but not opened; an unsure one doesn't count as active", async () => {
     const url = "https://box.tail1234.ts.net:8443";
-    answers[1] = makeRemoteSnapshot({
+    server.answers[1] = makeRemoteSnapshot({
       addresses: [
         makeRemoteAddress({ id: "dead", url, reach: "public", localPort: 11470, listening: false, projectId: null }),
         makeRemoteAddress({ id: "unsure", url: "https://box.tail1234.ts.net:9443", listening: null }),
@@ -344,7 +285,7 @@ describe("reading a remote", () => {
   };
 
   test("a first failure shows the reason, the command that helps and Retry", async () => {
-    answers[1] = fail(OFFLINE);
+    server.answers[1] = fail(OFFLINE);
     const user = renderApp("/remotes/1");
     expect(await screen.findByRole("alert")).toHaveTextContent("The server's key is not known yet");
     expect(nav().getByText("Couldn't read the server")).toBeInTheDocument();
@@ -352,17 +293,17 @@ describe("reading a remote", () => {
     await user.click(screen.getByRole("button", { name: "Copy command" }));
     expect(await navigator.clipboard.readText()).toBe("ssh box-agent");
 
-    answers[1] = makeRemoteSnapshot();
+    server.answers[1] = makeRemoteSnapshot();
     await user.click(screen.getByRole("button", { name: "Retry" }));
     await heading("web");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   test("a failed refresh keeps the facts, with their age and the reason, until one works", async () => {
-    answers[1] = makeRemoteSnapshot({ checkedAt: Date.now() - 5 * 60_000 });
+    server.answers[1] = makeRemoteSnapshot({ checkedAt: Date.now() - 5 * 60_000 });
     const user = renderApp("/remotes/1");
     await heading("web");
-    answers[1] = fail(OFFLINE);
+    server.answers[1] = fail(OFFLINE);
     await user.click(screen.getByRole("button", { name: "Refresh" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Couldn't refresh, so this may be out of date: The server's key is not known yet",
@@ -371,14 +312,14 @@ describe("reading a remote", () => {
     expect(screen.getByText("ssh box-agent")).toBeInTheDocument();
     expect(rows()).toContain("web 3000");
 
-    answers[1] = makeRemoteSnapshot();
+    server.answers[1] = makeRemoteSnapshot();
     await user.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   });
 
   test("another remote is read at once, and a late answer of the first stays its own", async () => {
     let answerFirst = (_: RemoteSnapshot) => {};
-    answers[1] = () => new Promise<RemoteSnapshot>((resolve) => (answerFirst = resolve));
+    server.answers[1] = () => new Promise<RemoteSnapshot>((resolve) => (answerFirst = resolve));
     const user = renderApp("/remotes/1");
     expect(await screen.findByText("Connecting to box…")).toBeInTheDocument();
     await waitFor(() => expect(reads()).toEqual([1]));
@@ -386,17 +327,17 @@ describe("reading a remote", () => {
     await heading("photos");
 
     await act(async () => answerFirst(makeRemoteSnapshot()));
-    expect(rows()).toEqual(["photos 2283", "Ports", "Tunnels", "Settings"]);
+    expect(rows()).toEqual(["photos 2283", ...PLACES()]);
     expect(screen.getByRole("heading", { level: 1, name: "photos" })).toBeInTheDocument();
 
     // Known by now: shown at once, while the server is read again.
-    answers[1] = () => new Promise(() => {});
+    server.answers[1] = () => new Promise(() => {});
     await choose(user, "box");
     expect(screen.getByRole("heading", { level: 1, name: "web" })).toBeInTheDocument();
   });
 
   test("a remote that is gone in the backend leads back to this machine", async () => {
-    answers[1] = fail({ code: "REMOTE_NOT_FOUND", message: "This remote is no longer there" });
+    server.answers[1] = fail({ code: "REMOTE_NOT_FOUND", message: "This remote is no longer there" });
     renderApp("/remotes/1");
     await heading("Alpha");
   });
@@ -405,7 +346,7 @@ describe("reading a remote", () => {
     renderApp("/remotes/1");
     await heading("web");
     const before = useRemoteStore.getState().views[1].snapshot;
-    answers[1] = makeRemoteSnapshot({ checkedAt: FIXTURE_NOW + 30_000 });
+    server.answers[1] = makeRemoteSnapshot({ checkedAt: FIXTURE_NOW + 30_000 });
     await act(() => useRemoteStore.getState().refresh(1));
     const after = useRemoteStore.getState().views[1].snapshot;
     expect(after?.checkedAt).toBe(FIXTURE_NOW + 30_000);
@@ -430,38 +371,46 @@ describe("reading a remote", () => {
     await pass();
     await pass();
     expect(reads()).toEqual([1]);
-    await pass(29_000);
-    expect(reads()).toEqual([1]);
-    await pass(1_000);
+    // Once more, so that there are CPU values: only after the first look.
+    await pass(3_000);
     expect(reads()).toEqual([1, 1]);
+    await pass(26_000);
+    expect(reads()).toEqual([1, 1]);
+    await pass(1_000);
+    expect(reads()).toEqual([1, 1, 1]);
 
     show("hidden");
     await pass(120_000);
-    expect(reads()).toEqual([1, 1]);
+    expect(reads()).toEqual([1, 1, 1]);
     show("visible");
     await pass();
-    expect(reads()).toEqual([1, 1, 1]);
+    expect(reads()).toEqual([1, 1, 1, 1]);
 
     // A look the user asked for starts the 30 s anew.
     await pass(20_000);
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await pass();
-    expect(reads()).toHaveLength(4);
+    expect(reads()).toHaveLength(5);
     await pass(29_000);
-    expect(reads()).toHaveLength(4);
+    expect(reads()).toHaveLength(5);
 
     act(() => backend.emit("ui://open-project", 7));
     await pass(120_000);
-    expect(reads()).toHaveLength(4);
+    expect(reads()).toHaveLength(5);
   });
 });
 
 describe("adding a remote", () => {
   const dialog = () => screen.findByRole("dialog", { name: "Add remote" });
   const field = () => screen.getByRole("textbox", { name: "Server" });
+  /** The backend gives it its place. */
+  const added = () => {
+    server.remotes = [box, nas];
+    return box;
+  };
 
   async function open() {
-    backend.reply("list_remotes", [nas]);
+    server.remotes = [nas];
     const user = renderApp();
     await heading("Alpha");
     await choose(user, "Add remote…");
@@ -476,7 +425,7 @@ describe("adding a remote", () => {
       makeRemoteCandidate({ target: "nas", hostName: "nas.lan", user: "root", added: true }),
       makeRemoteCandidate(),
     ]);
-    backend.reply("add_remote", box);
+    backend.handle("add_remote", added);
     const user = await open();
     const hosts = within(await screen.findByRole("list", { name: "Hosts in your SSH config" }));
     expect(hosts.getAllByRole("button").map((row) => row.textContent)).toEqual([
@@ -517,7 +466,7 @@ describe("adding a remote", () => {
     expect(field()).toHaveFocus();
     expect(location()).toBe("/projects/7");
 
-    backend.reply("add_remote", box);
+    backend.handle("add_remote", added);
     await user.keyboard("{Enter}");
     await heading("web");
     expect(backend.callsTo("add_remote")).toEqual([{ target: "ada@box" }, { target: "ada@box" }]);
@@ -525,7 +474,7 @@ describe("adding a remote", () => {
 
   test("the field still works when the hosts can't be read", async () => {
     backend.fail("list_remote_candidates", { code: "INTERNAL", message: "Permission denied" });
-    backend.reply("add_remote", box);
+    backend.handle("add_remote", added);
     const user = await open();
     expect(await screen.findByText(/Couldn't read the hosts of your SSH config: Permission denied/)).toBeInTheDocument();
     await user.type(field(), "ada@box");
@@ -546,7 +495,7 @@ describe("adding a remote", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await waitFor(() => expect(nav().getByRole("button", { name: "This Mac" })).toHaveFocus());
 
-    await act(async () => connect(box));
+    await act(async () => connect(added()));
     expect(location()).toBe("/projects/7");
     await user.click(nav().getByRole("button", { name: "This Mac" }));
     const devices = await screen.findAllByRole("menuitemradio");
@@ -589,7 +538,7 @@ describe("the command palette", () => {
   };
 
   test("on a remote: its pages, projects and addresses, and the other devices", async () => {
-    answers[1] = makeRemoteSnapshot({
+    server.answers[1] = makeRemoteSnapshot({
       addresses: [makeRemoteAddress(), makeRemoteAddress({ id: "dead", url: "https://dead.ts.net", listening: false })],
     });
     backend.reply("open_remote_address", null);
@@ -597,13 +546,19 @@ describe("the command palette", () => {
     await heading("web");
     await openPalette();
     expect(options()).toEqual([
+      "Go to Services",
       "Go to Ports",
       "Go to Tunnels",
+      "Open Activity",
+      "Go to Remote settings",
       "Go to Settings",
       "Switch to This Mac",
       "Switch to nas",
       "Add remote…",
       "web :3000",
+      "Open web on box",
+      "Restart web on box",
+      "Stop web on box",
       "Open box.tail1234.ts.net web",
     ]);
     await user.keyboard("/srv/web{Enter}");

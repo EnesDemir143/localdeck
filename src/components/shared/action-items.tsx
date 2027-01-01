@@ -7,9 +7,12 @@ const GROUP_ORDER: readonly ProjectActionGroup[] = ["open", "lifecycle", "manage
 /** Project actions as menu items, with a divider between groups. */
 export function ActionItems({
   actions,
+  explain = false,
   onInvoke,
 }: {
   actions: readonly ProjectAction[];
+  /** Says under a disabled action why it is, for everyone to see. */
+  explain?: boolean;
   onInvoke: (action: ProjectAction) => void;
 }) {
   const groups = GROUP_ORDER.map((group) => actions.filter((action) => action.group === group)).filter(
@@ -27,8 +30,12 @@ export function ActionItems({
           onSelect={() => onInvoke(action)}
         >
           <action.icon aria-hidden />
-          <span className="min-w-0 flex-1 truncate">{action.label}</span>
-          {action.disabled && action.disabledReason && <span className="sr-only">{action.disabledReason}</span>}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{action.label}</span>
+            {action.disabled && action.disabledReason && (
+              <span className={explain ? "block text-xs" : "sr-only"}>{action.disabledReason}</span>
+            )}
+          </span>
         </DropdownMenuItem>
       ))}
     </Fragment>

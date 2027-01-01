@@ -1,137 +1,85 @@
-import { ExternalLink, SearchX } from "lucide-react";
-import type { ReactNode } from "react";
-import { useParams } from "react-router";
-import { CopyButton, EmptyState, Mono, SectionHeader, StatusBadge } from "@/components/shared";
+import { ScrollText, SearchX } from "lucide-react";
+import { useCallback, useId, useMemo, useState } from "react";
+import { Navigate, useParams } from "react-router";
+import { EmptyState, Mono, SectionHeader } from "@/components/shared";
 import { ActionButton } from "@/components/shared/action-button";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatBytes, formatPort, formatPortList, shortenHome } from "@/lib/format";
-import { cn } from "@/lib/utils";
-import type { ContainerState, Remote, RemoteAddress, ContainerInfo, RemoteProcess, RemoteProject } from "@/types";
-import { AddressRow, openAddress } from "./address-row";
+import { LaunchProfilesSection } from "@/features/project-detail/launch-profiles-section";
+import { Fact, Figure } from "@/features/project-detail/overview-section";
+import type { ProjectCommands } from "@/features/project-detail/project-commands";
+import { Limits } from "@/features/services/limits";
+import { ServiceList } from "@/features/services/service-list";
+import { ServiceLog } from "@/features/services/service-log";
+import { fixesOf, type ServiceEntry } from "@/features/services/service-model";
+import { containerEntry, unitEntry } from "@/features/services/services-view";
+import { formatBytes, formatCpu } from "@/lib/format";
+import {
+  listRemoteProjectScripts,
+  readRemoteLog,
+  setRemoteLaunchProfiles,
+  setRemotePrimaryCommand,
+} from "@/lib/tauri";
+import { useRemoteStore } from "@/stores/remote-store";
+import type { Remote, RemoteProcess, RemoteProject, RemoteSnapshot } from "@/types";
 import { RefreshButton } from "./refresh-button";
-import { RemoteIcon } from "./remote-icon";
+import { remoteName, remotePath } from "./remote-model";
+import { ProjectAddresses } from "./remote-project-addresses";
+import { projectTarget } from "./remote-project-actions";
+import { RemoteProjectHeader, runsServices } from "./remote-project-header";
+import { RemoteProjectSettingsDialog } from "./remote-project-settings-dialog";
 import { useRemotePage } from "./RemoteLayout";
+import { useRemoteServices } from "./use-remote-services";
 
-function Header({
-  remote,
-  project,
-  address,
-}: {
-  remote: Remote;
-  project: RemoteProject;
-  /** The address to open. */
-  address: RemoteAddress | undefined;
-}) {
-  const { name, status, rootPath } = project;
-  return (
-    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-      <div className="flex min-w-0 flex-1 basis-80 items-center gap-3.5">
-        <RemoteIcon project={project} className="size-14" />
-        <div className="min-w-0 space-y-0.5">
-          <h1 className="truncate text-xl font-bold tracking-tight" title={name}>
-            {name}
-          </h1>
-          <div className="flex flex-wrap items-center gap-x-2.5 text-xs text-muted-foreground">
-            <StatusBadge status={status} />
-            <span title={remote.target}>on {remote.name}</span>
-          </div>
-          {rootPath !== null && (
-            <div className="flex min-w-0 items-center text-xs text-muted-foreground">
-              <span className="mr-1 min-w-0 truncate" title={rootPath}>
-                {shortenHome(rootPath)}
-              </span>
-              <CopyButton value={rootPath} label="Copy path" />
-            </div>
-          )}
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Project actions">
-        {address && (
-          <ActionButton
-            label="Open"
-            icon={ExternalLink}
-            variant="default"
-            onClick={() => void openAddress(remote.id, address)}
-          />
-        )}
-        <RefreshButton remoteId={remote.id} />
-      </div>
-    </header>
-  );
-}
-
-function Figure({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col-reverse">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-xl font-semibold tabular-nums">{children}</dd>
-    </div>
-  );
-}
-
-function Addresses({
-  remoteId,
-  addresses,
-  unpublished,
-}: {
-  remoteId: number;
-  addresses: readonly RemoteAddress[];
-  unpublished: readonly number[];
-}) {
-  return (
-    <section aria-label="Address" className="space-y-2">
-      <SectionHeader title="Address" />
-      {addresses.length + unpublished.length === 0 ? (
-        <p className="text-muted-foreground">No listening ports</p>
-      ) : (
-        <ul className="panel">
-          {addresses.map((address) => (
-            <AddressRow key={address.id} remoteId={remoteId} address={address} />
-          ))}
-          {unpublished.map((port) => (
-            <li key={port} className="flex min-h-10.5 items-center gap-3 py-1.5 pr-3.5 pl-3.5">
-              <span className="tabular-nums">{formatPort(port)}</span>{" "}
-              <span className="text-muted-foreground">Not reachable from here</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-const CONTAINER: Record<ContainerState, { dot: string; text: string }> = {
-  running: { dot: "bg-live", text: "text-muted-foreground" },
-  unhealthy: { dot: "bg-partial", text: "text-warning" },
-  finished: { dot: "border border-muted-foreground/60", text: "text-muted-foreground" },
-  failed: { dot: "bg-destructive", text: "text-destructive" },
-  idle: { dot: "border border-muted-foreground/60", text: "text-muted-foreground" },
+/** The commands of a project on a remote. They are read from its files there, and kept here. */
+const remoteCommands = (remoteId: number, projectId: string): ProjectCommands => {
+  const reread = () => void useRemoteStore.getState().reread(remoteId);
+  return {
+    listScripts: () => listRemoteProjectScripts(remoteId, projectId),
+    setPrimary: async (optionId) => {
+      await setRemotePrimaryCommand(remoteId, projectId, optionId);
+      reread();
+    },
+    setProfiles: async (profiles) => {
+      await setRemoteLaunchProfiles(remoteId, projectId, profiles);
+      reread();
+    },
+  };
 };
 
-function Containers({ containers }: { containers: readonly ContainerInfo[] }) {
-  if (containers.length === 0) return null;
+/** What it costs, as far as the account may see it. */
+function Overview({ project }: { project: RemoteProject }) {
+  const { processes, containers, memoryBytes, cpuPercent } = project;
+  if (project.status === "stopped" || (memoryBytes === 0 && processes.length === 0)) return null;
+  const hidden = containers.some(({ state, memoryBytes }) => state === "running" && memoryBytes === null);
   return (
-    <section aria-label="Containers" className="space-y-2">
-      <SectionHeader title="Containers" count={containers.length} />
-      <ul className="panel">
-        {containers.map(({ id, name, image, state, status, ports }) => (
-          <li key={id} className="flex min-h-10.5 flex-wrap items-center gap-x-3 gap-y-0.5 px-3.5 py-1.5">
-            <span aria-hidden className={cn("size-2 shrink-0 rounded-full", CONTAINER[state].dot)} />
-            <span className="min-w-0 truncate font-medium">{name}</span>{" "}
-            <Mono className="min-w-0 flex-1 basis-32 truncate text-muted-foreground" title={image}>
-              {image}
-            </Mono>{" "}
-            {ports.length > 0 && (
-              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatPortList(ports)}</span>
-            )}{" "}
-            <span className={cn("shrink-0 text-xs", CONTAINER[state].text)}>{status}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <dl aria-label="Overview" className="flex flex-wrap gap-x-10 gap-y-3">
+      <Figure label={cpuPercent === null ? "CPU, still measuring" : "CPU"}>
+        {cpuPercent === null ? "—" : formatCpu(cpuPercent)}
+      </Figure>
+      <Figure label={hidden ? "Memory, without some containers" : "Memory"}>{formatBytes(memoryBytes)}</Figure>
+      {processes.length > 0 && <Figure label="Processes">{processes.length}</Figure>}
+    </dl>
   );
 }
 
+function StartCommand({ project, onChoose }: { project: RemoteProject; onChoose: () => void }) {
+  const { primaryCommand } = project;
+  return (
+    <dl className="panel">
+      <Fact label="Start command">
+        <span className={primaryCommand ? "min-w-0 truncate font-mono text-xs" : "min-w-0 text-muted-foreground"}>
+          {primaryCommand?.label ?? (runsServices(project) ? "Not needed: Start runs its containers and services" : "Not set")}
+        </span>
+        <Button type="button" variant="outline" size="xs" className="ml-auto" onClick={onChoose}>
+          {primaryCommand ? "Change…" : "Choose…"}
+        </Button>
+      </Fact>
+    </dl>
+  );
+}
+
+/** For reading only: LocalDeck acts on the services and containers they belong to. */
 function Processes({ processes }: { processes: readonly RemoteProcess[] }) {
   if (processes.length === 0) return null;
   return (
@@ -143,15 +91,17 @@ function Processes({ processes }: { processes: readonly RemoteProcess[] }) {
             <TableRow className="hover:bg-transparent">
               <TableHead>Name</TableHead>
               <TableHead>Service</TableHead>
+              <TableHead>CPU</TableHead>
               <TableHead>Memory</TableHead>
               <TableHead>PID</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {processes.map(({ pid, name, service, memoryBytes }) => (
+            {processes.map(({ pid, name, service, cpuPercent, memoryBytes }) => (
               <TableRow key={pid}>
                 <TableCell>{name}</TableCell>
                 <TableCell className="text-muted-foreground">{service ?? "—"}</TableCell>
+                <TableCell className="tabular-nums">{cpuPercent === null ? "—" : formatCpu(cpuPercent)}</TableCell>
                 <TableCell className="tabular-nums">{formatBytes(memoryBytes)}</TableCell>
                 <TableCell>
                   <Mono className="tabular-nums">{pid}</Mono>
@@ -165,40 +115,120 @@ function Processes({ processes }: { processes: readonly RemoteProcess[] }) {
   );
 }
 
-/** `/remotes/:remoteId/projects/:projectId`: what runs there and where to open it. Nothing here changes the server. */
+/** The project's log as one, read only when it is opened. */
+function ProjectLog({ remoteId, project }: { remoteId: number; project: RemoteProject }) {
+  const [open, setOpen] = useState(false);
+  const logId = useId();
+  const { id, name } = project;
+  const { available, reason } = project.controls.logs;
+  const read = useCallback(() => readRemoteLog(remoteId, projectTarget(id)), [remoteId, id]);
+  return (
+    <section aria-label="Log" className="space-y-2">
+      <SectionHeader
+        title="Log"
+        actions={
+          available || open ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-expanded={open}
+              aria-controls={open ? logId : undefined}
+              onClick={() => setOpen((shown) => !shown)}
+            >
+              <ScrollText aria-hidden />
+              {open ? "Hide log" : "Show log"}
+            </Button>
+          ) : (
+            <ActionButton
+              label="Show log"
+              icon={ScrollText}
+              disabled
+              disabledReason={reason ?? undefined}
+              onClick={() => undefined}
+            />
+          )
+        }
+      />
+      {open && (
+        <div id={logId}>
+          <ServiceLog name={name} read={read} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ProjectDetail({
+  remote,
+  snapshot,
+  project,
+}: {
+  remote: Remote;
+  snapshot: RemoteSnapshot;
+  project: RemoteProject;
+}) {
+  const { id, rootPath, containers, units } = project;
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const commands = useMemo(() => remoteCommands(remote.id, id), [remote.id, id]);
+  const { pendingOf, actions } = useRemoteServices(remote);
+  const services: ReadonlyArray<{ title: string; entries: ServiceEntry[] }> = [
+    { title: "Containers", entries: containers.map((container) => containerEntry(container)) },
+    { title: "Services", entries: units.map((unit) => unitEntry(unit)) },
+  ];
+  // Said once: the header has those of the project as a whole.
+  const said = fixesOf([project.controls]).map(({ fixCommand }) => fixCommand);
+  const limits = fixesOf([...containers, ...units].map(({ controls }) => controls)).filter(
+    ({ fixCommand }) => !said.includes(fixCommand),
+  );
+  const openSettings = () => setSettingsOpen(true);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <RemoteProjectHeader remote={remote} snapshot={snapshot} project={project} onOpenSettings={openSettings} />
+      <Overview project={project} />
+      {rootPath !== null && <StartCommand project={project} onChoose={openSettings} />}
+      <ProjectAddresses remote={remote} project={project} snapshot={snapshot} />
+      {services.map(
+        ({ title, entries }) =>
+          entries.length > 0 && (
+            <section key={title} aria-label={title} className="space-y-2">
+              <SectionHeader title={title} count={entries.length} />
+              <ServiceList label={title} entries={entries} pendingOf={pendingOf} actions={actions} />
+            </section>
+          ),
+      )}
+      <Limits label="What is limited for its services" limits={limits} where={remoteName(remote)} />
+      {rootPath !== null && <LaunchProfilesSection project={project} commands={commands} />}
+      <Processes processes={project.processes} />
+      <ProjectLog remoteId={remote.id} project={project} />
+      <RemoteProjectSettingsDialog
+        remoteId={remote.id}
+        project={project}
+        commands={commands}
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+      />
+    </div>
+  );
+}
+
+/** `/remotes/:remoteId/projects/:projectId`: the same page as for a project on this machine. */
 export function RemoteProjectPage() {
   const { remote, snapshot } = useRemotePage();
   const { projectId } = useParams<{ projectId: string }>();
   const project = snapshot.projects.find(({ id }) => id === projectId);
-  if (!project) {
-    return (
-      <EmptyState
-        icon={SearchX}
-        title="Project not found"
-        description={`It doesn't run on ${remote.name} any more, or the link is out of date. Pick another one in the sidebar.`}
-        action={<RefreshButton remoteId={remote.id} />}
-      />
-    );
-  }
-
-  const { processes, containers, memoryBytes, url, ports } = project;
-  const addresses = snapshot.addresses.filter((address) => address.projectId === project.id);
-  const unpublished = ports.filter((port) => !addresses.some(({ localPort }) => localPort === port));
+  const [shown, setShown] = useState<string | null>(null);
+  if (project && project.id !== shown) setShown(project.id);
+  if (project) return <ProjectDetail key={project.id} remote={remote} snapshot={snapshot} project={project} />;
+  // It was forgotten while it was on screen: here, in the sidebar or from the palette.
+  if (projectId !== undefined && projectId === shown) return <Navigate to={remotePath(remote.id)} replace />;
   return (
-    <div className="flex flex-col gap-6">
-      <Header remote={remote} project={project} address={addresses.find((address) => address.url === url)} />
-      {/* What containers use is not known: without a process there is nothing to sum up. */}
-      {processes.length > 0 && (
-        <dl aria-label="Overview" className="flex flex-wrap gap-x-10 gap-y-3">
-          <Figure label={containers.length > 0 ? "Memory, without containers" : "Memory"}>
-            {formatBytes(memoryBytes)}
-          </Figure>
-          <Figure label="Processes">{processes.length}</Figure>
-        </dl>
-      )}
-      <Addresses remoteId={remote.id} addresses={addresses} unpublished={unpublished} />
-      <Containers containers={containers} />
-      <Processes processes={processes} />
-    </div>
+    <EmptyState
+      icon={SearchX}
+      title="Project not found"
+      description={`It isn't on ${remoteName(remote)} any more, or the link is out of date. Pick another one in the sidebar.`}
+      action={<RefreshButton remoteId={remote.id} />}
+    />
   );
 }

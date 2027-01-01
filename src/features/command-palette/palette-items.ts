@@ -1,4 +1,5 @@
 import {
+  Boxes,
   ExternalLink,
   FolderPlus,
   History,
@@ -13,7 +14,8 @@ import { formatPortList } from "@/lib/format";
 import { getProjectActions, type ProjectActionConfirmation, type ProjectActionId } from "@/lib/project-actions";
 import { matchProject } from "@/lib/search";
 import { openPortUrl, pickAndAddProject } from "@/lib/tauri";
-import type { EditorInfo, PortInfo, Project, Tunnel } from "@/types";
+import { isListedHere } from "@/features/tunnels/tunnel-model";
+import type { EditorInfo, PortInfo, Project, Remote, Tunnel } from "@/types";
 import { tunnelItems } from "./tunnel-items";
 
 export type PaletteGroup = "navigate" | "projects" | "actions" | "tunnels" | "ports";
@@ -63,9 +65,16 @@ export interface PaletteInput {
   projects: readonly Project[];
   ports: readonly PortInfo[];
   tunnels: readonly Tunnel[];
+  /** Whose ports may be open here. */
+  remotes: readonly Remote[];
   editors: readonly EditorInfo[];
   defaultEditorId: string | null;
+  /** This machine has a Services page. */
+  services: boolean;
 }
+
+/** Only Linux has systemd. */
+const LOCAL_SERVICES = { to: "/services", label: "Go to Services", icon: Boxes } as const;
 
 const NAVIGATION: ReadonlyArray<{ to: string; label: string; icon: LucideIcon }> = [
   { to: "/ports", label: "Go to Ports", icon: Network },
@@ -102,7 +111,7 @@ export function buildPaletteItems(input: PaletteInput, context: PaletteContext):
   const ordered = sortProjects(projects);
   const items: PaletteItem[] = [];
 
-  for (const { to, label, icon } of NAVIGATION) {
+  for (const { to, label, icon } of input.services ? [LOCAL_SERVICES, ...NAVIGATION] : NAVIGATION) {
     items.push({ id: `nav:${to}`, group: "navigate", label, icon, run: () => context.navigate(to) });
   }
 
@@ -163,7 +172,8 @@ export function buildPaletteItems(input: PaletteInput, context: PaletteContext):
     }
   }
 
-  items.push(...tunnelItems(tunnels));
+  // What runs on a remote is offered while that is on screen.
+  items.push(...tunnelItems(tunnels.filter(isListedHere), input.remotes));
 
   const projectById = new Map(projects.map((project) => [project.id, project]));
   for (const port of [...ports].sort((a, b) => a.port - b.port || a.id.localeCompare(b.id))) {

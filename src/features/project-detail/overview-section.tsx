@@ -10,7 +10,7 @@ import type { Project, StartOption } from "@/types";
 import { URL_SOURCE_LABEL } from "./labels";
 import { useSuggestedOption } from "./use-suggested-option";
 
-function Figure({ label, children }: { label: string; children: ReactNode }) {
+export function Figure({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col-reverse">
       <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -19,7 +19,7 @@ function Figure({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-h-10.5 items-center gap-3 px-3.5 py-1.5">
       <dt className="w-28 shrink-0 text-muted-foreground">{label}</dt>

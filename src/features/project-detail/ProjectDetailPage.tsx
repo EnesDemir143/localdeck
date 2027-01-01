@@ -14,6 +14,7 @@ import { ActivitySection } from "./activity-section";
 import { AttentionList } from "./attention-list";
 import { ComponentsSection } from "./components-section";
 import { LaunchProfilesSection } from "./launch-profiles-section";
+import { localCommands } from "./project-commands";
 import { OverviewSection } from "./overview-section";
 import { PortsSection } from "./ports-section";
 import { ProcessesSection } from "./processes-section";
@@ -41,6 +42,7 @@ function ProjectDetail({ project }: { project: Project }) {
     () => getProjectActions(project, { editors: editors ?? undefined, defaultEditorId }),
     [project, editors, defaultEditorId],
   );
+  const commands = useMemo(() => localCommands(project.id), [project.id]);
   const openSettings = useCallback(() => setSettingsOpen(true), []);
 
   const live = project.runtimeStatus !== "stopped";
@@ -55,7 +57,7 @@ function ProjectDetail({ project }: { project: Project }) {
           <ComponentsSection projectId={project.id} components={project.components} processes={project.processes} />
         </>
       )}
-      <LaunchProfilesSection project={project} />
+      <LaunchProfilesSection project={project} commands={commands} />
       <ActivitySection projectId={project.id} events={project.recentActivity} />
       {live && <ProcessesSection projectId={project.id} processes={project.processes} />}
       <ProjectSettingsDialog project={project} open={settingsOpen} onOpenChange={setSettingsOpen} />

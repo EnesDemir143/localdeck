@@ -1,7 +1,6 @@
-import { ChevronsUpDown, Laptop, Plus, Server, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsUpDown, Laptop, Plus, Server, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { ConfirmDialog } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -13,10 +12,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { usePlatform } from "@/hooks/use-platform";
-import { runAction } from "@/lib/actions";
 import { useRemoteStore } from "@/stores/remote-store";
 import type { Remote } from "@/types";
-import { ambiguousTarget, remotePath, thisDevice } from "./remote-model";
+import { moveRemote } from "./remote-actions";
+import { ambiguousTarget, remoteName, remotePath, thisDevice } from "./remote-model";
+import { RemoveRemoteDialog } from "./remove-remote-dialog";
 
 const THIS = "this";
 
@@ -25,7 +25,6 @@ export function DeviceSwitcher({ deviceId }: { deviceId: number | null }) {
   const remotes = useRemoteStore((state) => state.remotes);
   const listError = useRemoteStore((state) => state.listError);
   const load = useRemoteStore((state) => state.load);
-  const remove = useRemoteStore((state) => state.remove);
   const setAddOpen = useRemoteStore((state) => state.setAddOpen);
   const [removing, setRemoving] = useState<Remote | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -33,7 +32,8 @@ export function DeviceSwitcher({ deviceId }: { deviceId: number | null }) {
   useEffect(() => (removing ? () => button.current?.focus() : undefined), [removing]);
   const navigate = useNavigate();
   const here = thisDevice(usePlatform());
-  const current = remotes?.find(({ id }) => id === deviceId);
+  const place = remotes?.findIndex(({ id }) => id === deviceId) ?? -1;
+  const current = remotes?.[place];
   const Icon = deviceId === null ? Laptop : Server;
 
   return (
@@ -54,7 +54,7 @@ export function DeviceSwitcher({ deviceId }: { deviceId: number | null }) {
           >
             <Icon aria-hidden className="mx-0.5 text-muted-foreground" />
             <span className="min-w-0 flex-1 truncate text-left">
-              {deviceId === null ? here : (current?.name ?? "Remote")}
+              {deviceId === null ? here : (current ? remoteName(current) : "Remote")}
             </span>
             <ChevronsUpDown aria-hidden className="size-3.5! text-muted-foreground" />
           </Button>
@@ -70,7 +70,7 @@ export function DeviceSwitcher({ deviceId }: { deviceId: number | null }) {
               return (
                 <DropdownMenuRadioItem key={remote.id} value={String(remote.id)}>
                   <span className="min-w-0">
-                    <span className="block truncate">{remote.name}</span>
+                    <span className="block truncate">{remoteName(remote)}</span>
                     {target && <> </>}
                     {target && <span className="block truncate text-xs text-muted-foreground">{target}</span>}
                   </span>
@@ -86,29 +86,41 @@ export function DeviceSwitcher({ deviceId }: { deviceId: number | null }) {
             <Plus aria-hidden />
             Add remote…
           </DropdownMenuItem>
+          {current && remotes && remotes.length > 1 && (
+            <>
+              {(
+                [
+                  { by: -1, label: "Move up", Icon: ArrowUp, last: place === 0 },
+                  { by: 1, label: "Move down", Icon: ArrowDown, last: place === remotes.length - 1 },
+                ] as const
+              ).map(({ by, label, Icon: Arrow, last }) => (
+                <DropdownMenuItem
+                  key={by}
+                  disabled={last}
+                  onSelect={(event) => {
+                    // Stays open: the list above shows where it went, and it may have to go on.
+                    event.preventDefault();
+                    void moveRemote(current.id, by);
+                  }}
+                >
+                  <Arrow aria-hidden />
+                  <span className="min-w-0 truncate">
+                    {label}
+                    <span className="sr-only"> {remoteName(current)}</span>
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </>
+          )}
           {current && (
             <DropdownMenuItem onSelect={() => setRemoving(current)}>
               <Trash2 aria-hidden />
-              <span className="min-w-0 truncate">Remove {current.name}…</span>
+              <span className="min-w-0 truncate">Remove {remoteName(current)}…</span>
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <ConfirmDialog
-        open={removing !== null}
-        onOpenChange={(open) => {
-          if (!open) setRemoving(null);
-        }}
-        title={`Remove ${removing?.name ?? "remote"}?`}
-        description="LocalDeck forgets this server. Nothing changes on the server itself, and you can add it again."
-        confirmLabel="Remove"
-        onConfirm={async () => {
-          if (!removing) return;
-          await runAction(`Remove ${removing.name}`, () => remove(removing.id), {
-            success: `${removing.name} removed from LocalDeck`,
-          });
-        }}
-      />
+      <RemoveRemoteDialog remote={removing} onClose={() => setRemoving(null)} />
     </>
   );
 }
