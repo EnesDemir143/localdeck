@@ -470,7 +470,7 @@ async fn nothing_an_agent_gets_holds_a_command_line() {
 
 struct Bridge {
     child: Child,
-    stdout: BufReader<std::process::ChildStdout>,
+    stdout: mpsc::Receiver<String>,
 }
 
 impl Bridge {
@@ -479,14 +479,24 @@ impl Bridge {
     }
 
     fn receive(&mut self) -> Value {
-        let mut line = String::new();
-        self.stdout.read_line(&mut line).unwrap();
+        let line = self
+            .stdout
+            .recv_timeout(Duration::from_secs(20))
+            .expect("MCP reply");
         serde_json::from_str(&line).unwrap()
     }
 
     fn connect(app: &App) -> Self {
         let mut child = app.bridge().spawn().unwrap();
-        let stdout = BufReader::new(child.stdout.take().unwrap());
+        let output = BufReader::new(child.stdout.take().unwrap());
+        let (send, stdout) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in output.lines() {
+                if send.send(line.unwrap()).is_err() {
+                    break;
+                }
+            }
+        });
         let mut bridge = Self { child, stdout };
         bridge.send(json!({
             "jsonrpc": "2.0", "id": 1, "method": "initialize",
@@ -505,8 +515,21 @@ impl Bridge {
     /// Waits for the program to end: its exit status, and what was left on stdout.
     fn end(mut self) -> (bool, String) {
         let mut rest = String::new();
-        self.stdout.read_to_string(&mut rest).unwrap();
+        loop {
+            match self.stdout.recv_timeout(Duration::from_secs(20)) {
+                Ok(line) => rest.push_str(&format!("{line}\n")),
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(mpsc::RecvTimeoutError::Timeout) => panic!("bridge did not close stdout"),
+            }
+        }
         (self.child.wait().unwrap().success(), rest)
+    }
+}
+
+impl Drop for Bridge {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 

@@ -3,7 +3,7 @@
 
 use super::socket_path;
 use crate::models::Platform;
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Read, Write};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -26,6 +26,25 @@ pub fn run() -> ExitCode {
     }
 }
 
+// On Linux io::copy can splice between a pipe and a Unix socket. A duplex client
+// needs each short request and reply immediately, without waiting for EOF.
+fn relay(mut input: impl Read, mut output: impl Write) -> io::Result<bool> {
+    let mut buffer = [0; 8192];
+    let mut sent = false;
+    loop {
+        match input.read(&mut buffer) {
+            Ok(0) => return Ok(sent),
+            Ok(n) => {
+                output.write_all(&buffer[..n])?;
+                output.flush()?;
+                sent = true;
+            }
+            Err(err) if err.kind() == ErrorKind::Interrupted => continue,
+            Err(err) => return Err(err),
+        }
+    }
+}
+
 fn carry() -> Result<(), String> {
     let unreachable = |err: io::Error| match err.kind() {
         ErrorKind::NotFound | ErrorKind::ConnectionRefused => {
@@ -40,7 +59,7 @@ fn carry() -> Result<(), String> {
     let input_ended = Arc::new(AtomicBool::new(false));
     let ended = input_ended.clone();
     std::thread::spawn(move || {
-        let _ = io::copy(&mut io::stdin().lock(), &mut to_app);
+        let _ = relay(io::stdin().lock(), &mut to_app);
         ended.store(true, Ordering::Relaxed);
         let _ = to_app.shutdown(Shutdown::Write);
         std::thread::sleep(LAST_ANSWERS);
@@ -48,8 +67,8 @@ fn carry() -> Result<(), String> {
     });
 
     // An error here means that one of the two sides is gone, which is a normal end.
-    let received = io::copy(&mut from_app, &mut io::stdout().lock());
-    if matches!(received, Ok(0)) && !input_ended.load(Ordering::Relaxed) {
+    let received = relay(&mut from_app, io::stdout().lock());
+    if matches!(received, Ok(false)) && !input_ended.load(Ordering::Relaxed) {
         return Err("LocalDeck closed the connection: too many agents are connected, or agent access was just switched off.".into());
     }
     Ok(())
