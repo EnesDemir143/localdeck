@@ -1,0 +1,190 @@
+# LocalDeck design system
+
+A compact, native-feeling developer utility: a glass sidebar, a solid page, neutral greys and one
+blue. Not a marketing dashboard.
+
+This file describes how the interface looks and behaves today, taken from the code. Screens and
+navigation are defined in `docs/product/03-ux-information-architecture.md`; where the two disagree,
+that document wins. Token values live in `src/index.css`; change them there, then here.
+
+The last section, [Tunnels](#tunnels-proposed), is a proposal and is not built yet.
+
+## Tokens
+
+### Colour
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `background` | `oklch(0.945 0 0)` | `oklch(0.26 0 0)` | sidebar; translucent on macOS (72% / 70%) |
+| `content` | `oklch(0.975 0 0)` | `oklch(0.225 0 0)` | solid surface under every page |
+| `card` | `oklch(1 0 0)` | white 5% | row blocks (`panel`), inputs |
+| `popover` | `oklch(0.99 0 0 / 96%)` | `oklch(0.27 0 0 / 96%)` | menus, dialogs, toasts (76% / 74% on macOS) |
+| `foreground` | `oklch(0.22 0 0)` | `oklch(0.97 0 0)` | primary text |
+| `muted-foreground` | `oklch(0.4 0 0)` | `oklch(0.85 0 0)` | secondary text, idle icons |
+| `secondary` | black 7% | white 10% | secondary buttons, badges |
+| `accent` | black 8% | white 12% | hover and open state; **not** a brand colour |
+| `border` | black 11% | white 11% | hairlines |
+| `input` | black 18% | white 18% | control borders |
+| `primary` | `oklch(0.58 0.2 258)` | `oklch(0.62 0.19 258)` | the one main action, the selected sidebar row |
+| `link` | `oklch(0.5 0.19 258)` | `oklch(0.83 0.1 250)` | URLs and ports that open something |
+| `live` | `oklch(0.74 0.2 150)` | same | running dot |
+| `partial` | `oklch(0.78 0.17 68)` | same | partial dot |
+| `success` | `oklch(0.52 0.14 152)` | `oklch(0.82 0.16 152)` | status text |
+| `warning` | `oklch(0.56 0.14 60)` | `oklch(0.85 0.14 78)` | warning text and icons |
+| `destructive` | `oklch(0.55 0.21 25)` | `oklch(0.72 0.17 22)` | errors, Force Stop, Force Kill |
+
+`live` and `partial` fill dots only. Their text colours are `success` and `warning`.
+
+### Type
+
+System sans for the interface, system mono for machine text. No web fonts.
+
+| Class | Size / line | Use |
+| --- | --- | --- |
+| `text-xs` | 12 / 16 px | metadata, hints, table heads |
+| `text-sm` | 13 / 19.2 px | default body and controls |
+| `text-base` | 14 / 20.8 px | empty-state titles, the Ports answer line |
+| `text-xl` | Tailwind default | page title (`font-bold tracking-tight`), metric figures (`font-semibold`) |
+
+- Section headings are `text-sm font-semibold`, in sentence case.
+- Paths, commands, PIDs, log lines and ports in diagnostic tables use `Mono` or `font-mono`.
+- Numbers that change or line up use `tabular-nums`.
+
+### Shape and depth
+
+- The base radius is 8px: `rounded-sm` 4.8, `md` 6.4, `lg` 8, `xl` 10.4, `2xl` 12.8.
+- Buttons, sidebar rows and menu items use `md`; inputs `lg`; panels and menus `xl`; dialogs `2xl`.
+- Controls lie flat (`--shadow-xs` is empty). Only `glass-float` casts a shadow.
+- Glass shows in the sidebar, the tray panel and floating layers. Pages are always solid. Linux has
+  no window glass, so nothing may depend on translucency to be readable.
+
+### Window
+
+Default 1040 × 700, minimum 720 × 480. The sidebar is 240px. Pages are one column, `max-w-4xl`,
+with 28px side padding. Check every screen at the minimum size.
+
+## Utilities
+
+- `panel`: rows that belong together; one card with hairlines between rows. Never nest panels.
+- `glass-float`: menus, dialogs and popovers.
+- `focus-visible`: shows only while the keyboard moves focus. Keep the built-in rings.
+
+## Components
+
+Reuse these before adding anything. Import from `@/components/shared` or `@/components/ui`.
+
+| Need | Use |
+| --- | --- |
+| Page title, count, filters, actions | `PageHeader` |
+| Heading above a list | `SectionHeader` |
+| List of related rows | `<ul className="panel">`; rows are `min-h-10.5`, `pl-3.5 pr-2` |
+| Label and value | `dl.panel` rows as in `overview-section.tsx` |
+| Setting | `SettingsSection` + `SettingRow` |
+| Diagnostic table | `panel px-1.5` around `Table`, details expand in place as on Ports |
+| Project state | `StatusBadge`, `StatusDot` |
+| Button that can be unavailable | `ActionButton` with `disabledReason` |
+| Copy something | `CopyButton`; it confirms in place, without a toast |
+| Confirm a risky action | `ConfirmDialog`, or `useConfirmedActions` for project actions |
+| Nothing to show | `EmptyState` |
+| A failed load | `ErrorState` with a retry |
+| Run a backend command | `runAction`, which reports success and failure |
+| Icons | `lucide-react` only |
+
+### Buttons
+
+| Variant | Use |
+| --- | --- |
+| `default` | the one main action of a page or dialog |
+| `outline` | every other named action |
+| `ghost` | icon buttons and quiet actions inside rows |
+| `destructive` | forceful or irreversible actions only, never a graceful Stop |
+
+Heights: `xs` 24, `sm` 28, `default` 32. Headers and rows use `sm`; dense diagnostics use `xs`.
+An icon-only button needs both `aria-label` and `title`.
+
+## Rules
+
+1. Projects come first. A port or process is shown with its project when the evidence supports it,
+   and as unassigned when it does not.
+2. Colour means something: a project's icon, a status, a problem, a link, the selection, the main
+   action. Never decoration.
+3. Status is never colour alone. Pair the dot with a word or an accessible label.
+4. Main actions stay visible, named and in the same place. Secondary details go in tooltips.
+5. A disabled action says why.
+6. Sidebar rows carry one fact: a problem, a transition, or a port. Nothing else.
+7. Graceful and forceful actions are visibly different, and a graceful one never escalates silently.
+8. Say what is known. Use "probably HTTP", "Owner not visible", "Checking…"; never invent a state.
+9. Keep the last good data on screen when a refresh fails, and say that it is old.
+10. No gradients, no coloured glows, no generated art, no cards inside cards.
+11. Motion is short and functional: 100ms fade and zoom on floating layers, a pulse while stopping.
+
+## Writing
+
+- English, sentence case, short. Button labels are verbs: Open, Stop, Copy URL.
+- An ellipsis ends a label that opens a dialog ("Change…") or names work in progress ("Stopping…").
+- A confirmation title asks the question, its text states the consequence, its button repeats the verb.
+- An error says what failed and what to do next. Raw tool output is a detail, not the message.
+
+## Accessibility
+
+- Everything works from the keyboard. Lists that act like menus support the arrow keys and `Esc`.
+- Sections have `aria-label` or `aria-labelledby`. Decorative icons are `aria-hidden`.
+- Changing results use `role="status"` or `aria-live="polite"`; failures use `role="alert"`.
+- Text contrast should be at least 4.5:1 in both themes. On `content` and `card` every text token
+  meets it. Known gaps: white on `primary` (4.4 light, 3.7 dark), and `warning` (4.1) and `success`
+  (4.4) on the light sidebar. Contrast over macOS glass depends on what is behind it; check by eye.
+
+## Tunnels (proposed)
+
+How sharing a port should fit the rules above. This sets the look and the wording, not the
+implementation.
+
+### Reach is the first thing to show
+
+Who can open the address matters more than which tool provides it. Show reach in words, always, next
+to the address. The provider is secondary text.
+
+| Provider | Reach label | Tone |
+| --- | --- | --- |
+| Tailscale Serve | Tailnet only | neutral (`muted-foreground`) |
+| Cloudflare Quick Tunnel | Public | `warning` |
+| Cloudflare Quick Tunnel with allowed emails | Invited emails only | neutral |
+| Cloudflare Named Tunnel | Public | `warning` |
+| Tailscale Funnel | Public | `warning` |
+
+A named tunnel may sit behind Cloudflare Access. LocalDeck cannot see that locally, so it still says
+Public and does not claim the address is protected.
+
+### Where it appears
+
+- **Project page:** `Share…` is an `outline` action on an HTTP port's row, after `Open`. `Open` stays
+  the main action. A shared port shows its address and reach under the local one, in the same panel.
+- **Ports page:** the same `Share…` in the expanded port detail.
+- **Sidebar:** a `Tunnels` place between Ports and Activity. Project rows keep their single fact and
+  get no tunnel badge.
+- **Tunnels page:** `PageHeader`, then one panel. A row shows status, address, reach, project and
+  port, then Copy, Open and Stop. QR code and log expand in place, like a port's details.
+
+### Status
+
+| State | Dot | Text |
+| --- | --- | --- |
+| Connecting | `partial`, pulsing | Connecting… |
+| Active | `live` | Active |
+| Local port closed | `partial` | Nothing is listening on :3000 |
+| Stopping | `live`, pulsing | Stopping… |
+| Failed | `destructive` | the reason, in one sentence |
+
+Show an address as Active only after the provider confirms it. A tunnel that LocalDeck did not start
+is labelled "Started outside LocalDeck".
+
+### Behaviour
+
+- Starting a public tunnel asks first: "Share :3000 publicly?" / "Anyone with the link can reach this
+  server while the tunnel is active." / `Share publicly`. This is not destructive styling.
+- Stopping a tunnel LocalDeck started needs no confirmation. Stopping one it did not start does.
+- A missing or signed-out CLI is a normal state: say what is missing, offer the command with a
+  `CopyButton`, and keep the other providers usable. Never install or sign in silently.
+- The QR code is black on white in both themes, with a quiet zone, so cameras can read it.
+- The log is `font-mono text-xs`, selectable, bounded, and follows the end until the user scrolls up.
+  Tokens and credentials never appear in it.
