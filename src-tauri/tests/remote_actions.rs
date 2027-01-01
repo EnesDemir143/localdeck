@@ -610,6 +610,14 @@ fn an_agent_needs_the_switch_and_learns_no_log_without_the_other_one() {
         h.runtime.set_remote_agent_access(h.id, access).unwrap();
     };
     allow(false);
+    let forced = h.runtime.control_remote(
+        Actor::Agent,
+        h.id,
+        &ControlTarget::Project(h.project()),
+        ControlAction::ForceStop,
+    );
+    assert!(matches!(forced, Err(AppError::RemoteAccessDenied(_))));
+    assert!(h.changes().is_empty());
     let message = start().to_string();
     assert!(message.contains("status 3"), "{message}");
     assert!(!message.contains("inside-the-log"));

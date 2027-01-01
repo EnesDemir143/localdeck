@@ -150,6 +150,11 @@ impl Runtime {
         target: &ControlTarget,
         action: ControlAction,
     ) -> AppResult<ActionOutcome> {
+        if actor == Actor::Agent && action == ControlAction::ForceStop {
+            return Err(AppError::RemoteAccessDenied(
+                "Only you can force a stop in LocalDeck.".into(),
+            ));
+        }
         self.with_turn(actor, id, target, |begun| match target {
             ControlTarget::Project(project) => match action {
                 ControlAction::Start => self.start_in(begun, project, LastStart::default()),

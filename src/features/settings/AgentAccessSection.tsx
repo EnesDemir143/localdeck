@@ -9,11 +9,11 @@ import { SettingRow, SettingsSection } from "./settings-layout";
 
 const LEVELS: ReadonlyArray<{ value: AgentAccess; label: string; meaning: string }> = [
   { value: "off", label: "Off", meaning: "No agent can connect." },
-  { value: "read", label: "Read", meaning: "Agents can look at projects, ports, logs and remotes." },
+  { value: "read", label: "Read", meaning: "Agents can see projects, ports, local logs and saved servers." },
   {
     value: "control",
     label: "Control",
-    meaning: "Agents can also start, restart and stop projects, including ones you started elsewhere.",
+    meaning: "Agents can also start, restart and stop projects, including ones you started elsewhere. On a server, they can read logs or make changes only if you allow it in Remote settings.",
   },
 ];
 
