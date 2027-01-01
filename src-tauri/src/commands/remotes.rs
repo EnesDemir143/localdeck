@@ -253,6 +253,7 @@ pub async fn share_remote_port(
 ) -> AppResult<String> {
     blocking(&runtime, move |rt| {
         rt.share_remote_port(Actor::User, remote_id, request)
+            .map(|done| done.id)
     })
     .await
 }
@@ -278,6 +279,7 @@ pub async fn stop_remote_tunnel(
 ) -> AppResult<()> {
     blocking(&runtime, move |rt| {
         rt.stop_remote_tunnel(Actor::User, remote_id, &tunnel_id)
+            .map(drop)
     })
     .await
 }

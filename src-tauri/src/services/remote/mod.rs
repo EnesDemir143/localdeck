@@ -32,6 +32,7 @@ pub use actions::Waits;
 pub(crate) use actions::{allowed, control, Job, Part, Turn};
 pub use activity::NewRemoteActivity;
 pub(crate) use script::{Answer, Host, Sections};
+pub use tunnels::Done as TunnelOutcome;
 
 use super::runtime::{lock, unix_ms, Runtime};
 use crate::error::{AppError, AppResult};
@@ -72,6 +73,8 @@ type Look = Result<Arc<RemoteSnapshot>, Failure>;
 /// Reading one server. Whoever asks while that goes on gets the same answer.
 #[derive(Default)]
 struct Visit {
+    /// Serialize changes to this server's persistent Serve configuration.
+    preparing: Mutex<()>,
     state: Mutex<VisitState>,
     ended: Condvar,
     samples: Mutex<usage::Samples>,

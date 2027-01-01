@@ -27,11 +27,12 @@ use std::time::Duration;
 const STOP_TIMEOUT: Duration = Duration::from_secs(8);
 
 /// How something went that was tried on the server.
-struct Done {
+#[derive(Debug)]
+pub struct Done {
     /// Of the tunnel or address.
-    id: String,
-    result: ActionResult,
-    detail: Option<String>,
+    pub id: String,
+    pub result: ActionResult,
+    pub detail: Option<String>,
 }
 
 impl Done {
@@ -134,14 +135,14 @@ impl Runtime {
         actor: Actor,
         id: RemoteId,
         request: RemoteShareRequest,
-    ) -> AppResult<String> {
+    ) -> AppResult<Done> {
         let provider = request.provider;
         if provider == TunnelProvider::CloudflareNamed {
             return Err(AppError::InvalidInput(
                 "A port can't be shared with a named tunnel".into(),
             ));
         }
-        let remote = self.allow_on_remote(actor, id, permission(provider))?;
+        self.allow_on_remote(actor, id, permission(provider))?;
         let emails = clean_emails(&request.allowed_emails)?;
         // Ignoring them would show the page to more people than intended.
         if !emails.is_empty() && provider != TunnelProvider::CloudflareQuick {
@@ -154,11 +155,12 @@ impl Runtime {
         let port = port.ok_or_else(|| AppError::PortNotFound {
             id: request.port_id.clone(),
         })?;
+        let remote = self.allow_on_remote(actor, id, permission(provider))?;
         let attempt = match provider {
             TunnelProvider::SshForward => self.forward_port(&remote, port, request.local_port),
             TunnelProvider::TailscaleServe | TunnelProvider::TailscaleFunnel => {
                 let public = provider == TunnelProvider::TailscaleFunnel;
-                self.publish(&remote, port, &snapshot.ports, public)
+                self.publish(actor, &remote, port, &snapshot.ports, public)
             }
             TunnelProvider::CloudflareQuick | TunnelProvider::CloudflareNamed => {
                 self.quick_tunnel(&remote, port, emails, request.local_host_header)
@@ -175,8 +177,9 @@ impl Runtime {
     /// Runs a named tunnel that is set up on the server.
     pub fn run_remote_tunnel(&self, actor: Actor, id: RemoteId, tunnel: &str) -> AppResult<()> {
         let provider = TunnelProvider::CloudflareNamed;
-        let remote = self.allow_on_remote(actor, id, permission(provider))?;
+        self.allow_on_remote(actor, id, permission(provider))?;
         let snapshot = self.refresh_remote(id)?;
+        let remote = self.allow_on_remote(actor, id, permission(provider))?;
         let found = snapshot.tunnels.iter();
         let mut found = found.filter(|t| t.provider == provider && t.id == tunnel);
         let tunnel = found.next().ok_or_else(|| AppError::TunnelNotFound {
@@ -192,7 +195,12 @@ impl Runtime {
     }
 
     /// Stops a tunnel or takes back an address that LocalDeck published there.
-    pub fn stop_remote_tunnel(&self, actor: Actor, id: RemoteId, tunnel: &str) -> AppResult<()> {
+    pub fn stop_remote_tunnel(
+        &self,
+        actor: Actor,
+        id: RemoteId,
+        tunnel: &str,
+    ) -> AppResult<ActionResult> {
         // Where there is nothing, an agent only learns that.
         self.remote(id)?;
         let run = {
@@ -216,7 +224,7 @@ impl Runtime {
         self.allow_on_remote(actor, id, permission(provider))?;
         self.tunnels.discard(serial);
         if has_failed {
-            return Ok(());
+            return Ok(ActionResult::Done);
         }
         let gone = self.tunnels.wait_for(STOP_TIMEOUT, |state| {
             let there = state.runs.iter().any(|run| run.serial == serial);
@@ -235,7 +243,7 @@ impl Runtime {
             },
             detail: None,
         });
-        self.note(actor, id, about, attempt).map(drop)
+        self.note(actor, id, about, attempt).map(|done| done.result)
     }
 
     /// An address of the last snapshot as a QR code: an SVG `data:` URL.
@@ -259,15 +267,9 @@ impl Runtime {
         })
     }
 
-    fn note(
-        &self,
-        actor: Actor,
-        id: RemoteId,
-        about: About,
-        attempt: Attempt,
-    ) -> AppResult<String> {
+    fn note(&self, actor: Actor, id: RemoteId, about: About, attempt: Attempt) -> AppResult<Done> {
         let (result, detail, answer) = match attempt {
-            Ok(done) => (done.result, done.detail, Ok(done.id)),
+            Ok(done) => (done.result, done.detail.clone(), Ok(done)),
             Err(trouble) => {
                 let detail = Some(trouble.error.to_string());
                 (trouble.result, detail, Err(trouble.error))

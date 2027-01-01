@@ -146,7 +146,9 @@ impl Harness {
 
     fn share_as(&self, actor: Actor, provider: TunnelProvider) -> AppResult<String> {
         let request = self.request(self.port, provider);
-        self.runtime.share_remote_port(actor, self.id, request)
+        self.runtime
+            .share_remote_port(actor, self.id, request)
+            .map(|done| done.id)
     }
 
     fn share(&self, provider: TunnelProvider) -> AppResult<String> {
@@ -154,7 +156,9 @@ impl Harness {
     }
 
     fn stop(&self, id: &str) -> AppResult<()> {
-        self.runtime.stop_remote_tunnel(Actor::User, self.id, id)
+        self.runtime
+            .stop_remote_tunnel(Actor::User, self.id, id)
+            .map(drop)
     }
 
     fn tunnels(&self) -> Vec<Tunnel> {
@@ -316,7 +320,8 @@ fn a_quick_tunnel_runs_on_the_server_until_it_is_stopped() {
     let id = h
         .runtime
         .share_remote_port(Actor::User, h.id, request)
-        .unwrap();
+        .unwrap()
+        .id;
     let tunnel = h.tunnels().remove(0);
     assert_eq!(tunnel.status, TunnelStatus::Active);
     assert_eq!(tunnel.reach, TunnelReach::Invited);
