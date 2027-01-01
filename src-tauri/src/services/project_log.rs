@@ -252,20 +252,43 @@ mod tests {
         logs.dir.set(tmp.path().join("logs")).unwrap();
         let file = logs.open(1, true).unwrap();
         let path = logs.path(1).unwrap();
-        let script = "i=0; while [ $i -lt 30000 ]; do echo \"line $i end\"; i=$((i+1)); done";
+        // Keep the same append descriptor across cuts. A fast writer can otherwise exit
+        // before the test thread is scheduled even once.
+        use std::io::{BufRead, BufReader};
+        let script = r#"
+            i=0
+            while read -r end; do
+                while [ "$i" -lt "$end" ]; do
+                    echo "line $i end"
+                    i=$((i+1))
+                done
+                echo "$i" >&2
+            done
+        "#;
         let mut writer = Command::new("sh")
             .args(["-c", script])
-            .stdin(Stdio::null())
+            .stdin(Stdio::piped())
+            .stderr(Stdio::piped())
             .stdout(file)
             .spawn()
             .unwrap();
-        let mut cuts = 0;
-        while writer.try_wait().unwrap().is_none() {
-            let before = fs::metadata(&path).unwrap().len();
+        let mut ready = BufReader::new(writer.stderr.take().unwrap()).lines();
+        for end in [1000, 2000, 3000] {
+            writeln!(writer.stdin.as_mut().unwrap(), "{end}").unwrap();
+            assert_eq!(ready.next().unwrap().unwrap(), end.to_string());
+            assert!(fs::metadata(&path).unwrap().len() > 4096);
             logs.cut_all(4096, 1024);
-            cuts += u32::from(before > 4096);
+            assert!(fs::metadata(&path).unwrap().len() <= 1024);
         }
-        assert!(cuts > 1, "the command was still writing");
+        // Also exercise concurrent appends, without depending on how often the OS
+        // schedules the reader before the writer finishes.
+        writeln!(writer.stdin.as_mut().unwrap(), "4000\n6000").unwrap();
+        assert_eq!(ready.next().unwrap().unwrap(), "4000");
+        logs.cut_all(4096, 1024);
+        assert_eq!(ready.next().unwrap().unwrap(), "6000");
+        logs.cut_all(4096, 1024);
+        writeln!(writer.stdin.as_mut().unwrap(), "6002").unwrap();
+        assert!(writer.wait().unwrap().success());
         logs.cut_all(4096, 1024);
         assert!(fs::metadata(&path).unwrap().len() <= 4096);
 
@@ -281,6 +304,7 @@ mod tests {
             .map(|number| number.parse().unwrap())
             .collect();
         assert!(numbers.is_sorted_by(|a, b| a < b), "{numbers:?}");
+        assert!(numbers.ends_with(&[6000, 6001]));
         assert!(text.ends_with('\n'));
     }
 
