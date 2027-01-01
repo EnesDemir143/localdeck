@@ -153,7 +153,7 @@ const ProjectItem = memo(function ProjectItem({
   );
 });
 
-function Group({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+export function Group({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={title} className="mb-3">
       <div className="flex h-7 items-center justify-between pr-1 pl-2">

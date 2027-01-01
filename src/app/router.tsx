@@ -3,6 +3,10 @@ import { ActivityPage } from "@/features/activity/ActivityPage";
 import { ProjectDetailPage } from "@/features/project-detail/ProjectDetailPage";
 import { PortsPage } from "@/features/ports/PortsPage";
 import { HomePage } from "@/features/projects/HomePage";
+import { RemoteHome, RemoteLayout } from "@/features/remotes/RemoteLayout";
+import { RemotePortsPage } from "@/features/remotes/RemotePortsPage";
+import { RemoteProjectPage } from "@/features/remotes/RemoteProjectPage";
+import { RemoteTunnelsPage } from "@/features/remotes/RemoteTunnelsPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { TunnelsPage } from "@/features/tunnels/TunnelsPage";
 import { Providers } from "./providers";
@@ -19,6 +23,12 @@ export function AppRoutes() {
         <Route path="tunnels" element={<TunnelsPage />} />
         <Route path="activity" element={<ActivityPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="remotes/:remoteId" element={<RemoteLayout />}>
+          <Route index element={<RemoteHome />} />
+          <Route path="projects/:projectId" element={<RemoteProjectPage />} />
+          <Route path="ports" element={<RemotePortsPage />} />
+          <Route path="tunnels" element={<RemoteTunnelsPage />} />
+        </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

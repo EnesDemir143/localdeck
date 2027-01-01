@@ -13,6 +13,13 @@ import type {
   PrimaryCommand,
   ProcessInfo,
   Project,
+  Remote,
+  RemoteAddress,
+  RemoteCandidate,
+  RemoteContainer,
+  RemotePort,
+  RemoteProject,
+  RemoteSnapshot,
   ScannerStatus,
   Settings,
   Tunnel,
@@ -226,6 +233,75 @@ export function makeSnapshot(overrides: Partial<AppSnapshot> = {}): AppSnapshot 
     tunnels: makeTunnels(),
     scanner: makeScanner(),
     updatedAt: FIXTURE_NOW,
+    ...overrides,
+  };
+}
+
+export function makeRemote(overrides: Partial<Remote> = {}): Remote {
+  return { id: 1, target: "box-agent", name: "box", ...overrides };
+}
+
+export function makeRemoteCandidate(overrides: Partial<RemoteCandidate> = {}): RemoteCandidate {
+  return { target: "box-agent", hostName: "100.64.0.7", user: "agent", online: true, added: false, ...overrides };
+}
+
+export function makeRemoteContainer(overrides: Partial<RemoteContainer> = {}): RemoteContainer {
+  return {
+    id: "3f2a",
+    name: "db",
+    image: "postgres:18",
+    state: "running",
+    status: "Up 9 days (healthy)",
+    ports: [],
+    ...overrides,
+  };
+}
+
+/** One Node service on :3000, published at `makeRemoteAddress()`. */
+export function makeRemoteProject(overrides: Partial<RemoteProject> = {}): RemoteProject {
+  return {
+    id: "/srv/web",
+    name: "web",
+    rootPath: "/srv/web",
+    status: "running",
+    ports: [3000],
+    url: "https://box.tail1234.ts.net",
+    processes: [{ pid: 812, name: "node", service: "web.service", memoryBytes: 120 * 1024 * 1024 }],
+    containers: [],
+    memoryBytes: 120 * 1024 * 1024,
+    ...overrides,
+  };
+}
+
+export function makeRemotePort(overrides: Partial<RemotePort> = {}): RemotePort {
+  const port = overrides.port ?? 3000;
+  return { id: `tcp:${port}`, port, addresses: ["127.0.0.1"], owner: "node", projectId: "/srv/web", ...overrides };
+}
+
+/** A tailnet address that leads to :3000. */
+export function makeRemoteAddress(overrides: Partial<RemoteAddress> = {}): RemoteAddress {
+  return {
+    id: "serve:443:/",
+    url: "https://box.tail1234.ts.net",
+    reach: "tailnet",
+    service: "http://127.0.0.1:3000",
+    localPort: 3000,
+    listening: true,
+    projectId: "/srv/web",
+    ...overrides,
+  };
+}
+
+/** A server with the one project, its port and its address. */
+export function makeRemoteSnapshot(overrides: Partial<RemoteSnapshot> = {}): RemoteSnapshot {
+  return {
+    remoteId: 1,
+    hostName: "box",
+    projects: [makeRemoteProject()],
+    ports: [makeRemotePort()],
+    addresses: [makeRemoteAddress()],
+    notes: [],
+    checkedAt: FIXTURE_NOW,
     ...overrides,
   };
 }

@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
+import { usePolling } from "@/hooks/use-polling";
 import { toErrorPayload } from "@/lib/errors";
 import { refreshTunnels } from "@/lib/tauri";
 import type { ErrorPayload } from "@/types";
-import { usePolling } from "./use-polling";
 
 const REFRESH_MS = 30_000;
 

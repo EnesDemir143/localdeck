@@ -4,14 +4,15 @@
 
 One window, two panes:
 
-- the **sidebar** is always there: every project, then the places that are not a project (Ports, Tunnels, Activity, Settings);
+- the **sidebar** is always there: the device, its projects, then the places that are not a project (Ports, Tunnels, Activity, Settings);
 - the **page** beside it shows the selected project or place.
 
-LocalDeck opens on the first running project. There is no separate projects page and no top-level Processes page.
+LocalDeck opens on this machine, on the first running project. There is no separate projects page and no top-level Processes page.
 
 ## Sidebar
 
 ```text
+This Mac                    ⌄
 Search                     ⌘K
 
 Running                     +
@@ -42,6 +43,24 @@ Show:
 Everything else belongs to the project's page: no metrics, process lists or raw commands in the sidebar. Pinned projects come first in their group.
 
 A right click on a row offers what can be done with that project right now: open it, start, restart or stop it, pin, ignore or forget it.
+
+### Device switcher
+
+The button on top names the device the window is about: This Mac (This computer on Linux), or a remote. Its menu lists this machine and every remote, then `Add remote…` and, on a remote, `Remove <name>…`, which asks first and only forgets it in LocalDeck. Switching opens the device's first project and clears the search. The page decides the device; Settings belong to none and keep the last one.
+
+On a remote the sidebar lists its projects, running and partial, then Ports, Tunnels with the number of addresses that work, and Settings. Activity, adding a project and the right-click menu are about this machine and are not there. Search finds projects by name, path and port.
+
+## Remotes
+
+A remote is a server read over the user's own `ssh`. Its pages look like the local ones and only read.
+
+- **Project**: status and server, path, memory and processes; its addresses with who can open them; containers; processes. A port that isn't published reads "Not reachable from here".
+- **Ports**: port, project, owner and listening addresses, with a search.
+- **Tunnels**: every published address and where it leads. One that leads nowhere says so and can only be copied.
+
+A remote is read when it is chosen, every 30 seconds while the window can be seen, and on Refresh. When that fails the last facts stay, with their age and the reason. Without any, the page shows the reason, the command that helps where there is one, and Retry.
+
+**Add remote** lists the hosts of the user's SSH config, online ones first, and has a field for `user@host`. It connects once and then opens the remote. Cancelling doesn't undo a connection on its way: if it succeeds, the remote is in the switcher.
 
 ## Project detail
 
@@ -201,7 +220,11 @@ Stop PUQ
 Open localhost:3000
 Reveal process on :5173
 Open Anılarım in Cursor
+Switch to box
+Add remote…
 ```
+
+On a remote it offers that remote's pages, projects and addresses instead of this machine's.
 
 A separate OS-global shortcut is optional.
 
@@ -210,7 +233,7 @@ A separate OS-global shortcut is optional.
 ```text
 ⌘K        command palette
 ⌘F        search: the sidebar, or the ports while they are open
-⌘1 – ⌘9   the first nine projects, as listed
+⌘1 – ⌘9   the first nine projects of the device, as listed
 ↑ ↓       the row above or below in the sidebar
 ⌘,        Settings
 ```

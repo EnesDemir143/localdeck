@@ -132,6 +132,30 @@ An icon-only button needs both `aria-label` and `title`.
   meets it. Known gaps: white on `primary` (4.4 light, 3.7 dark), and `warning` (4.1) and `success`
   (4.4) on the light sidebar. Contrast over macOS glass depends on what is behind it; check by eye.
 
+## Remotes
+
+How another machine follows the rules above. What it does is in
+`docs/superpowers/specs/2027-01-01-remotes-design.md`.
+
+- **The device switcher** is a `ghost` button as wide as the sidebar, above the search: device icon, name,
+  chevron. Its menu checks the current device. A target stands under a name only when two names are equal.
+- **Every page names its server**: a project says `on box` beside its status, a list says `10 ports on box`.
+- **The same rows as at home, without local actions.** Refresh is the only thing to do besides Open and Copy.
+  A project has a plain folder, or a container when it has no folder: its own icon stays on the server.
+- **Addresses** are always published ones, never `localhost`, with their reach in words.
+
+| Something listens behind it | Dot | Text | Open |
+| --- | --- | --- | --- |
+| Yes | `live` | Active | yes |
+| No | `partial` | Nothing is listening on :11470 | no |
+| Can't be told | hollow | Not known if something is listening | yes |
+
+- A port without an address reads "Not reachable from here", one without an owner "Owner not visible".
+- The first look says `Connecting to box…`. Later ones are quiet unless the user asked.
+- A failed look keeps the facts, and says above them why and how old they are. Without any facts the reason takes
+  the page, with Retry. Where a command helps, it is shown with a `CopyButton`.
+- What could not be read stands below the lists, in `text-xs` and `muted-foreground`.
+
 ## Tunnels
 
 How sharing a port follows the rules above. What it does is in

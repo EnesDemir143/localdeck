@@ -3,32 +3,64 @@ import type { ComponentType, KeyboardEvent } from "react";
 import { Link, useLocation } from "react-router";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { DeviceSwitcher } from "@/features/remotes/device-switcher";
+import { remotePath } from "@/features/remotes/remote-model";
+import { useDeviceId } from "@/features/remotes/use-device";
 import { isLive } from "@/features/tunnels/tunnel-model";
 import { usePlatform } from "@/hooks/use-platform";
 import { shortcutLabel } from "@/lib/platform";
 import { getLimitedAccessReasons } from "@/lib/scanner";
 import { cn } from "@/lib/utils";
+import { selectRemoteAddresses, useRemoteStore } from "@/stores/remote-store";
 import { selectTunnels, useRuntimeStore } from "@/stores/runtime-store";
 import { useUiStore } from "@/stores/ui-store";
 import { ITEM, ON_ACCENT } from "./sidebar-item";
 import { SidebarProjects } from "./sidebar-projects";
+import { SidebarRemote } from "./sidebar-remote";
 
-/** How many tunnels are up right now; nothing when there are none. */
-function LiveTunnels() {
-  const count = useRuntimeStore((state) => selectTunnels(state).filter(isLive).length);
+/** Nothing when there are none. */
+function Count({ count, of }: { count: number; of: string }) {
   if (count === 0) return null;
   return (
     <span className={cn("ml-auto text-xs text-muted-foreground tabular-nums", ON_ACCENT)}>
       {count}
-      <span className="sr-only"> running</span>
+      <span className="sr-only"> {of}</span>
     </span>
   );
 }
 
-const PLACES: readonly { to: string; label: string; icon: LucideIcon; Note?: ComponentType }[] = [
+/** How many tunnels are up right now. */
+const LiveTunnels = () => (
+  <Count count={useRuntimeStore((state) => selectTunnels(state).filter(isLive).length)} of="running" />
+);
+
+/** How many of the remote's addresses are known to lead somewhere. */
+function WorkingAddresses() {
+  const remoteId = useDeviceId();
+  const count = useRemoteStore((state) =>
+    remoteId === null ? 0 : selectRemoteAddresses(remoteId)(state).filter(({ listening }) => listening).length,
+  );
+  return <Count count={count} of="working" />;
+}
+
+interface Place {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  Note?: ComponentType;
+}
+
+const PLACES: readonly Place[] = [
   { to: "/ports", label: "Ports", icon: Plug },
   { to: "/tunnels", label: "Tunnels", icon: Waypoints, Note: LiveTunnels },
   { to: "/activity", label: "Activity", icon: History },
+  { to: "/settings", label: "Settings", icon: Settings },
+];
+
+/** Activity is about this machine only. */
+const remotePlaces = (remoteId: number): readonly Place[] => [
+  { to: remotePath(remoteId, "/ports"), label: "Ports", icon: Plug },
+  { to: remotePath(remoteId, "/tunnels"), label: "Tunnels", icon: Waypoints, Note: WorkingAddresses },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -125,12 +157,13 @@ function LimitedAccess() {
 }
 
 /**
- * Every project at hand, and the few places that are not a project. The window's glass shows here.
+ * The device, every project at hand on it, and the few places that are not a project. The window's glass shows here.
  * The empty strip on top moves the window and, on macOS, holds its traffic lights
  * (`trafficLightPosition` in `tauri.macos.conf.json`).
  */
 export function Sidebar() {
   const { pathname } = useLocation();
+  const deviceId = useDeviceId();
   const ready = useRuntimeStore((state) => state.status === "ready");
   return (
     <nav
@@ -141,13 +174,16 @@ export function Sidebar() {
       onClick={(event) => (event.target as Element).closest("a")?.focus({ focusVisible: false })}
     >
       <div data-tauri-drag-region className="h-3 shrink-0 in-data-[platform=macos]:h-12" />
-      <div className="px-2.5 pb-3">
+      <div className="space-y-1.5 px-2.5 pb-3">
+        <DeviceSwitcher deviceId={deviceId} />
         <SidebarSearch />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2.5">{ready && <SidebarProjects />}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2.5">
+        {deviceId !== null ? <SidebarRemote key={deviceId} remoteId={deviceId} /> : ready && <SidebarProjects />}
+      </div>
       <ul className="space-y-px border-t px-2.5 py-2">
-        <LimitedAccess />
-        {PLACES.map(({ to, label, icon: Icon, Note }) => (
+        {deviceId === null && <LimitedAccess />}
+        {(deviceId === null ? PLACES : remotePlaces(deviceId)).map(({ to, label, icon: Icon, Note }) => (
           <li key={to}>
             <Link to={to} draggable={false} aria-current={pathname === to ? "page" : undefined} className={ITEM}>
               <Icon aria-hidden className={cn("mx-0.5 size-4 shrink-0 text-muted-foreground", ON_ACCENT)} />

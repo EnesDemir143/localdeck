@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
+import { usePolling } from "@/hooks/use-polling";
 import { describeError } from "@/lib/errors";
 import { getTunnelLog } from "@/lib/tauri";
 import type { TunnelLogLine } from "@/types";
-import { usePolling } from "./use-polling";
 
 const POLL_MS = 1000;
 

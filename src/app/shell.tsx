@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router";
+import { Outlet, useLocation, useMatch, useNavigate } from "react-router";
 import { CommandPalette } from "@/features/command-palette/CommandPalette";
+import { AddRemoteDialog } from "@/features/remotes/add-remote-dialog";
+import { DeviceWatcher } from "@/features/remotes/use-device";
 import { ErrorState } from "@/components/shared/error-state";
 import { LimitedAccessBanner } from "@/components/shared/limited-access-banner";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -53,6 +55,7 @@ export function Shell() {
   const status = useRuntimeStore((state) => state.status);
   const error = useRuntimeStore((state) => state.error);
   const retry = useRetryBootstrap();
+  const onRemote = useMatch("/remotes/*") !== null;
 
   return (
     <div className="flex h-full min-h-0">
@@ -66,7 +69,8 @@ export function Shell() {
             {status === "error" && error && <ErrorState error={error} onRetry={retry} retryLabel="Retry" />}
             {status === "ready" && (
               <>
-                <LimitedAccessBanner />
+                {/* It is about this machine. */}
+                {!onRemote && <LimitedAccessBanner />}
                 <Outlet />
               </>
             )}
@@ -74,6 +78,8 @@ export function Shell() {
         </main>
       </div>
       <CommandPalette />
+      <AddRemoteDialog />
+      <DeviceWatcher />
     </div>
   );
 }

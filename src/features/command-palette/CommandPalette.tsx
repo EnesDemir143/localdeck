@@ -10,9 +10,12 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { thisDevice } from "@/features/remotes/remote-model";
+import { useDeviceId } from "@/features/remotes/use-device";
 import { usePlatform } from "@/hooks/use-platform";
 import { shortcutLabel } from "@/lib/platform";
 import { listEditors } from "@/lib/tauri";
+import { selectRemoteSnapshot, useRemoteStore } from "@/stores/remote-store";
 import {
   selectPorts,
   selectSettings,
@@ -21,7 +24,7 @@ import {
   useRuntimeStore,
 } from "@/stores/runtime-store";
 import { useUiStore } from "@/stores/ui-store";
-import type { EditorInfo, PortInfo } from "@/types";
+import type { EditorInfo, PortInfo, Remote } from "@/types";
 import {
   buildPaletteItems,
   filterPaletteItems,
@@ -30,6 +33,9 @@ import {
   type PaletteContext,
   type PaletteItem,
 } from "./palette-items";
+import { deviceItems, remoteItems } from "./remote-items";
+
+const NO_REMOTES: readonly Remote[] = [];
 
 function PaletteBody({
   editors,
@@ -42,6 +48,10 @@ function PaletteBody({
   const ports = useRuntimeStore(selectPorts);
   const tunnels = useRuntimeStore(selectTunnels);
   const defaultEditorId = useRuntimeStore((state) => selectSettings(state)?.preferredEditor ?? null);
+  const deviceId = useDeviceId();
+  const remotes = useRemoteStore((state) => state.remotes ?? NO_REMOTES);
+  const remoteSnapshot = useRemoteStore(selectRemoteSnapshot(deviceId));
+  const setAddOpen = useRemoteStore((state) => state.setAddOpen);
   const platform = usePlatform();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
@@ -60,10 +70,20 @@ function PaletteBody({
     [navigate],
   );
   const items = useMemo(
-    () => buildPaletteItems({ projects, ports, tunnels, editors, defaultEditorId }, context),
-    [projects, ports, tunnels, editors, defaultEditorId, context],
+    () =>
+      deviceId === null
+        ? buildPaletteItems({ projects, ports, tunnels, editors, defaultEditorId }, context)
+        : remoteItems(deviceId, remoteSnapshot, context.navigate),
+    [deviceId, remoteSnapshot, projects, ports, tunnels, editors, defaultEditorId, context],
   );
-  const matches = useMemo(() => filterPaletteItems(items, ports, query), [items, ports, query]);
+  const devices = useMemo(
+    () => deviceItems(deviceId, remotes, thisDevice(platform), context.navigate, () => setAddOpen(true)),
+    [deviceId, remotes, platform, context, setAddOpen],
+  );
+  const matches = useMemo(
+    () => filterPaletteItems([...items, ...devices], ports, query),
+    [items, devices, ports, query],
+  );
 
   return (
     // Filtering is ours (project-aware, port-aware); cmdk only handles keyboard + selection.

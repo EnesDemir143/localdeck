@@ -10,6 +10,7 @@ import {
   listenOpenProject,
   listenRuntimeUpdates,
 } from "@/lib/tauri";
+import { useRemoteStore } from "@/stores/remote-store";
 import { useRuntimeStore } from "@/stores/runtime-store";
 import { useUiStore } from "@/stores/ui-store";
 
@@ -39,6 +40,8 @@ export function useRuntimeBootstrap(onOpenRoute: (route: string) => void): {
 
     const store = useRuntimeStore.getState();
     store.setLoading();
+    // Nothing waits for it: without the remotes, this machine still works.
+    void useRemoteStore.getState().load();
 
     void (async () => {
       try {
