@@ -8,6 +8,7 @@ import { runAction } from "@/lib/actions";
 import { formatRelative } from "@/lib/format";
 import { openAccessSettings } from "@/lib/tauri";
 import type { DomainCheck } from "@/types";
+import { reportStoppedWaiting } from "./share-failure";
 import { ShareProblem, useAttempt } from "./share-problem";
 import { useDomainCheck } from "./use-domain-check";
 
@@ -40,17 +41,20 @@ export function DomainProtection({
   onBusyChange,
   onBack,
   onShare,
+  signal,
 }: {
   firstCheck: DomainCheck;
   busy: boolean;
   onBusyChange: (busy: boolean) => void;
   onBack: () => void;
+  /** Aborted when waiting stops; the task decides what may still finish. */
+  signal: AbortSignal;
   /** Rejects with what to show here. */
-  onShare: () => Promise<void>;
+  onShare: (signal: AbortSignal) => Promise<void>;
 }) {
   const { hostName } = firstCheck;
   const { isProtected, reason, checkedAt, asked, checkNow } = useDomainCheck(firstCheck);
-  const { error, attempt } = useAttempt(onBusyChange);
+  const { error, attempt, stopWaiting } = useAttempt(onBusyChange, signal);
   const title = useRef<HTMLHeadingElement>(null);
   const statusId = useId();
   // The button that led here is gone, and the title says what this is about.
@@ -111,9 +115,24 @@ export function DomainProtection({
       </div>
 
       {error && <ShareProblem error={error} />}
+      {busy && (
+        <p className="text-xs text-muted-foreground">
+          You can stop waiting now. What was already sent may still finish.
+        </p>
+      )}
 
       <DialogFooter>
-        <Button type="button" variant="outline" disabled={busy} onClick={onBack}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            if (busy) {
+              stopWaiting();
+              reportStoppedWaiting(`Sharing ${hostName}`);
+            }
+            onBack();
+          }}
+        >
           Back
         </Button>
         <Button type="button" variant="outline" disabled={busy} onClick={checkNow}>

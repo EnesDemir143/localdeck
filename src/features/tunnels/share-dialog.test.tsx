@@ -183,20 +183,68 @@ describe("failures", () => {
     expect(screen.getByRole("button", { name: "Share with invited emails" })).toBeEnabled();
   });
 
-  test("while it starts it can't be sent twice or closed", async () => {
+  test("while it starts it can't be sent twice, and Cancel stops waiting and says it may still finish", async () => {
     let finish = (_id: string) => {};
     backend.handle("share_port", () => new Promise<string>((resolve) => (finish = resolve)));
     const { user } = await open();
     await user.click(screen.getByRole("button", { name: "Share on tailnet" }));
     const starting = screen.getByRole("button", { name: "Starting…" });
     expect(starting).toBeDisabled();
+    expect(screen.getByText(/What was already sent may still finish/)).toBeInTheDocument();
     await user.click(starting);
     await user.click(radio(/Serve/));
-    await user.keyboard("{Enter}{Escape}");
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(requests()).toHaveLength(1);
-    await act(async () => finish("share:1"));
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(cancel).toBeEnabled();
+    await user.click(cancel);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findByText("Stopped waiting")).toBeInTheDocument();
+    expect(screen.getByText(/Sharing :3000: what was already sent may still finish\./)).toBeInTheDocument();
+    expect(backend.callsTo("refresh_tunnels")).toHaveLength(1);
+
+    await act(async () => finish("share:1"));
+    await waitFor(() => expect(backend.callsTo("refresh_tunnels")).toHaveLength(2));
+    // What it started is still watched for failure.
+    update({ tunnels: [makeTunnel({ status: "failed", error: "The port is already in use." })] });
+    expect(await screen.findByText("Couldn't share :3000")).toBeInTheDocument();
+  });
+
+  test("Escape stops waiting too, and a failure that arrives afterwards is reported", async () => {
+    let refuse = (_failure: unknown) => {};
+    backend.handle("share_port", () => new Promise<string>((_, reject) => (refuse = reject)));
+    const { user } = await open();
+    await user.click(screen.getByRole("button", { name: "Share on tailnet" }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findByText("Stopped waiting")).toBeInTheDocument();
+    expect(backend.callsTo("refresh_tunnels")).toHaveLength(1);
+
+    await act(async () => refuse({ code: "TOOL_UNAVAILABLE", message: "Tailscale stopped." }));
+    expect(await screen.findByText(/Share :3000: Tailscale stopped\./)).toBeInTheDocument();
+    await waitFor(() => expect(backend.callsTo("refresh_tunnels")).toHaveLength(2));
+  });
+
+  test("a stopped request settling later doesn't close or reset a reopened dialog", async () => {
+    const pending: { resolve: (id: string) => void; reject: (failure: unknown) => void }[] = [];
+    backend.handle("share_port", () => new Promise<string>((resolve, reject) => pending.push({ resolve, reject })));
+    const { user } = await open();
+    await user.click(screen.getByRole("button", { name: "Share on tailnet" }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^Share…/ }));
+    await user.click(screen.getByRole("button", { name: "Share on tailnet" }));
+    expect(screen.getByRole("dialog", { name: "Share :3000" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
+
+    await act(async () => pending[0].reject({ code: "INTERNAL", message: "first failed" }));
+    expect(screen.getByRole("dialog", { name: "Share :3000" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
+    expect(await screen.findByText(/Share :3000: first failed/)).toBeInTheDocument();
+    expect(requests()).toHaveLength(2);
+
+    await act(async () => pending[1].resolve("share:2"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   test("a share that fails after the dialog closed is reported, with a way to the Tunnels page", async () => {

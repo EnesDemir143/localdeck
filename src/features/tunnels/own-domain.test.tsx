@@ -52,7 +52,7 @@ afterEach(async () => {
 
 async function openDialog(tunnels: Partial<TunnelOverview> = {}, stack: StackTag[] = []) {
   jest.useFakeTimers();
-  renderWithProviders(<ShareDialog port={port} />, { snapshot: snapshot(tunnels, stack) });
+  renderWithProviders(<ShareDialog port={port} />, { snapshot: snapshot(tunnels, stack), toaster: true });
   fireEvent.click(button("Share… :3000"));
   await pass();
   fireEvent.click(radio(/Your own domain/));
@@ -229,6 +229,54 @@ describe("the protection step", () => {
   });
 });
 
+describe("stopping the wait", () => {
+  test("closing while the address is prepared stops before sharing, and refreshes", async () => {
+    let finish = (_check: DomainCheck) => {};
+    backend.handle("prepare_domain", () => new Promise<DomainCheck>((resolve) => (finish = resolve)));
+    await openDialog();
+    enter(HOST);
+    fireEvent.click(button("Continue"));
+    await pass();
+    expect(button("Preparing…")).toBeDisabled();
+    expect(screen.getByText(/What was already sent may still finish/)).toBeInTheDocument();
+    expect(button("Cancel")).toBeEnabled();
+
+    fireEvent.click(button("Cancel"));
+    await pass();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText("Stopped waiting")).toBeInTheDocument();
+    const looks = backend.callsTo("refresh_tunnels").length;
+    await act(async () => finish(answer()));
+    await pass();
+    expect(shares()).toEqual([]);
+    expect(backend.callsTo("refresh_tunnels")).toHaveLength(looks + 1);
+  });
+
+  test("Back while a protected share starts stops waiting, keeps the form, and refreshes on settlement", async () => {
+    const shareWait: { finish?: (id: string) => void } = {};
+    backend.handle("share_on_domain", () => new Promise<string>((resolve) => (shareWait.finish = resolve)));
+    await openProtection();
+    backend.reply("check_domain", answer({ protected: true, message: null }));
+    await pass(5000);
+    fireEvent.click(button("Share with allowed people"));
+    await pass();
+    expect(button("Starting…")).toBeDisabled();
+    expect(screen.getAllByText(/What was already sent may still finish/).length).toBeGreaterThan(0);
+
+    fireEvent.click(button("Back"));
+    await pass();
+    expect(screen.getByRole("dialog", { name: "Share :3000" })).toBeInTheDocument();
+    expect(screen.getByText("Stopped waiting")).toBeInTheDocument();
+    expect(button("Continue")).toBeEnabled();
+    const looks = backend.callsTo("refresh_tunnels").length;
+
+    await act(async () => shareWait.finish?.("named:1"));
+    await pass();
+    expect(screen.getByRole("dialog", { name: "Share :3000" })).toBeInTheDocument();
+    expect(backend.callsTo("refresh_tunnels")).toHaveLength(looks + 1);
+  });
+});
+
 describe("signing in", () => {
   const show = (tunnels: Partial<TunnelOverview>) =>
     act(() => useRuntimeStore.getState().setSnapshot(snapshot(tunnels)));
@@ -260,5 +308,22 @@ describe("signing in", () => {
     fireEvent.click(button("Cancel signing in to Tailscale"));
     await act(async () => finish());
     expect(backend.callsTo("cancel_sign_in")).toEqual([]);
+  });
+
+  test("closing the dialog leaves a waiting sign-in alone; its own Cancel stops it", async () => {
+    backend.reply("cancel_sign_in", undefined);
+    const tailscale = makeTool({ state: "notReady", message: "Tailscale is signed out.", signIn: "waiting" });
+    await openDialog({ tailscale });
+    expect(screen.getByText("Waiting for Tailscale in your browser…")).toBeInTheDocument();
+    fireEvent.click(button("Close"));
+    await pass();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(backend.callsTo("cancel_sign_in")).toEqual([]);
+
+    fireEvent.click(button("Share… :3000"));
+    await pass();
+    fireEvent.click(button("Cancel signing in to Tailscale"));
+    await pass();
+    expect(backend.callsTo("cancel_sign_in")).toEqual([{ tool: "tailscale" }]);
   });
 });

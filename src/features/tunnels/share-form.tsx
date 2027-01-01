@@ -33,6 +33,7 @@ export function ShareForm({
   onBusyChange,
   onCancel,
   onShare,
+  signal,
 }: {
   groups: readonly ShareGroup[];
   tools: ShareTools | null;
@@ -49,8 +50,10 @@ export function ShareForm({
   busy: boolean;
   onBusyChange: (busy: boolean) => void;
   onCancel: () => void;
+  /** Aborted when waiting stops; the task decides what may still finish. */
+  signal: AbortSignal;
   /** Rejects with what to show here. */
-  onShare: (choice: ShareChoice) => Promise<void>;
+  onShare: (choice: ShareChoice, signal: AbortSignal) => Promise<void>;
 }) {
   const platform = usePlatform();
   const [provider, setProvider] = useState<TunnelProvider | null>(null);
@@ -58,7 +61,7 @@ export function ShareForm({
   const [domain, setDomain] = useState<DomainOptions>({ address: "", allowedOnly: true });
   /** The chosen way lacks its emails or its address. */
   const [incomplete, setIncomplete] = useState(false);
-  const { error, attempt, clearError } = useAttempt(onBusyChange);
+  const { error, attempt, clearError } = useAttempt(onBusyChange, signal);
   const emailsRef = useRef<HTMLTextAreaElement>(null);
   const addressRef = useRef<HTMLInputElement>(null);
 
@@ -92,13 +95,16 @@ export function ShareForm({
       addressRef.current?.focus();
       return;
     }
-    await attempt(() =>
-      onShare({
-        provider,
-        allowedEmails,
-        localHostHeader: (isQuick || isDomain) && quick.localHostHeader,
-        domain: isDomain ? { address, protected: domain.allowedOnly } : null,
-      }),
+    await attempt((waitSignal) =>
+      onShare(
+        {
+          provider,
+          allowedEmails,
+          localHostHeader: (isQuick || isDomain) && quick.localHostHeader,
+          domain: isDomain ? { address, protected: domain.allowedOnly } : null,
+        },
+        waitSignal,
+      ),
     );
   };
 
@@ -160,12 +166,17 @@ export function ShareForm({
       <div aria-live="polite" className="space-y-1 empty:hidden">
         {consequence && <p>{consequence.text}</p>}
         {note && <p className="text-xs text-muted-foreground">{note}</p>}
+        {busy && (
+          <p className="text-xs text-muted-foreground">
+            You can stop waiting now. What was already sent may still finish.
+          </p>
+        )}
       </div>
 
       {problem && <ShareProblem error={problem} server={server} />}
 
       <DialogFooter>
-        <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
+        <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
         <Button type="submit" disabled={!ready || busy}>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { describeError, toErrorPayload } from "@/lib/errors";
 import type { ErrorPayload } from "@/types";
@@ -28,19 +28,55 @@ export function ShareProblem({ error, server = null }: { error: ErrorPayload; se
   );
 }
 
-/** Runs one attempt at a time and keeps why the last one failed. */
-export function useAttempt(onBusyChange: (busy: boolean) => void) {
+/**
+ * Runs one attempt at a time and keeps why the last one failed. `signal` is the dialog's: when it
+ * aborts, or `stopWaiting` is called, the task is told waiting stopped and may still finish.
+ */
+export function useAttempt(onBusyChange: (busy: boolean) => void, signal: AbortSignal) {
   const [error, setError] = useState<ErrorPayload | null>(null);
-  const attempt = async (task: () => Promise<void>): Promise<void> => {
-    onBusyChange(true);
+  const current = useRef<AbortController | null>(null);
+  const busyChange = useRef(onBusyChange);
+  busyChange.current = onBusyChange;
+
+  const stopWaiting = useCallback(() => {
+    const controller = current.current;
+    if (controller === null) return;
+    current.current = null;
+    controller.abort();
+    busyChange.current(false);
+  }, []);
+
+  useEffect(() => {
+    const stop = () => {
+      const controller = current.current;
+      current.current = null;
+      controller?.abort();
+    };
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
+    return () => {
+      signal.removeEventListener("abort", stop);
+      stop();
+    };
+  }, [signal]);
+
+  const attempt = useCallback(async (task: (signal: AbortSignal) => Promise<void>): Promise<void> => {
+    if (current.current !== null) return;
+    const controller = new AbortController();
+    current.current = controller;
+    busyChange.current(true);
     setError(null);
     try {
-      await task();
+      await task(controller.signal);
     } catch (failure) {
-      setError(toErrorPayload(failure));
+      if (!controller.signal.aborted) setError(toErrorPayload(failure));
     } finally {
-      onBusyChange(false);
+      if (current.current === controller) {
+        current.current = null;
+        busyChange.current(false);
+      }
     }
-  };
-  return { error, attempt, clearError: () => setError(null) };
+  }, []);
+
+  return { error, attempt, stopWaiting, clearError: () => setError(null) };
 }

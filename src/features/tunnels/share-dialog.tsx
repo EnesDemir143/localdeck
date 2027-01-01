@@ -8,12 +8,12 @@ import { selectProjectById, selectTunnelOverview, selectTunnels, useRuntimeStore
 import type { DomainCheck, ErrorPayload, PortInfo, TunnelProvider } from "@/types";
 import { DomainProtection } from "./domain-protection";
 import { focusChosen, ShareDialogFrame, type ShareDialogControls } from "./share-dialog-frame";
-import { reportShareFailure } from "./share-failure";
+import { reportShareFailure, reportStoppedFailure } from "./share-failure";
 import { ShareForm, type ShareChoice } from "./share-form";
 import { checksHostNames, lastShare, LOCAL_GROUPS, preselect } from "./share-options";
 import { ownAddresses } from "./tunnel-model";
 
-function PortShare({ port, busy, onBusyChange, close }: { port: PortInfo } & ShareDialogControls) {
+function PortShare({ port, busy, onBusyChange, close, cancel, signal }: { port: PortInfo } & ShareDialogControls) {
   const navigate = useNavigate();
   const overview = useRuntimeStore(selectTunnelOverview);
   const tunnels = useRuntimeStore(selectTunnels);
@@ -27,26 +27,72 @@ function PortShare({ port, busy, onBusyChange, close }: { port: PortInfo } & Sha
     refreshTunnels(false).catch((failure: unknown) => setLoadError(toErrorPayload(failure)));
   }, []);
 
+  const title = `Couldn't share :${port.port}`;
+  const showTunnels = () => void navigate("/tunnels");
+  const refreshResult = () => {
+    void refreshTunnels(false).catch(() => undefined);
+  };
+  const reportStopped = (failure: unknown) => {
+    refreshResult();
+    reportStoppedFailure(failure, `Share :${port.port}`);
+  };
+
   const started = (provider: TunnelProvider, tunnelId: string) => {
     lastShare.provider = provider;
-    reportShareFailure(tunnelId, `Couldn't share :${port.port}`, () => void navigate("/tunnels"));
+    reportShareFailure(tunnelId, title, showTunnels);
     close();
   };
 
-  const shareDomain = async (hostName: string, isProtected: boolean, localHostHeader: boolean) =>
-    started(
-      "cloudflareNamed",
-      await shareOnDomain({ portId: port.id, hostName, protected: isProtected, localHostHeader }),
-    );
+  const settled = (provider: TunnelProvider, tunnelId: string, waitSignal: AbortSignal) => {
+    if (!waitSignal.aborted) return started(provider, tunnelId);
+    lastShare.provider = provider;
+    reportShareFailure(tunnelId, title, showTunnels);
+    refreshResult();
+  };
 
-  const share = async ({ provider, allowedEmails, localHostHeader, domain }: ShareChoice) => {
+  const shareDomain = async (
+    hostName: string,
+    isProtected: boolean,
+    localHostHeader: boolean,
+    waitSignal: AbortSignal,
+  ) => {
+    try {
+      const tunnelId = await shareOnDomain({ portId: port.id, hostName, protected: isProtected, localHostHeader });
+      settled("cloudflareNamed", tunnelId, waitSignal);
+    } catch (failure) {
+      if (!waitSignal.aborted) throw failure;
+      reportStopped(failure);
+    }
+  };
+
+  const share = async (
+    { provider, allowedEmails, localHostHeader, domain }: ShareChoice,
+    waitSignal: AbortSignal,
+  ) => {
     if (domain === null) {
-      started(provider, await sharePort({ portId: port.id, provider, allowedEmails, localHostHeader }));
+      try {
+        const tunnelId = await sharePort({ portId: port.id, provider, allowedEmails, localHostHeader });
+        settled(provider, tunnelId, waitSignal);
+      } catch (failure) {
+        if (!waitSignal.aborted) throw failure;
+        reportStopped(failure);
+      }
       return;
     }
-    const check = await prepareDomain(domain.address);
+    let check: DomainCheck;
+    try {
+      check = await prepareDomain(domain.address);
+    } catch (failure) {
+      if (!waitSignal.aborted) throw failure;
+      reportStopped(failure);
+      return;
+    }
+    if (waitSignal.aborted) {
+      refreshResult();
+      return;
+    }
     if (domain.protected && !check.protected) setReserved({ check, localHostHeader });
-    else await shareDomain(check.hostName, domain.protected, localHostHeader);
+    else await shareDomain(check.hostName, domain.protected, localHostHeader, waitSignal);
   };
 
   return (
@@ -70,7 +116,8 @@ function PortShare({ port, busy, onBusyChange, close }: { port: PortInfo } & Sha
           loadError={loadError}
           busy={busy}
           onBusyChange={onBusyChange}
-          onCancel={close}
+          onCancel={cancel}
+          signal={signal}
           onShare={share}
         />
       </div>
@@ -79,11 +126,12 @@ function PortShare({ port, busy, onBusyChange, close }: { port: PortInfo } & Sha
           firstCheck={reserved.check}
           busy={busy}
           onBusyChange={onBusyChange}
+          signal={signal}
           onBack={() => {
             flushSync(() => setReserved(null));
             focusChosen(form.current);
           }}
-          onShare={() => shareDomain(reserved.check.hostName, true, reserved.localHostHeader)}
+          onShare={(waitSignal) => shareDomain(reserved.check.hostName, true, reserved.localHostHeader, waitSignal)}
         />
       )}
     </>

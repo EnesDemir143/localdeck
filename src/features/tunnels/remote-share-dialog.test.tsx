@@ -146,6 +146,58 @@ describe("failures", () => {
     expect(radio(/Serve/)).toBeChecked();
   });
 
+  test("Cancel stops waiting, says the share may still finish, and reads the server when it settles", async () => {
+    let finish = (_id: string) => {};
+    backend.handle("share_remote_port", () => new Promise<string>((resolve) => (finish = resolve)));
+    const { user } = await open();
+    await user.click(radio(/Serve/));
+    await user.click(screen.getByRole("button", { name: "Share on tailnet" }));
+    expect(screen.getByText(/What was already sent may still finish/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findByText("Stopped waiting")).toBeInTheDocument();
+    expect(useRemoteStore.getState().asks).toBe(0);
+
+    await act(async () => finish("serve:443:/"));
+    expect(useRemoteStore.getState().asks).toBe(1);
+  });
+
+  test("Escape stops waiting, and a failure afterwards is reported and refreshes", async () => {
+    let refuse = (_failure: unknown) => {};
+    backend.handle("share_remote_port", () => new Promise<string>((_, reject) => (refuse = reject)));
+    const { user } = await open();
+    await user.click(screen.getByRole("button", { name: "Open on this Mac" }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findByText("Stopped waiting")).toBeInTheDocument();
+
+    await act(async () => refuse({ code: "REMOTE_UNAVAILABLE", message: "The server didn't answer." }));
+    expect(await screen.findByText(/Share :8080 on box: The server didn't answer\./)).toBeInTheDocument();
+    expect(useRemoteStore.getState().asks).toBe(1);
+  });
+
+  test("a stopped request settling later doesn't close or reset a reopened dialog", async () => {
+    const pending: { resolve: (id: string) => void }[] = [];
+    backend.handle("share_remote_port", () => new Promise<string>((resolve) => pending.push({ resolve })));
+    const { user } = await open();
+    await user.click(screen.getByRole("button", { name: "Open on this Mac" }));
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getByRole("button", { name: "Share… :8080" }));
+    await user.click(screen.getByRole("button", { name: "Open on this Mac" }));
+    expect(screen.getByRole("dialog", { name: "Share :8080 on box" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
+
+    await act(async () => pending[0].resolve("share:1"));
+    expect(screen.getByRole("dialog", { name: "Share :8080 on box" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Starting…" })).toBeDisabled();
+    expect(useRemoteStore.getState().asks).toBe(1);
+    expect(requests()).toHaveLength(2);
+
+    await act(async () => pending[1].resolve("share:2"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
   test("a forward that ends after the dialog closed is reported, with a way to where it is listed", async () => {
     const { user } = await open();
     await user.click(screen.getByRole("button", { name: "Open on this Mac" }));

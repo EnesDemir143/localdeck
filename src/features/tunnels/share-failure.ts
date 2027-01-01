@@ -1,5 +1,35 @@
 import { toast } from "sonner";
+import { copyToClipboard, runAction } from "@/lib/actions";
+import { describeError, toErrorPayload } from "@/lib/errors";
 import { selectTunnels, useRuntimeStore, type RuntimeState } from "@/stores/runtime-store";
+
+/** Long enough to read what happened after a wait was stopped. */
+const STOPPED_MS = 10_000;
+
+/** Waiting stopped; what was already sent may still finish. */
+export function reportStoppedWaiting(subject: string): void {
+  toast.warning("Stopped waiting", {
+    description: `${subject}: what was already sent may still finish.`,
+    duration: STOPPED_MS,
+  });
+}
+
+/** A failure that arrived after the dialog stopped showing it. */
+export function reportStoppedFailure(failure: unknown, subject: string): void {
+  const error = toErrorPayload(failure);
+  const { title, message } = describeError(error);
+  const command = error.context?.fixCommand;
+  toast.error(title, {
+    description: `${subject}: ${message}`,
+    duration: STOPPED_MS,
+    action: command
+      ? {
+          label: "Copy command",
+          onClick: () => void runAction("Copy command", () => copyToClipboard(command), { success: "Command copied" }),
+        }
+      : undefined,
+  });
+}
 
 /**
  * Follows a share that was just started until it is connected or gone, and reports it when it fails.

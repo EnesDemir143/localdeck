@@ -5,9 +5,9 @@ import { usePlatform } from "@/hooks/use-platform";
 import { shareRemotePort } from "@/lib/tauri";
 import { selectRemoteSnapshot, useRemoteStore } from "@/stores/remote-store";
 import { selectPorts, useRuntimeStore } from "@/stores/runtime-store";
-import type { Remote, RemotePort } from "@/types";
+import type { Remote, RemotePort, TunnelProvider } from "@/types";
 import { ShareDialogFrame, type ShareDialogControls } from "./share-dialog-frame";
-import { reportShareFailure } from "./share-failure";
+import { reportShareFailure, reportStoppedFailure } from "./share-failure";
 import { ShareForm, type ShareChoice } from "./share-form";
 import { FUNNEL, QUICK_TUNNEL, SERVE, type ShareGroup } from "./share-options";
 
@@ -43,6 +43,8 @@ function RemotePortShare({
   busy,
   onBusyChange,
   close,
+  cancel,
+  signal,
 }: { remote: Remote; port: RemotePort } & ShareDialogControls) {
   const navigate = useNavigate();
   const server = remote.alias ?? remote.name;
@@ -51,26 +53,43 @@ function RemotePortShare({
   const taken = useRuntimeStore((state) => selectPorts(state).some((local) => local.port === port.port));
   const device = thisDevice(usePlatform()).replace("This", "this");
 
-  const share = async ({ provider, allowedEmails, localHostHeader }: ShareChoice) => {
-    const id = await shareRemotePort(remote.id, {
-      portId: port.id,
-      provider,
-      allowedEmails,
-      localHostHeader,
-      localPort: null,
-    });
+  const titleOf = (provider: TunnelProvider) =>
+    provider === "sshForward"
+      ? `Couldn't open :${port.port} of ${server} on ${device}`
+      : `Couldn't share :${port.port} on ${server}`;
+  const pageOf = (provider: TunnelProvider) => (provider === "sshForward" ? "/tunnels" : remotePath(remote.id, "/tunnels"));
+  const watch = (provider: TunnelProvider, id: string) => {
     if (provider === "tailscaleServe" || provider === "tailscaleFunnel") {
       // It is up already, and only the server knows its address.
       askRefresh(remote.id);
     } else {
-      const forward = provider === "sshForward";
-      const title = forward
-        ? `Couldn't open :${port.port} of ${server} on ${device}`
-        : `Couldn't share :${port.port} on ${server}`;
-      const page = forward ? "/tunnels" : remotePath(remote.id, "/tunnels");
-      reportShareFailure(id, title, () => void navigate(page));
+      reportShareFailure(id, titleOf(provider), () => void navigate(pageOf(provider)));
     }
-    close();
+  };
+
+  const share = async ({ provider, allowedEmails, localHostHeader }: ShareChoice, waitSignal: AbortSignal) => {
+    try {
+      const id = await shareRemotePort(remote.id, {
+        portId: port.id,
+        provider,
+        allowedEmails,
+        localHostHeader,
+        localPort: null,
+      });
+      if (waitSignal.aborted) {
+        askRefresh(remote.id);
+        if (provider !== "tailscaleServe" && provider !== "tailscaleFunnel") {
+          reportShareFailure(id, titleOf(provider), () => void navigate(pageOf(provider)));
+        }
+        return;
+      }
+      watch(provider, id);
+      close();
+    } catch (failure) {
+      if (!waitSignal.aborted) throw failure;
+      askRefresh(remote.id);
+      reportStoppedFailure(failure, `Share :${port.port} on ${server}`);
+    }
   };
 
   return (
@@ -90,7 +109,8 @@ function RemotePortShare({
         server={server}
         busy={busy}
         onBusyChange={onBusyChange}
-        onCancel={close}
+        onCancel={cancel}
+        signal={signal}
         onShare={share}
       />
     </>
