@@ -24,6 +24,7 @@ import type {
   Settings,
   Tunnel,
   TunnelOverview,
+  UpdateStatus,
 } from "@/types";
 
 /** A fixed "now" (epoch ms) used by every default timestamp. */
@@ -316,6 +317,24 @@ export function makeSettings(overrides: Partial<Settings> = {}): Settings {
     notificationsEnabled: true,
     globalShortcut: null,
     agentAccess: "off",
+    checkForUpdates: true,
+    ...overrides,
+  };
+}
+
+/** 0.5.0 is out, and this copy of 0.4.0 can install it itself. */
+export function makeUpdateStatus(overrides: Partial<UpdateStatus> = {}): UpdateStatus {
+  return {
+    phase: "available",
+    install: "selfInstall",
+    currentVersion: "0.4.0",
+    version: "0.5.0",
+    notes: "Start and stop projects on your servers.",
+    skipped: false,
+    downloadedBytes: 0,
+    totalBytes: null,
+    lastCheckedAt: FIXTURE_NOW,
+    error: null,
     ...overrides,
   };
 }

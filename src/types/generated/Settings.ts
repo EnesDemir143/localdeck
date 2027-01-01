@@ -26,4 +26,8 @@ globalShortcut: string | null,
 /**
  * What coding agents may do through MCP.
  */
-agentAccess: AgentAccess, };
+agentAccess: AgentAccess, 
+/**
+ * Look for a new version of LocalDeck once a day.
+ */
+checkForUpdates: boolean, };

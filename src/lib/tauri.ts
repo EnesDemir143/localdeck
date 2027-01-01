@@ -25,6 +25,7 @@ import type {
   StopReport,
   TerminalInfo,
   TunnelLogLine,
+  UpdateStatus,
 } from "@/types";
 
 export { describeError, isErrorPayload, toErrorPayload } from "./errors";
@@ -38,6 +39,8 @@ export const OPEN_PALETTE_EVENT = "ui://open-palette";
 export const ACTION_FAILED_EVENT = "ui://action-failed";
 /** Emitted when the tray panel opens a page that isn't a project (payload: its route). */
 export const OPEN_PAGE_EVENT = "ui://open-page";
+/** Emitted whenever something about a new version changes (payload: `UpdateStatus`). */
+export const UPDATE_EVENT = "update://changed";
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
@@ -241,6 +244,24 @@ export const refreshRemote = (remoteId: number): Promise<RemoteSnapshot> => call
 export const openRemoteAddress = (remoteId: number, addressId: string): Promise<void> =>
   call("open_remote_address", { remoteId, addressId });
 
+/* ── Updates ───────────────────────────────────────────────────────────── */
+
+export const getUpdateStatus = (): Promise<UpdateStatus> => call("get_update_status");
+
+/** Asks GitHub now, whatever the interval. Being offline is a `failed` status, not an error. */
+export const checkForUpdates = (): Promise<UpdateStatus> => call("check_for_updates");
+
+/** Downloads and verifies the version the user accepted. Progress arrives as events. */
+export const downloadUpdate = (version: string): Promise<void> => call("download_update", { version });
+
+/** Installs what was downloaded and restarts LocalDeck. Doesn't return when it works. */
+export const restartToUpdate = (): Promise<void> => call("restart_to_update");
+
+export const skipUpdate = (version: string): Promise<UpdateStatus> => call("skip_update", { version });
+
+/** Opens the release on GitHub, for installations that can't replace themselves. */
+export const openUpdateRelease = (): Promise<void> => call("open_update_release");
+
 /* ── Windows (tray panel) ──────────────────────────────────────────────── */
 
 /** Brings the main window to the front, on `projectId`'s page when given. */
@@ -301,6 +322,13 @@ const isRoute = (payload: unknown): payload is string => typeof payload === "str
 /** The tray panel asked for a page. Resolves to the unlisten function. */
 export const listenOpenPage = (callback: (route: string) => void): Promise<UnlistenFn> =>
   subscribe(OPEN_PAGE_EVENT, isRoute, callback);
+
+const isUpdateStatus = (payload: unknown): payload is UpdateStatus =>
+  typeof payload === "object" && payload !== null && "phase" in payload && "currentVersion" in payload;
+
+/** Something about a new version changed. Resolves to the unlisten function. */
+export const listenUpdateStatus = (callback: (status: UpdateStatus) => void): Promise<UnlistenFn> =>
+  subscribe(UPDATE_EVENT, isUpdateStatus, callback);
 
 const isErrorEvent = (payload: unknown): payload is ErrorPayload => isErrorPayload(payload);
 

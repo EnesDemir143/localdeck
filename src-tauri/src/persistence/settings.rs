@@ -15,6 +15,7 @@ const KEY_PREFERRED_TERMINAL: &str = "preferredTerminal";
 const KEY_NOTIFICATIONS: &str = "notificationsEnabled";
 const KEY_GLOBAL_SHORTCUT: &str = "globalShortcut";
 const KEY_AGENT_ACCESS: &str = "agentAccess";
+const KEY_CHECK_FOR_UPDATES: &str = "checkForUpdates";
 
 /// Decode a stored value; a missing or invalid one yields `default`.
 fn decode<T: DeserializeOwned>(stored: &HashMap<String, String>, key: &str, default: T) -> T {
@@ -58,6 +59,7 @@ impl Database {
             ),
             global_shortcut: decode(&stored, KEY_GLOBAL_SHORTCUT, defaults.global_shortcut),
             agent_access: decode(&stored, KEY_AGENT_ACCESS, defaults.agent_access),
+            check_for_updates: decode(&stored, KEY_CHECK_FOR_UPDATES, defaults.check_for_updates),
         })
     }
 
@@ -75,6 +77,7 @@ impl Database {
             (KEY_NOTIFICATIONS, encode(&settings.notifications_enabled)?),
             (KEY_GLOBAL_SHORTCUT, encode(&settings.global_shortcut)?),
             (KEY_AGENT_ACCESS, encode(&settings.agent_access)?),
+            (KEY_CHECK_FOR_UPDATES, encode(&settings.check_for_updates)?),
         ];
         let tx = self.conn.transaction()?;
         {
@@ -115,6 +118,7 @@ mod tests {
             notifications_enabled: false,
             global_shortcut: Some("CommandOrControl+Shift+K".into()),
             agent_access: AgentAccess::Control,
+            check_for_updates: false,
         };
         {
             let mut db = Database::open(&path).unwrap();
@@ -135,7 +139,7 @@ mod tests {
             .conn
             .query_row("SELECT COUNT(*) FROM settings", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(rows, 8);
+        assert_eq!(rows, 9);
     }
 
     #[test]

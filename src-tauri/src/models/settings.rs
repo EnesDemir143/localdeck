@@ -28,6 +28,8 @@ pub struct Settings {
     pub global_shortcut: Option<String>,
     /// What coding agents may do through MCP.
     pub agent_access: AgentAccess,
+    /// Look for a new version of LocalDeck once a day.
+    pub check_for_updates: bool,
 }
 
 impl Default for Settings {
@@ -41,6 +43,7 @@ impl Default for Settings {
             notifications_enabled: true,
             global_shortcut: None,
             agent_access: AgentAccess::Off,
+            check_for_updates: true,
         }
     }
 }

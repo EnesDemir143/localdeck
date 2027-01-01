@@ -68,3 +68,6 @@ export type { TunnelReach } from "./generated/TunnelReach";
 export type { TunnelRoute } from "./generated/TunnelRoute";
 export type { TunnelStatus } from "./generated/TunnelStatus";
 export type { TunnelTool } from "./generated/TunnelTool";
+export type { UpdateInstall } from "./generated/UpdateInstall";
+export type { UpdatePhase } from "./generated/UpdatePhase";
+export type { UpdateStatus } from "./generated/UpdateStatus";

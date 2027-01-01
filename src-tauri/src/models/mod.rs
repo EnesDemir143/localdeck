@@ -15,6 +15,7 @@ mod settings;
 mod snapshot;
 mod transfer;
 mod tunnel;
+mod update;
 
 pub use action::{ProcessFailure, StopReport};
 pub use activity::{ActivityEvent, ActivityKind, ActivityMetadata};
@@ -38,6 +39,7 @@ pub use tunnel::{
     LogLevel, ShareRequest, ToolState, Tunnel, TunnelLogLine, TunnelOverview, TunnelProvider,
     TunnelReach, TunnelRoute, TunnelStatus, TunnelTool,
 };
+pub use update::{UpdateInstall, UpdatePhase, UpdateStatus};
 
 /// Database identity of a project (stable across restarts).
 pub type ProjectId = i64;
