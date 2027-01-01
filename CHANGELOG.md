@@ -4,6 +4,47 @@ All notable changes to LocalDeck are recorded here.
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-01
+
+See what runs on your servers, and let your coding agent ask LocalDeck.
+
+### What is new
+
+- **Remotes:** choose a device at the top of the sidebar. Add a Linux server from your SSH config and see its projects, Docker and Podman containers, ports and Tailscale addresses, and which addresses lead nowhere
+- **Agent access:** a built-in MCP server tells Claude Code and other agents which project is on which port, here and on your servers. If you allow it, they can also start, restart and stop projects on this machine. It is off until you turn it on in Settings
+- The output of projects started from LocalDeck is kept until their next start, so that an agent can read why one failed
+
+### Fixed
+
+- Two starts of a project at the same moment no longer run it twice
+- A restart right after a start no longer leaves the first instance running
+- A tunnel tool that doesn't answer is ended together with everything it started
+- More kinds of passwords and keys are removed from logs
+
+### What you need for it
+
+- **Remotes:** a Linux server you reach with `ssh` and a key that needs no prompt. Nothing is installed there, and LocalDeck only reads
+- **Agent access:** LocalDeck has to be running. The command for your agent is in **Settings → Agent access**
+
+### Good to know
+
+- On a server you see what the account you connect with may see. Ports of other users show no owner.
+- Nothing can be started or stopped on a server.
+- With agent access on, an agent passes what it reads, such as project names and log lines, to its own AI service. Known kinds of credentials are removed from logs, but that can't catch every secret.
+- After this update, version 0.2.0 can no longer open LocalDeck's data.
+
+### Install
+
+| System | File |
+| --- | --- |
+| macOS (Apple Silicon and Intel) | `LocalDeck_0.3.0_universal.dmg` |
+
+`SHA256SUMS.txt` holds the checksum.
+
+**macOS:** the app is not notarized by Apple, so macOS blocks it the first time. Open it once, then choose **System Settings → Privacy & Security → Open Anyway**. Intel has not been tried.
+
+**Linux:** there is no package. [Build it from source](https://github.com/EnesDemir143/localdeck#install).
+
 ## [0.2.0] - 2027-01-01
 
 Share a local port with a link, and run your existing tunnels. This is the first release of this fork.
