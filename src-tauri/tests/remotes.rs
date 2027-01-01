@@ -162,6 +162,52 @@ fn a_remote_from_adding_to_removing() {
 }
 
 #[test]
+fn a_project_is_remembered_with_what_the_user_decided_until_it_is_forgotten() {
+    let h = harness();
+    let id = h.add("web").unwrap()["id"].clone();
+    let refresh = || h.call("refresh_remote", json!({ "remoteId": id })).unwrap();
+    let change = |command: &str, mut more: Value| {
+        more["remoteId"] = id.clone();
+        more["projectId"] = json!("dir:/home/dev/notes");
+        h.call(command, more)
+    };
+    change("set_remote_project_name", json!({ "name": " My notes " })).unwrap();
+    change("set_remote_project_favorite", json!({ "favorite": true })).unwrap();
+    let running = change("forget_remote_project", json!({})).unwrap_err();
+    assert!(running["message"].as_str().unwrap().contains("running"));
+    let project = refresh()["projects"][0].clone();
+    assert_eq!(project["name"], "My notes");
+    assert_eq!(project["detectedName"], "Notes");
+    assert_eq!(project["favorite"], true);
+
+    // It ends, and the server is asked whether its folder is still there.
+    let stopped = SERVER
+        .replace("/proc/700/", "/proc/x/")
+        .replace("@@ld roots\n", "@@ld present\n@@asked\n@@ld roots\n");
+    let (before, after) = stopped.split_once("@@asked\n").unwrap();
+    fs::write(h.tmp.path().join("server.txt"), before).unwrap();
+    fs::write(h.tmp.path().join("after.txt"), after).unwrap();
+    let after = SEND.replace("server.txt", "after.txt");
+    h.ssh(&format!("{SEND}; cat; {after}"));
+    let project = refresh()["projects"][0].clone();
+    assert_eq!(project["status"], "stopped");
+    assert_eq!(project["name"], "My notes");
+
+    h.ssh(&format!("{SEND}; {after}"));
+    assert_eq!(refresh()["projects"], json!([]), "its folder is gone");
+    h.ssh(&format!("{SEND}; cat; {after}"));
+    assert_eq!(
+        refresh()["projects"][0]["favorite"],
+        true,
+        "but not forgotten"
+    );
+
+    change("forget_remote_project", json!({})).unwrap();
+    assert_eq!(refresh()["projects"], json!([]));
+    assert!(change("forget_remote_project", json!({})).is_err());
+}
+
+#[test]
 fn a_target_that_looks_like_an_option_never_reaches_ssh() {
     let h = harness();
     for target in ["-oProxyCommand=touch x", "-v", "a b", "a;b", ""] {

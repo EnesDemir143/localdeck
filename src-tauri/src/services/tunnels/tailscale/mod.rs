@@ -4,6 +4,7 @@ mod discovery;
 mod serve_config;
 
 pub use discovery::discover;
+pub(crate) use discovery::tool;
 pub use serve_config::ServeConfig;
 
 use super::types::{ServeEntry, ToolCommand, Update};

@@ -129,7 +129,7 @@ fn not_ready(version: Option<String>, message: String, fix_command: Option<&str>
 }
 
 /// Reads the answer to `tailscale status --json`.
-fn tool(output: AppResult<ToolOutput>) -> TunnelTool {
+pub fn tool(output: AppResult<ToolOutput>) -> TunnelTool {
     let status = answer(output).and_then(|json| {
         serde_json::from_str::<Status>(&json)
             .map_err(|err| format!("Tailscale's status could not be read: {err}"))

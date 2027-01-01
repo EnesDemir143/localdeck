@@ -3,27 +3,31 @@
 //! `2027-01-01-remote-control-and-updates-design.md` next to it for changing something there.
 //!
 //! `script` runs LocalDeck's fixed scripts over the shared `connection`; `ssh` knows how to call it.
-//! `probe` and `containers` read what `probe.sh` printed, and `compose` turns that into what the page
-//! shows. `access` decides who may change something, and `actions`, `logs` and `tunnels` do it.
+//! `probe`, `containers`, `units`, `capabilities` and `sharing` read what `probe.sh` printed, `usage`
+//! compares it with the look before, and `compose` turns that into what the page shows. `access` decides who may change something, and `actions`, `logs` and `tunnels` do it.
 //! What was done is in `activity`, what the user decided about a project in `projects`.
 
 pub mod access;
 mod actions;
 mod activity;
 mod candidates;
+mod capabilities;
 mod compose;
 mod connection;
 mod containers;
+#[cfg(test)]
+mod discovery_tests;
 mod logs;
 mod probe;
 mod projects;
 // Until every slice that uses it is there.
 #[allow(dead_code)]
 mod script;
+mod sharing;
 mod ssh;
 mod tunnels;
-#[allow(dead_code)]
 mod units;
+mod usage;
 
 pub use access::{Actor, Permission};
 pub use activity::NewRemoteActivity;
@@ -65,6 +69,7 @@ type Look = Result<Arc<RemoteSnapshot>, Failure>;
 struct Visit {
     state: Mutex<VisitState>,
     ended: Condvar,
+    samples: Mutex<usage::Samples>,
 }
 
 #[derive(Default)]
@@ -137,10 +142,18 @@ impl Remotes {
     }
 
     /// Over the shared connection if `id` names a remote.
-    fn read(&self, id: Option<RemoteId>, target: &str) -> AppResult<probe::Facts> {
+    /// `folders` are asked about.
+    fn read(
+        &self,
+        id: Option<RemoteId>,
+        target: &str,
+        folders: &[&str],
+    ) -> AppResult<probe::Facts> {
         let script = script::read_only(PROBE);
         let never = AtomicBool::new(false);
-        match self.run(id, target, &script, b"", PROBE_TIMEOUT, &never)? {
+        let lines = folders.iter().filter(|folder| !folder.contains('\n'));
+        let input: String = lines.flat_map(|folder| [folder, "\n"]).collect();
+        match self.run(id, target, &script, input.as_bytes(), PROBE_TIMEOUT, &never)? {
             Answer::Complete(sections) | Answer::Lost(sections) if sections.has("system") => {
                 Ok(probe::parse(&sections)?)
             }
@@ -182,7 +195,7 @@ impl Runtime {
         if self.list_remotes()?.iter().any(|r| r.target == target) {
             return Err(taken());
         }
-        let facts = self.remotes.read(None, target)?;
+        let facts = self.remotes.read(None, target, &[])?;
         let name = match facts.host_name.as_str() {
             "" => target,
             name => name,
@@ -190,8 +203,9 @@ impl Runtime {
         let remote = lock(&self.db)
             .insert_remote(target, name, &facts.identity, unix_ms())?
             .ok_or_else(taken)?;
-        let snapshot = compose::snapshot(remote.id, &facts, unix_ms());
-        lock(&self.remotes.visit(remote.id).state).snapshot = Some(Arc::new(snapshot));
+        let visit = self.remotes.visit(remote.id);
+        let snapshot = self.look(remote.id, &facts, &visit)?;
+        lock(&visit.state).snapshot = Some(Arc::new(snapshot));
         Ok(remote)
     }
 
@@ -211,14 +225,34 @@ impl Runtime {
         let target = self.remote(id)?.target;
         let visit = self.remotes.visit(id);
         let read = || -> AppResult<Arc<RemoteSnapshot>> {
-            let facts = self.remotes.read(Some(id), &target)?;
+            let known = lock(&self.db).list_remote_projects(id)?;
+            let folders = known.iter().filter_map(|known| known.root_path.as_deref());
+            let folders: Vec<&str> = folders.collect();
+            let facts = self.remotes.read(Some(id), &target, &folders)?;
             self.check_identity(id, &facts.identity)?;
-            let mut snapshot = compose::snapshot(id, &facts, unix_ms());
+            let mut snapshot = self.look(id, &facts, &visit)?;
             self.mark_own_addresses(&mut snapshot, &facts.identity);
             Ok(Arc::new(snapshot))
         };
         let answer = visit.share(|| read().map_err(Failure::from));
         Ok(Arc::unwrap_or_clone(answer?))
+    }
+
+    /// What `facts` mean, with what is known from before. Remembers the projects in them.
+    fn look(&self, id: RemoteId, facts: &probe::Facts, visit: &Visit) -> AppResult<RemoteSnapshot> {
+        // Again, as the user may have decided something while the server was read.
+        let known = lock(&self.db).list_remote_projects(id)?;
+        let usage = lock(&visit.samples).add(facts);
+        let snapshot = compose::snapshot(id, facts, &known, &usage, unix_ms());
+        self.remember_seen(&snapshot, &known)?;
+        Ok(snapshot)
+    }
+
+    /// The last one that succeeded. Never good enough to act on.
+    fn last_look_at(&self, id: RemoteId) -> Option<Arc<RemoteSnapshot>> {
+        let visit = lock(&self.remotes.visits).get(&id).cloned()?;
+        let snapshot = lock(&visit.state).snapshot.clone();
+        snapshot
     }
 
     /// LocalDeck is quitting.

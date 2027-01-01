@@ -1,7 +1,7 @@
 //! Containers as `docker ps` and `podman ps` print them.
 
 use super::probe::clean;
-use crate::models::ContainerState;
+use crate::models::{Availability, ContainerEngine, ContainerState, Controls};
 use std::collections::BTreeSet;
 
 /// More than anyone publishes one by one; a server could claim any number.
@@ -10,6 +10,7 @@ const MAX_RANGES: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Container {
+    pub engine: ContainerEngine,
     pub id: String,
     pub name: String,
     pub image: String,
@@ -18,6 +19,8 @@ pub struct Container {
     /// Published on the server, ascending.
     pub ports: Vec<u16>,
     pub compose: Option<Compose>,
+    /// The service Podman says it is started by. Compose names one that often isn't there.
+    pub unit: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,9 +32,11 @@ pub struct Compose {
 }
 
 /// One line of the format in `probe.sh`.
-pub fn parse(line: &str) -> Option<Container> {
+pub fn parse(engine: ContainerEngine, line: &str) -> Option<Container> {
     let fields: Vec<&str> = line.split('\t').collect();
-    let [id, name, image, state, status, ports, project, service, folder] = fields[..] else {
+    let [id, name, image, state, status, ports, project, service, folder, ref unit @ ..] =
+        fields[..]
+    else {
         return None;
     };
     if id.is_empty() || name.is_empty() {
@@ -40,7 +45,9 @@ pub fn parse(line: &str) -> Option<Container> {
     // Labels can hold anything, so they come as JSON texts.
     let label = |text: &str| serde_json::from_str::<String>(text).unwrap_or_default();
     let (project, service, folder) = (label(project), label(service), label(folder));
+    let unit = unit.first().map(|unit| clean(&label(unit)));
     Some(Container {
+        engine,
         id: clean(id),
         name: clean(name),
         image: clean(image),
@@ -52,7 +59,54 @@ pub fn parse(line: &str) -> Option<Container> {
             service: clean(&service),
             folder: folder.starts_with('/').then(|| clean(&folder)),
         }),
+        unit: unit.filter(|unit| unit.ends_with(".service")),
     })
+}
+
+impl Container {
+    /// What `ContainerInfo` and the actions call it.
+    pub fn target(&self) -> String {
+        let engine = match self.engine {
+            ContainerEngine::Docker => "docker",
+            ContainerEngine::Podman => "podman",
+        };
+        format!("{engine}:{}", self.id)
+    }
+
+    pub fn is_up(&self) -> bool {
+        matches!(
+            self.state,
+            ContainerState::Running | ContainerState::Unhealthy
+        )
+    }
+
+    /// Up, paused or about to start again: there is something to stop.
+    pub fn is_alive(&self) -> bool {
+        let status = self.status.to_ascii_lowercase();
+        let signs = ["up ", "paused", "restarting", "stopping"];
+        self.is_up() || signs.iter().any(|sign| status.starts_with(sign))
+    }
+
+    /// `unit` is the service that runs it. Stopping the container itself would only make the
+    /// service start it again, or fail.
+    pub fn controls(&self, unit: Option<&str>) -> Controls {
+        let allowed = |now: bool, otherwise: &str| match unit {
+            Some(unit) => {
+                Availability::no(format!("{unit} runs it. Control that service instead."))
+            }
+            None if now => Availability::yes(),
+            None => Availability::no(otherwise),
+        };
+        let alive = self.is_alive();
+        let stop = allowed(alive, "It isn't running.");
+        Controls {
+            start: allowed(!alive, "It is running already."),
+            restart: stop.clone(),
+            force_stop: stop.clone(),
+            stop,
+            logs: Availability::yes(),
+        }
+    }
 }
 
 fn container_state(state: &str, status: &str) -> ContainerState {
@@ -108,7 +162,7 @@ mod tests {
     #[test]
     fn a_container_without_compose_and_its_state() {
         let line = "abc\tweb\tnginx\texited\tExited (137) 2 days ago\t\t\"\"\t\"\"\t\"\"";
-        let container = parse(line).unwrap();
+        let container = parse(ContainerEngine::Docker, line).unwrap();
         assert_eq!(container.compose, None);
         assert_eq!(container.state, ContainerState::Failed);
         for (state, status, expected) in [
@@ -134,6 +188,6 @@ mod tests {
         ] {
             assert_eq!(container_state(state, status), expected, "{status}");
         }
-        assert_eq!(parse("only\ttwo"), None);
+        assert_eq!(parse(ContainerEngine::Docker, "only\ttwo"), None);
     }
 }

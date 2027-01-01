@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 const MAX_BYTES: u64 = 1 << 20;
 
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(super) struct Config {
+pub struct Config {
     /// UUID or name.
     pub tunnel: Option<String>,
     pub credentials_file: Option<PathBuf>,
@@ -47,7 +47,7 @@ struct Rule {
 
 // ponytail: block style only. `{…}` and `[…]` rules, anchors and multi-line values are not read;
 // a YAML crate would be the next step.
-fn parse(source: &str) -> Config {
+pub fn parse(source: &str) -> Config {
     let mut config = Config::default();
     let mut rules: Vec<Rule> = Vec::new();
     let mut in_ingress = false;

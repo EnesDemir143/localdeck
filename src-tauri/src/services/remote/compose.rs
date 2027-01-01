@@ -1,15 +1,19 @@
 //! From what the script printed to what the page shows. The rules are in "What belongs to a project"
 //! of the remotes design.
 
-use super::containers::Container;
-use super::probe::{clean, Facts, Place, Process};
+use super::containers::{Compose, Container};
+use super::probe::{clean, Facts, Place, Process, Socket};
+use super::sharing;
+use super::units::{unit_prefix, Unit};
+use super::usage::Usage;
 use crate::engine::project_detector::{HOME_CACHES, SYSTEM_LOCATIONS};
 use crate::engine::stack_detector::humanize_name;
 use crate::engine::tooling::{is_shell_name, is_tooling_name};
 use crate::models::{
-    ContainerEngine, ContainerInfo, ContainerState, Controls, HostCapabilities, RemoteAddress,
-    RemoteId, RemotePort, RemoteProcess, RemoteProject, RemoteSnapshot, RuntimeStatus, TunnelTool,
+    Availability, ContainerInfo, ContainerState, Controls, RemoteAddress, RemoteId, RemotePort,
+    RemoteProcess, RemoteProject, RemoteSnapshot, RuntimeStatus, ServiceUnit, UnitScope, UnitState,
 };
+use crate::persistence::RememberedProject;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::net::IpAddr;
 use std::path::Path;
@@ -29,6 +33,10 @@ const PLUMBING: &[&str] = &[
     "rootlessport",
     "slirp4netns",
 ];
+/// Their ports are those of the containers.
+const ENGINES: &[&str] = &["containerd.service", "docker.service", "podman.service"];
+/// Of the units LocalDeck starts.
+const OWN_PREFIX: &str = "localdeck-";
 const TEMPORARY: &[&str] = &["/tmp", "/var/tmp", "/run", "/proc", "/sys", "/dev"];
 
 #[derive(Default)]
@@ -38,6 +46,8 @@ struct Group {
     processes: BTreeSet<u32>,
     /// Indices into `Facts::containers`.
     containers: Vec<usize>,
+    /// Indices into `Facts::units`.
+    units: BTreeSet<usize>,
 }
 
 fn inside(path: &str, folder: &str) -> bool {
@@ -96,66 +106,205 @@ fn folder_name(path: &str) -> String {
     humanize_name(&clean(path.rsplit('/').next().unwrap_or(path)))
 }
 
-fn is_up(container: &Container) -> bool {
-    matches!(
-        container.state,
-        ContainerState::Running | ContainerState::Unhealthy
-    )
+/// The folder of a unit's project. Goes by where the unit itself runs, never by what runs inside it:
+/// a terminal server has other projects in its control group.
+fn unit_folder<'a>(facts: &'a Facts, unit: &'a Unit) -> Option<&'a str> {
+    let main = || facts.processes.get(&unit.main_pid)?.folder.as_ref();
+    let folder = unit.folder.as_ref().or_else(main)?;
+    let fits = |folder: &&String| can_hold_a_project(folder, &facts.homes);
+    let root = facts.roots.get(folder).filter(fits);
+    root.or(Some(folder).filter(fits)).map(String::as_str)
 }
 
-/// By project id.
-fn groups(facts: &Facts) -> BTreeMap<String, Group> {
+fn compose_id(compose: &Compose) -> String {
+    let folder = compose.folder.as_deref().unwrap_or_default();
+    format!("compose:{}:{folder}", compose.project)
+}
+
+/// The unit that runs a container. Compose writes a name into every container, which says nothing
+/// until there is such a unit.
+fn unit_of_container(facts: &Facts, container: &Container) -> Option<usize> {
+    let name = container.unit.as_ref()?;
+    let scope = match facts.account.is_root() {
+        true => UnitScope::System,
+        false => UnitScope::User,
+    };
+    facts.units.iter().position(|unit| {
+        unit.scope == scope
+            && unit.name == *name
+            // A container that is up without its service was started by someone else.
+            && (unit.runs() || !container.is_alive())
+    })
+}
+
+struct Groups {
+    /// By project id.
+    of: BTreeMap<String, Group>,
+    /// The project of each unit that has one, by index into `Facts::units`.
+    units: HashMap<usize, String>,
+    /// The unit that runs a container, by index into `Facts::containers`.
+    managers: HashMap<usize, usize>,
+}
+
+impl Groups {
+    fn in_folder(&mut self, root: &str) -> (String, &mut Group) {
+        let id = format!("dir:{root}");
+        let group = self.of.entry(id.clone()).or_insert_with(|| Group {
+            name: folder_name(root),
+            root: Some(root.to_string()),
+            ..Group::default()
+        });
+        (id, group)
+    }
+}
+
+fn groups(facts: &Facts, known: &[RememberedProject]) -> Groups {
+    let mut groups = Groups {
+        of: BTreeMap::new(),
+        units: HashMap::new(),
+        managers: HashMap::new(),
+    };
+    // LocalDeck's own units carry their project in their name.
+    for (index, unit) in facts.units.iter().enumerate() {
+        let own = known.iter().find(|project| {
+            unit.scope == UnitScope::User && unit.name.starts_with(&unit_prefix(&project.id))
+        });
+        if let Some(project) = own {
+            groups.units.insert(index, project.id.clone());
+            groups
+                .of
+                .entry(project.id.clone())
+                .or_insert_with(|| Group {
+                    name: project.name.clone(),
+                    root: project.root_path.clone(),
+                    ..Group::default()
+                });
+        } else if !unit.is_job && (unit.runs() || unit.is_set_up_by_hand(&facts.account.home)) {
+            if let Some(root) = unit_folder(facts, unit) {
+                let (id, _) = groups.in_folder(root);
+                groups.units.insert(index, id);
+            }
+        }
+    }
+
+    let by_id: HashMap<String, usize> = (facts.units.iter().enumerate())
+        .map(|(index, unit)| (unit.id(), index))
+        .collect();
     let listening: HashSet<u32> = facts
         .sockets
         .iter()
         .flatten()
         .flat_map(|socket| socket.owners.iter().map(|(pid, _)| *pid))
         .collect();
-    let mut groups: BTreeMap<String, Group> = BTreeMap::new();
     for (pid, process) in &facts.processes {
-        if let Some(root) = project_folder(facts, *pid, process, &listening) {
-            let group = groups.entry(format!("dir:{root}")).or_default();
+        let unit = process.unit.as_ref().and_then(|id| by_id.get(id));
+        let of_unit = unit.and_then(|index| Some((index, groups.units.get(index)?.clone())));
+        let own = |index: &usize| facts.units[*index].name.starts_with(OWN_PREFIX);
+        let id = match (project_folder(facts, *pid, process, &listening), of_unit) {
+            (_, Some((index, id))) if own(index) => id,
+            (Some(root), _) => groups.in_folder(root).0,
+            // What a unit runs elsewhere, or where the account can't look, is still its project's.
+            (None, Some((_, id))) if runs_for_a_project(process) => id,
+            _ => continue,
+        };
+        if let Some(group) = groups.of.get_mut(&id) {
             group.processes.insert(*pid);
-            if group.root.is_none() {
-                group.name = folder_name(root);
-                group.root = Some(root.to_string());
-            }
         }
     }
-    let roots: Vec<String> = groups.values().filter_map(|g| g.root.clone()).collect();
+
+    // A folder that had a project keeps it, so that Compose in it doesn't change its project with
+    // every process that comes and goes.
+    let remembered = known.iter().filter(|p| p.id.starts_with("dir:"));
+    let remembered = remembered.filter_map(|project| project.root_path.as_ref());
+    let roots: BTreeSet<String> = (groups.of.values())
+        .filter_map(|group| group.root.as_ref())
+        .chain(remembered.filter(|root| facts.present.contains(*root)))
+        .cloned()
+        .collect();
     for (index, container) in facts.containers.iter().enumerate() {
-        let (id, name, root) = match &container.compose {
-            Some(compose) => {
-                let folder = compose.folder.as_deref();
+        let manager = unit_of_container(facts, container);
+        if let Some(unit) = manager {
+            groups.managers.insert(index, unit);
+        }
+        let of_manager = manager.and_then(|unit| groups.units.get(&unit).cloned());
+        let id = match (&container.compose, of_manager) {
+            (_, Some(id)) => id,
+            (Some(compose), None) => {
                 // The innermost one, if projects lie in each other.
-                let around = folder.and_then(|folder| {
+                let around = compose.folder.as_ref().and_then(|folder| {
                     let around = roots.iter().filter(|root| inside(folder, root));
                     around.max_by_key(|root| root.len())
                 });
                 match around {
-                    Some(root) => (format!("dir:{root}"), String::new(), None),
-                    None => (
-                        format!("compose:{}:{}", compose.project, folder.unwrap_or_default()),
-                        compose.project.clone(),
-                        compose.folder.clone(),
-                    ),
+                    Some(root) => groups.in_folder(root).0,
+                    None => {
+                        let id = compose_id(compose);
+                        groups.of.entry(id.clone()).or_insert_with(|| Group {
+                            name: compose.project.clone(),
+                            root: compose.folder.clone(),
+                            ..Group::default()
+                        });
+                        id
+                    }
                 }
             }
-            None => (
-                format!("container:{}", container.name),
-                container.name.clone(),
-                None,
-            ),
+            (None, None) => {
+                let id = format!("container:{}", container.name);
+                groups.of.entry(id.clone()).or_insert_with(|| Group {
+                    name: container.name.clone(),
+                    ..Group::default()
+                });
+                id
+            }
         };
-        let group = groups.entry(id).or_insert_with(|| Group {
-            name,
-            root,
-            ..Group::default()
-        });
-        group.containers.push(index);
+        if let Some(unit) = manager {
+            groups.units.entry(unit).or_insert_with(|| id.clone());
+        }
+        if let Some(group) = groups.of.get_mut(&id) {
+            group.containers.push(index);
+        }
     }
-    let up = |index: &usize| is_up(&facts.containers[*index]);
-    groups.retain(|_, group| !group.processes.is_empty() || group.containers.iter().any(up));
+
+    // A job belongs to a project that is there anyway; by itself it is none.
+    for (index, unit) in facts.units.iter().enumerate() {
+        if unit.is_job && !groups.units.contains_key(&index) {
+            let id = unit_folder(facts, unit).map(|root| format!("dir:{root}"));
+            if let Some(id) = id.filter(|id| groups.of.contains_key(id)) {
+                groups.units.insert(index, id);
+            }
+        }
+    }
+    for (index, id) in &groups.units {
+        let unit = &facts.units[*index];
+        // Otherwise starting the project would run the job now.
+        if let Some(group) = groups
+            .of
+            .get_mut(id)
+            .filter(|_| !unit.is_job || unit.runs())
+        {
+            group.units.insert(*index);
+        }
+    }
+
+    for project in known {
+        let root = project.root_path.as_ref();
+        let Some(root) = root.filter(|root| facts.present.contains(*root)) else {
+            continue;
+        };
+        // Its containers are in the project around them by now.
+        let elsewhere = facts.containers.iter().filter_map(|c| c.compose.as_ref());
+        let is_elsewhere = elsewhere.into_iter().any(|c| compose_id(c) == project.id);
+        if !is_elsewhere {
+            groups
+                .of
+                .entry(project.id.clone())
+                .or_insert_with(|| Group {
+                    name: project.name.clone(),
+                    root: Some(root.clone()),
+                    ..Group::default()
+                });
+        }
+    }
     groups
 }
 
@@ -176,11 +325,14 @@ struct Owner {
     project: Option<String>,
 }
 
-fn ports(facts: &Facts, groups: &BTreeMap<String, Group>) -> Vec<RemotePort> {
+fn ports(facts: &Facts, groups: &Groups) -> Vec<RemotePort> {
     let mut by_pid: HashMap<u32, &String> = HashMap::new();
     let mut by_container: HashMap<&str, (&Container, &String)> = HashMap::new();
     let mut by_published: HashMap<u16, (&Container, &String)> = HashMap::new();
-    for (id, group) in groups {
+    let by_unit: HashMap<String, &String> = (groups.units.iter())
+        .map(|(index, id)| (facts.units[*index].id(), id))
+        .collect();
+    for (id, group) in &groups.of {
         by_pid.extend(group.processes.iter().map(|pid| (*pid, id)));
         for container in group
             .containers
@@ -189,12 +341,12 @@ fn ports(facts: &Facts, groups: &BTreeMap<String, Group>) -> Vec<RemotePort> {
         {
             by_container.insert(&container.id, (container, id));
             // A stopped one still names the ports it would like to have.
-            if is_up(container) {
+            if container.is_up() {
                 by_published.extend(container.ports.iter().map(|port| (*port, (container, id))));
             }
         }
     }
-    let owner = |socket: &super::probe::Socket| {
+    let owner = |socket: &Socket| {
         for (pid, name) in &socket.owners {
             let place = facts.processes.get(pid).map(|process| &process.place);
             if let Some(Place::Container(id)) = place {
@@ -222,15 +374,26 @@ fn ports(facts: &Facts, groups: &BTreeMap<String, Group>) -> Vec<RemotePort> {
                 };
             }
         }
+        if let Place::Container(id) = &socket.home.place {
+            if let Some((container, project)) = by_container.get(id.as_str()) {
+                return Owner {
+                    name: Some(container.name.clone()),
+                    project: Some(project.to_string()),
+                };
+            }
+        }
         let served = facts.serve.iter().any(|entry| entry.port == socket.port);
         let name = match socket.owners.first() {
             Some((_, name)) => Some(name.clone()),
             None if served && is_tailnet(&socket.address) => Some("Tailscale".to_string()),
-            None => None,
+            // The process is hidden, but not the service it belongs to.
+            None => socket.home.service.clone(),
         };
+        let unit = socket.home.unit.as_ref();
+        let project = unit.and_then(|unit| by_unit.get(unit));
         Owner {
             name,
-            project: None,
+            project: project.map(|id| id.to_string()),
         }
     };
 
@@ -296,94 +459,327 @@ fn addresses(facts: &Facts, ports: &[RemotePort]) -> Vec<RemoteAddress> {
     addresses
 }
 
-fn container(container: &Container) -> ContainerInfo {
-    let service = container
-        .compose
-        .as_ref()
-        .map(|compose| &compose.service)
-        .filter(|service| !service.is_empty());
-    ContainerInfo {
-        id: container.id.clone(),
-        engine: ContainerEngine::Podman,
-        name: service.unwrap_or(&container.name).clone(),
-        image: container.image.clone(),
-        state: container.state,
-        status: container.status.clone(),
-        ports: container.ports.clone(),
-        cpu_percent: None,
-        memory_bytes: None,
-        controls: Controls::default(),
+/// Adds up what can be seen; `None` when nothing can.
+fn sum_memory<'a>(processes: impl Iterator<Item = &'a Process>) -> Option<u64> {
+    processes
+        .map(|process| process.memory_bytes)
+        .reduce(u64::saturating_add)
+}
+
+fn sum_cpu(percents: impl Iterator<Item = Option<f32>>) -> Option<f32> {
+    percents.flatten().reduce(|all, one| all + one)
+}
+
+/// What a snapshot is made of, with the answers that several parts of it need.
+struct Scene<'a> {
+    facts: &'a Facts,
+    usage: &'a Usage,
+    groups: &'a Groups,
+    /// By container id.
+    inside: HashMap<&'a str, Vec<u32>>,
+    /// The same order as `Facts::units`.
+    units: Vec<ServiceUnit>,
+}
+
+impl<'a> Scene<'a> {
+    fn new(facts: &'a Facts, usage: &'a Usage, groups: &'a Groups) -> Self {
+        let mut inside: HashMap<&str, Vec<u32>> = HashMap::new();
+        let mut of_unit: HashMap<&str, Vec<u32>> = HashMap::new();
+        for (pid, process) in &facts.processes {
+            if let Place::Container(id) = &process.place {
+                inside.entry(id).or_default().push(*pid);
+            }
+            if let Some(unit) = &process.unit {
+                of_unit.entry(unit).or_default().push(*pid);
+            }
+        }
+        let units = facts.units.iter().enumerate().map(|(index, unit)| {
+            let id = unit.id();
+            let pids = || of_unit.get(id.as_str()).into_iter().flatten();
+            let counted = usage.units.get(&id).copied();
+            let cpu =
+                counted.or_else(|| sum_cpu(pids().map(|pid| usage.processes.get(pid).copied())));
+            let memory = unit
+                .memory_bytes
+                .or_else(|| sum_memory(pids().filter_map(|pid| facts.processes.get(pid))));
+            unit.info(
+                groups.units.get(&index).cloned(),
+                unit.controls(&facts.capabilities, &facts.system_log),
+                cpu.filter(|_| unit.runs()),
+                memory.filter(|_| unit.runs()),
+            )
+        });
+        Self {
+            units: units.collect(),
+            facts,
+            usage,
+            groups,
+            inside,
+        }
+    }
+
+    fn container(&self, index: usize) -> ContainerInfo {
+        let container = &self.facts.containers[index];
+        let service = container.compose.as_ref().map(|compose| &compose.service);
+        let service = service.filter(|service| !service.is_empty());
+        let pids = || self.inside.get(container.id.as_str()).into_iter().flatten();
+        let manager = self.groups.managers.get(&index);
+        ContainerInfo {
+            id: container.target(),
+            engine: container.engine,
+            name: service.unwrap_or(&container.name).clone(),
+            image: container.image.clone(),
+            state: container.state,
+            status: container.status.clone(),
+            ports: container.ports.clone(),
+            cpu_percent: sum_cpu(pids().map(|pid| self.usage.processes.get(pid).copied())),
+            memory_bytes: sum_memory(pids().filter_map(|pid| self.facts.processes.get(pid))),
+            controls: container.controls(manager.map(|unit| self.facts.units[*unit].name.as_str())),
+        }
+    }
+
+    /// Why a process of a project can't be stopped with it; `None` when it can.
+    fn in_the_way(&self, group: &Group, process: &Process) -> Option<String> {
+        let name = &process.name;
+        let Some(service) = &process.service else {
+            return Some(format!(
+                "{name} was started by hand. Stop it where it was started."
+            ));
+        };
+        let of_unit =
+            |index: &&usize| Some(self.units[**index].id.as_str()) == process.unit.as_deref();
+        if group.units.iter().any(|index| of_unit(&index)) {
+            // What the unit allows is asked for all units.
+            return None;
+        }
+        Some(if process.unit.is_none() {
+            format!("{name} belongs to another user of the server.")
+        } else {
+            format!("{name} was started inside {service}, which isn't only for this project. Stop it where it was started.")
+        })
+    }
+
+    fn controls(
+        &self,
+        group: &Group,
+        project: &RemoteProject,
+        known: Option<&RememberedProject>,
+    ) -> Controls {
+        let runs = project.status != RuntimeStatus::Stopped;
+        let parts = || {
+            let containers = project.containers.iter().map(|c| &c.controls);
+            containers.chain(project.units.iter().map(|unit| &unit.controls))
+        };
+        // All that runs has to be stoppable, in the same way.
+        let end = |by: fn(&Controls) -> &Availability| {
+            if !runs {
+                return Availability::no("It isn't running.");
+            }
+            let processes = group.processes.iter().map(|pid| &self.facts.processes[pid]);
+            let by_hand = processes
+                .filter_map(|process| self.in_the_way(group, process))
+                .next();
+            if let Some(reason) = by_hand {
+                return Availability::no(reason);
+            }
+            let units = group
+                .units
+                .iter()
+                .map(|index| (&self.facts.units[*index], &self.units[*index]));
+            let mut refusals = units
+                .filter(|(unit, _)| unit.runs())
+                .map(|(_, shown)| by(&shown.controls))
+                .filter(|right| !right.available);
+            refusals.next().cloned().unwrap_or_else(Availability::yes)
+        };
+        let has_command = project.primary_command.is_some() || !project.launch_profiles.is_empty();
+        let start = if parts().any(|part| part.start.available)
+            && project.status != RuntimeStatus::Running
+        {
+            Availability::yes()
+        } else if runs {
+            Availability::no("It is running already.")
+        } else if has_command {
+            self.facts.capabilities.start_commands.clone()
+        } else {
+            let refusal = project
+                .units
+                .first()
+                .map(|unit| unit.controls.start.clone());
+            refusal.unwrap_or_else(|| {
+                Availability::no(
+                    "LocalDeck doesn't know how to start it yet. Choose a command first.",
+                )
+            })
+        };
+        // The units of an earlier start are gone, but not what they said.
+        let journal = &self.facts.capabilities.journal;
+        let was_started = known.is_some_and(|known| known.last_start.is_some());
+        let logs = if parts().any(|part| part.logs.available) {
+            Availability::yes()
+        } else if was_started {
+            journal.clone()
+        } else {
+            let refusal = project.units.first().map(|unit| unit.controls.logs.clone());
+            refusal.unwrap_or_else(|| {
+                Availability::no("Only containers and services have a log that LocalDeck can read.")
+            })
+        };
+        Controls {
+            start,
+            stop: end(|controls| &controls.stop),
+            restart: end(|controls| &controls.restart),
+            force_stop: end(|controls| &controls.force_stop),
+            logs,
+        }
+    }
+
+    fn project(
+        &self,
+        id: &str,
+        group: &Group,
+        known: Option<&RememberedProject>,
+        ports: &[RemotePort],
+        addresses: &[RemoteAddress],
+    ) -> RemoteProject {
+        let mut containers: Vec<ContainerInfo> = group
+            .containers
+            .iter()
+            .map(|index| self.container(*index))
+            .collect();
+        containers.sort_by(|a, b| a.name.cmp(&b.name));
+        let mut units: Vec<ServiceUnit> = group
+            .units
+            .iter()
+            .map(|index| self.units[*index].clone())
+            .collect();
+        units.sort_by(|a, b| a.name.cmp(&b.name));
+        let processes: Vec<RemoteProcess> = group
+            .processes
+            .iter()
+            .map(|pid| {
+                let process = &self.facts.processes[pid];
+                RemoteProcess {
+                    pid: *pid,
+                    name: process.name.clone(),
+                    service: process.service.clone(),
+                    memory_bytes: process.memory_bytes,
+                    cpu_percent: self.usage.processes.get(pid).copied(),
+                }
+            })
+            .collect();
+
+        let alive = |index: &usize| self.facts.containers[*index].is_alive();
+        let up = |index: &usize| self.facts.units[*index].runs();
+        let runs = !processes.is_empty()
+            || group.containers.iter().any(alive)
+            || group.units.iter().any(up);
+        let troubled = containers.iter().any(|container| {
+            matches!(
+                container.state,
+                ContainerState::Failed | ContainerState::Unhealthy
+            )
+        }) || units.iter().any(|unit| unit.state == UnitState::Failed);
+        let status = match (runs, troubled) {
+            (false, _) => RuntimeStatus::Stopped,
+            (true, true) => RuntimeStatus::Partial,
+            (true, false) => RuntimeStatus::Running,
+        };
+
+        let of_project = |project: &Option<String>| project.as_deref() == Some(id);
+        let mut own_ports: Vec<u16> = ports
+            .iter()
+            .filter(|port| of_project(&port.project_id))
+            .map(|port| port.port)
+            .collect();
+        own_ports.dedup();
+        let memory = processes.iter().map(|process| process.memory_bytes);
+        let memory = memory.chain(containers.iter().filter_map(|c| c.memory_bytes));
+        let cpu = processes.iter().map(|process| process.cpu_percent);
+        let display_name = known.and_then(|known| known.display_name.clone());
+        let mut project = RemoteProject {
+            id: id.to_string(),
+            name: display_name.unwrap_or_else(|| group.name.clone()),
+            detected_name: group.name.clone(),
+            favorite: known.is_some_and(|known| known.favorite),
+            root_path: group.root.as_deref().map(clean),
+            status,
+            ports: own_ports,
+            url: addresses
+                .iter()
+                .find(|a| of_project(&a.project_id) && a.listening == Some(true))
+                .map(|address| address.url.clone()),
+            memory_bytes: memory.fold(0, u64::saturating_add),
+            cpu_percent: sum_cpu(cpu.chain(containers.iter().map(|c| c.cpu_percent))),
+            processes,
+            containers,
+            units,
+            controls: Controls::default(),
+            primary_command: known.and_then(|known| known.primary_command.clone()),
+            launch_profiles: known
+                .map(|known| known.launch_profiles.clone())
+                .unwrap_or_default(),
+        };
+        project.controls = self.controls(group, &project, known);
+        project
+    }
+
+    /// Those worth showing by themselves: of a project, set up by someone, or holding a port.
+    fn shown_units(&self) -> Vec<ServiceUnit> {
+        let mut serving: HashSet<&str> = HashSet::new();
+        for socket in self.facts.sockets.iter().flatten() {
+            let of_owner =
+                |(pid, _): &(u32, String)| self.facts.processes.get(pid)?.unit.as_deref();
+            serving.extend(socket.owners.iter().filter_map(of_owner));
+            serving.extend(socket.home.unit.as_deref());
+        }
+        let home = &self.facts.account.home;
+        let mut units: Vec<ServiceUnit> = self
+            .facts
+            .units
+            .iter()
+            .zip(&self.units)
+            .filter(|(unit, shown)| {
+                shown.project_id.is_some()
+                    || unit.is_set_up_by_hand(home)
+                    || (serving.contains(shown.id.as_str())
+                        && !ENGINES.contains(&unit.name.as_str()))
+            })
+            .map(|(_, shown)| shown.clone())
+            .collect();
+        units.sort_by(|a, b| a.id.cmp(&b.id));
+        units
     }
 }
 
-pub fn snapshot(remote_id: RemoteId, facts: &Facts, checked_at: i64) -> RemoteSnapshot {
-    let groups = groups(facts);
+/// `known` are the projects that were seen on this remote before.
+pub fn snapshot(
+    remote_id: RemoteId,
+    facts: &Facts,
+    known: &[RememberedProject],
+    usage: &Usage,
+    checked_at: i64,
+) -> RemoteSnapshot {
+    let groups = groups(facts, known);
     let ports = ports(facts, &groups);
     let addresses = addresses(facts, &ports);
+    let scene = Scene::new(facts, usage, &groups);
+    let known: HashMap<&str, &RememberedProject> = known
+        .iter()
+        .map(|known| (known.id.as_str(), known))
+        .collect();
     let mut projects: Vec<RemoteProject> = groups
+        .of
         .iter()
         .map(|(id, group)| {
-            let mut containers: Vec<ContainerInfo> = group
-                .containers
-                .iter()
-                .map(|index| container(&facts.containers[*index]))
-                .collect();
-            containers.sort_by(|a, b| a.name.cmp(&b.name));
-            let troubled = containers.iter().any(|container| {
-                matches!(
-                    container.state,
-                    ContainerState::Failed | ContainerState::Unhealthy
-                )
-            });
-            let processes: Vec<RemoteProcess> = group
-                .processes
-                .iter()
-                .map(|pid| {
-                    let process = &facts.processes[pid];
-                    RemoteProcess {
-                        pid: *pid,
-                        name: process.name.clone(),
-                        service: process.service.clone(),
-                        memory_bytes: process.memory_bytes,
-                        cpu_percent: None,
-                    }
-                })
-                .collect();
-            let of_project = |project: &Option<String>| project.as_ref() == Some(id);
-            let mut own_ports: Vec<u16> = ports
-                .iter()
-                .filter(|port| of_project(&port.project_id))
-                .map(|port| port.port)
-                .collect();
-            own_ports.dedup();
-            RemoteProject {
-                id: id.clone(),
-                name: group.name.clone(),
-                detected_name: group.name.clone(),
-                favorite: false,
-                root_path: group.root.as_deref().map(clean),
-                status: if troubled {
-                    RuntimeStatus::Partial
-                } else {
-                    RuntimeStatus::Running
-                },
-                ports: own_ports,
-                url: addresses
-                    .iter()
-                    .find(|a| of_project(&a.project_id) && a.listening == Some(true))
-                    .map(|address| address.url.clone()),
-                memory_bytes: processes.iter().map(|process| process.memory_bytes).sum(),
-                processes,
-                containers,
-                units: Vec::new(),
-                cpu_percent: None,
-                controls: Controls::default(),
-                primary_command: None,
-                launch_profiles: Vec::new(),
-            }
+            let known = known.get(id.as_str()).copied();
+            scene.project(id, group, known, &ports, &addresses)
         })
         .collect();
-    projects.sort_by_cached_key(|project| project.name.to_lowercase());
+    projects.sort_by_cached_key(|project| {
+        let stopped = project.status == RuntimeStatus::Stopped;
+        (!project.favorite, stopped, project.name.to_lowercase())
+    });
 
     let mut notes = facts.notes.clone();
     if ports.iter().any(|port| port.owner.is_none()) {
@@ -395,14 +791,14 @@ pub fn snapshot(remote_id: RemoteId, facts: &Facts, checked_at: i64) -> RemoteSn
     RemoteSnapshot {
         remote_id,
         host_name: facts.host_name.clone(),
-        capabilities: HostCapabilities::default(),
+        capabilities: facts.capabilities.clone(),
         projects,
-        units: Vec::new(),
+        units: scene.shown_units(),
+        tunnels: sharing::tunnels(facts, remote_id, checked_at),
+        cloudflared: facts.cloudflared.clone(),
+        tailscale: facts.tailscale.clone(),
         ports,
         addresses,
-        tunnels: Vec::new(),
-        cloudflared: TunnelTool::default(),
-        tailscale: TunnelTool::default(),
         notes,
         checked_at,
     }
@@ -411,13 +807,17 @@ pub fn snapshot(remote_id: RemoteId, facts: &Facts, checked_at: i64) -> RemoteSn
 #[cfg(test)]
 mod tests {
     use super::super::probe::tests::{recorded, MARK};
-    use super::super::probe::{self, Socket};
+    use super::super::probe::{self, Home};
     use super::super::script::Sections;
     use super::*;
-    use crate::services::remote::containers::Compose;
+    use crate::models::ContainerEngine;
 
     fn read(output: &str) -> RemoteSnapshot {
-        snapshot(1, &probe::parse(&Sections::parse(output, MARK)).unwrap(), 5)
+        look(&probe::parse(&Sections::parse(output, MARK)).unwrap())
+    }
+
+    fn look(facts: &Facts) -> RemoteSnapshot {
+        snapshot(1, facts, &[], &Usage::default(), 5)
     }
 
     fn project<'a>(snapshot: &'a RemoteSnapshot, name: &str) -> &'a RemoteProject {
@@ -443,6 +843,8 @@ mod tests {
             state,
             status: "Up".into(),
             ports: vec![],
+            engine: ContainerEngine::Docker,
+            unit: None,
             compose: Some(Compose {
                 project: "shop".into(),
                 service: name.into(),
@@ -461,7 +863,7 @@ mod tests {
     }
 
     fn names(facts: &Facts) -> Vec<String> {
-        let snapshot = snapshot(1, facts, 0);
+        let snapshot = look(facts);
         snapshot.projects.into_iter().map(|p| p.name).collect()
     }
 
@@ -497,7 +899,7 @@ mod tests {
         assert_eq!(
             owners,
             [
-                (22, None),
+                (22, Some("ssh.service")),
                 (443, Some("Tailscale")),
                 (3000, Some("node")),
                 (18780, Some("python3"))
@@ -507,7 +909,7 @@ mod tests {
         let listening: Vec<_> = snapshot.addresses.iter().map(|a| a.listening).collect();
         assert_eq!(listening, [Some(true), Some(false)]);
         assert_eq!(snapshot.addresses[1].project_id, None);
-        assert_eq!(snapshot.notes.len(), 1, "hidden owners");
+        assert!(snapshot.notes.is_empty(), "{:?}", snapshot.notes);
     }
 
     #[test]
@@ -528,6 +930,7 @@ mod tests {
             address: "127.0.0.1".into(),
             port: 80,
             owners: vec![(1, "python3".into())],
+            home: Home::default(),
         }]);
         assert_eq!(names(&facts), ["Listens", "Unit"]);
     }
@@ -562,7 +965,7 @@ mod tests {
             compose_container("db", ContainerState::Running, "/srv/shop/deploy"),
             compose_container("old", ContainerState::Running, "/srv/shop-old"),
         ];
-        let snapshot = snapshot(1, &facts, 0);
+        let snapshot = look(&facts);
         assert_eq!(snapshot.projects.len(), 2);
         let shop = project(&snapshot, "Shop");
         assert_eq!((shop.processes.len(), shop.containers.len()), (1, 1));
@@ -576,7 +979,7 @@ mod tests {
             (vec![Running, Idle], Some(RuntimeStatus::Running)),
             (vec![Running, Failed], Some(RuntimeStatus::Partial)),
             (vec![Unhealthy], Some(RuntimeStatus::Partial)),
-            (vec![Failed, Finished], None),
+            (vec![Failed, Finished], Some(RuntimeStatus::Stopped)),
         ] {
             let mut facts = facts(vec![]);
             facts.containers = states
@@ -584,7 +987,7 @@ mod tests {
                 .enumerate()
                 .map(|(i, state)| compose_container(&i.to_string(), *state, "/srv/shop"))
                 .collect();
-            let snapshot = snapshot(1, &facts, 0);
+            let snapshot = look(&facts);
             let status = snapshot.projects.first().map(|p| p.status);
             assert_eq!(status, expected, "{states:?}");
         }
@@ -601,8 +1004,9 @@ mod tests {
                 address: "0.0.0.0".into(),
                 port: 5432,
                 owners,
+                home: Home::default(),
             }]);
-            let snapshot = snapshot(1, &facts, 0);
+            let snapshot = look(&facts);
             assert_eq!(snapshot.ports[0].owner.as_deref(), Some("shop-db-1"));
             assert_eq!(snapshot.projects[0].ports, [5432]);
         }
@@ -612,7 +1016,7 @@ mod tests {
         facts.processes.insert(pid, process);
         facts.containers[0].ports.clear();
         facts.sockets.as_mut().unwrap()[0].owners = vec![(9, "postgres".into())];
-        assert_eq!(snapshot(1, &facts, 0).projects[0].ports, [5432]);
+        assert_eq!(look(&facts).projects[0].ports, [5432]);
     }
 
     #[test]
@@ -626,8 +1030,9 @@ mod tests {
             address: "127.0.0.1".into(),
             port: 5432,
             owners: vec![],
+            home: Home::default(),
         }]);
-        assert_eq!(snapshot(1, &facts, 0).ports[0].owner, None);
+        assert_eq!(look(&facts).ports[0].owner, None);
     }
 
     #[test]

@@ -87,7 +87,7 @@ fn installed(program: &Path) -> TunnelTool {
 }
 
 /// `cloudflared version 2026.12.2 (built 2026-12-17T13:15:26Z)`
-fn version(output: &str) -> Option<String> {
+pub fn version(output: &str) -> Option<String> {
     let rest = output.trim().strip_prefix("cloudflared version ")?;
     rest.split_whitespace().next().map(str::to_string)
 }
@@ -113,7 +113,7 @@ fn credentials_id(path: &Path) -> Option<String> {
 }
 
 /// `text` in lower case, if it is a UUID.
-pub(super) fn uuid(text: &str) -> Option<String> {
+pub fn uuid(text: &str) -> Option<String> {
     let groups = text.split('-').map(str::len);
     let is_uuid =
         groups.eq([8, 4, 4, 4, 12]) && text.bytes().all(|b| b == b'-' || b.is_ascii_hexdigit());
