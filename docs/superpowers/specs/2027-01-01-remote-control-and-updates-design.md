@@ -330,7 +330,7 @@ Thin MCP handlers call the same Rust services as the UI; no second action implem
 7. Docs, translations, tests, review, release.
 
 Work split for implementation: the main agent owns the design, shared contracts, integration, reviews
-and release. Subagents on Claude Opus 5.6 at medium effort implement the
+and release. Subagents on DeepSeek V4.1 Flash at maximum effort implement the
 independent slices from the contract: permissions and persistence; runtime and metrics; service
 control; tunnels; forwarding; logs and activity; remote UI; sharing UI; MCP tools. Parallel only
 where files do not overlap; the shared files and merges stay with the main agent. Each slice leaves

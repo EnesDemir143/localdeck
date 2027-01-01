@@ -33,7 +33,7 @@ Use fixture directories/tempdirs rather than depending on the developer's actual
 
 ### Frontend tests
 
-Use Vitest + React Testing Library (or the existing equivalent) for behavior, not pixel snapshots.
+The repository uses Bun's test runner with happy-dom and React Testing Library, with `@tauri-apps/api/core`'s `invoke` replaced by a fake backend (`src/test/backend.ts`). The real `src/lib/tauri.ts` wrappers run against it, so command names and argument shapes are checked too. Tests are behavioural, not pixel snapshots.
 
 At minimum test:
 
@@ -45,9 +45,41 @@ At minimum test:
 - empty state correctly shows remembered projects;
 - structured backend errors render a meaningful state.
 
-### E2E/manual smoke
+For 0.4.0 the frontend suite also covers, among others:
 
-A small manual/native smoke checklist is acceptable because OS process behavior is hard to fully virtualize.
+- update states and the sidebar chip, Skip/Update/Restart confirmation, manual-release mode and the About switch (`src/features/updates/`);
+- own-domain sharing, Cloudflare Access protection checks, sign-in waiting/cancel and remote sharing (`src/features/tunnels/own-domain.test.tsx`, `remote-share-dialog.test.tsx`);
+- remote pages, project control with pending/cancel states, agent permission switches, remote activity, logs and the command palette (`src/features/remotes/`, `src/features/services/services.test.tsx`);
+- keyboard and focus behaviour of the update card and dialogs (reduced-motion styling is present in the components' CSS classes, but no test asserts it).
+
+### How the stand-ins work
+
+Integration tests never reach Cloudflare, Tailscale, GitHub or a real server. They link small scripts from `src-tauri/tests/stand-ins/` into a temporary `PATH` and provide per-test state files next to them:
+
+- **`ssh`** (`remotes.rs`, `remote_tunnels.rs`): answers `ssh -G` for config hosts; for a shared connection (`-oControlMaster=yes`) creates the `ControlPath` socket as soon as it is "signed in" and stays alive until its stdin ends, so the real `connection.rs` pool is exercised; for `ssh -O forward` appends the arguments to a file and may run a test hook; for a command call it records everything except the script (the marker is parsed out), then sources a per-test `ssh.sh` that prints the recorded server output for LocalDeck's real scripts.
+- **`server`** (`remote_actions.rs`): hard-linked as `systemctl`, `systemd-run`, `journalctl` and `podman`. It keeps `part.NAME` files with state and a run number, counters for every call, `fails.NAME`/`stubborn.NAME`/`refuses.N`/`labels.NAME` hooks for failures, stopping resistance, refused starts and Compose labels, and runs a started command under the real shell in the background so `systemd-run --user` scripts can be observed. Every call is logged in `calls` for assertions.
+- **`cloudflared` and `tailscale`** (`tunnels.rs`): answer `--version`, `status`, `list`, `serve status --json`, `debug prefs` and login from per-test JSON/text fixtures; `create`/`route`/`delete` record arguments and edit the fixture account/credentials; tunnel and serve/funnel runs source per-test scripts that print recorded output and stay alive until ended, so the real supervisor, parsing, redaction and cleanup run against them. The same stand-ins are reused for remote shares through the `ssh` stand-in.
+- **Updates** (`updates.rs`): a real local `TcpListener` HTTP server serves `/latest.json`, a package and redirects; the test configures Tauri's mock app with the updater plugin, a throwaway minisign public key, `requireSignedVersion: true`, and the local endpoint. Packages are signed with the matching test key (or not signed for the rejection cases), and the installation path is a temporary `LocalDeck.app/Contents/MacOS/localdeck` (macOS) or `LocalDeck.AppImage` (Linux), so `place.rs` and the real plugin's download/verify/install code run without touching a real app.
+- **MCP** (`mcp.rs`): starts the built binary's `mcp` bridge against a real `AgentServer` socket in a temp folder and connects a real `rmcp` client, checking the visible tool list, permission errors, non-leaking views and concurrent agents.
+- **IPC** (`ipc.rs`): calls the registered Tauri commands through Tauri's mock runtime, checking camelCase argument names and error payloads against what `src/lib/tauri.ts` sends.
+
+### Manual/real checks
+
+A small manual/native smoke checklist remains because OS process and signing behaviour is hard to virtualize:
+
+- updates: a real previous-version build finding, installing and restarting into a new signed version on macOS and on Ubuntu (AppImage); Gatekeeper and folder-access behaviour after self-replacement on macOS;
+- remotes: read-only check on a real Linux server; mutating checks on a disposable Linux machine or with the user's explicit go-ahead, never an unannounced stop or public exposure;
+- tunnels: one real Quick Tunnel to a throwaway server; Serve/Funnel against a live tailnet is still not checked;
+- Windows and mobile are out of scope.
+
+### 0.4.0 acceptance highlights
+
+- A new release is offered by both the sidebar chip and Settings → About; nothing downloads or installs until the user accepts; Skip is remembered; a `.deb`/source install only opens the release page.
+- `latest.json` contains every published platform with signatures that the committed public key accepts; the signing key exists only in workflow secrets.
+- Remote pages show the same projects as the server, with unsupported controls disabled and the reason; a stale snapshot cannot trigger a mutation; a changed machine identity stops the action; a dropped connection reports not-confirmed, not stopped.
+- An MCP agent needs Settings → Agent access at Control and the per-server switch for every remote action; without them it gets an error and no SSH connection is made; Public exposure has its own switch and confirmation.
+- Logs are bounded and redacted best effort; remote activity stores no command lines, environment or snapshots.
+- SSH forwarding binds loopback only and ends with LocalDeck; remote Serve/Funnel take-back only removes addresses matching LocalDeck's stored record.
 
 ## Acceptance criteria — core
 
@@ -194,3 +226,9 @@ Before the implementing agent finishes, it should summarize:
 - any acceptance criterion not met.
 
 It must not describe an untested Linux build as verified merely because macOS passed, or vice versa.
+
+## Verification status on 2027-01-01
+
+- The release workflow tests on macOS (Apple Silicon) and Ubuntu 22.04 and builds both platforms' packages; the Linux packages are opened headlessly (Xvfb) and the `.deb` installed in a clean container.
+- The integration suites listed above use stand-ins; no test contacts a real server, Cloudflare, Tailscale or GitHub.
+- Tailscale Serve/Funnel against a live tailnet, Gatekeeper after a real macOS self-update, and the Cloudflare Access check before a tunnel is connected remain unchecked on real systems; see the open points in the [0.4.0 design](../superpowers/specs/2027-01-01-remote-control-and-updates-design.md).

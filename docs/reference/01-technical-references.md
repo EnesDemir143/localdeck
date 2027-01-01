@@ -43,6 +43,43 @@ https://tailscale.com/docs/features/tailscale-funnel
 
 What was checked against the real tools, and with which versions, is listed in the [tunnels design](../superpowers/specs/2027-01-01-tunnels-design.md#facts-checked-on-2027-01-01).
 
+## Updates
+
+Tauri updater plugin:
+https://v2.tauri.app/plugin/updater/
+
+Tauri updater signing and artifacts:
+https://v2.tauri.app/distribute/
+
+minisign signature format:
+https://jedisct1.github.io/minisign/
+
+The release workflow (`.github/workflows/release.yml`) and `scripts/update-manifest.ts` are the source of truth for the manifest fields and the file names of this repository's releases.
+
+## Remotes and SSH
+
+OpenSSH `ssh_config` (host key checking, `ControlMaster`, `ControlPath`, `ClearAllForwardings`):
+https://man.openbsd.org/ssh_config
+
+OpenSSH `ssh` (multiplexing control commands such as `-O forward`):
+https://man.openbsd.org/ssh
+
+`systemd-run` (transient units):
+https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html
+
+`loginctl` (`enable-linger`):
+https://www.freedesktop.org/software/systemd/man/latest/loginctl.html
+
+Docker CLI reference (`logs`, `stop`, `kill`, `start`):
+https://docs.docker.com/reference/cli/docker/container/
+
+Podman documentation:
+https://docs.podman.io/
+
+Cloudflare Tunnels and Access:
+https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/
+https://developers.cloudflare.com/cloudflare-one/access-controls/
+
 ## SQLite
 
 `rusqlite`:

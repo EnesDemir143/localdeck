@@ -1,20 +1,30 @@
 # Tunnels: design and plan
 
-Status: approved scope. Extends the v0.1 design; where v0.1 lists a log viewer as a non-goal, the
-log of a tunnel is the one exception.
+Status: approved scope, extended in 0.4.0 by the
+[remote control design](2027-01-01-remote-control-and-updates-design.md). Extends the v0.1 design;
+where v0.1 lists a log viewer as a non-goal, the log of a tunnel is the one exception.
 
 ## Scope
 
 | In | Out |
 | --- | --- |
 | Cloudflare Quick Tunnel, public or limited to invited emails | ngrok |
-| Existing Cloudflare Named Tunnels: find, run, stop, log | Creating named tunnels or DNS records |
+| Existing Cloudflare Named Tunnels: find, run, stop, log | Creating arbitrary named tunnels; an own-domain address creates one tunnel and one DNS record only |
 | Tailscale Serve and Funnel | Tailscale Services, TCP forwarding, file serving |
 | Tunnels started outside LocalDeck: shown, stopped only after asking | Kubernetes port forwarding |
-| Address, copy, QR code, log | Keeping shares alive after LocalDeck quits |
-| A denser menu-bar panel with search, ports and tunnels | Installing or signing in to any tool |
+| Address, copy, QR code, log | Keeping shares alive after LocalDeck quits (except persisted Serve/Funnel on a server, see below) |
+| A denser menu-bar panel with search, ports and tunnels | Installing any tool |
+| An address on the user's own domain, behind Cloudflare Access or public (0.4.0) | |
+| Signing `cloudflared` and `tailscale` in through their own browser login (0.4.0) | |
+| Sharing and opening ports of a server through its tools or SSH (0.4.0) | |
 
 LocalDeck runs the user's own `cloudflared` and `tailscale`. Nothing is bundled.
+
+Own domain, sign-in, ports of a server and their permissions moved into scope in 0.4.0; the present
+rules are in the [remote control design](2027-01-01-remote-control-and-updates-design.md#sharing) and
+the [security constraints](../../quality/02-security-and-performance.md#sharing). Tailscale Serve and
+Funnel on a server are persistent there by Tailscale's own design and are taken back only when they
+match LocalDeck's record; on this machine they remain foreground children.
 
 ## Decisions
 

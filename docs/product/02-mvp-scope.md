@@ -1,6 +1,6 @@
 # v0.1 MVP Scope
 
-Tunnels, remotes and agent access came after v0.1. This document describes v0.1 only; their scope is in the designs of [tunnels](../superpowers/specs/2027-01-01-tunnels-design.md), [remotes](../superpowers/specs/2027-01-01-remotes-design.md) and [agent access](../superpowers/specs/2027-01-01-mcp-design.md).
+Tunnels, remotes, agent access, remote control and in-app updates came after v0.1. This document describes v0.1 only; their scope is in the designs of [tunnels](../superpowers/specs/2027-01-01-tunnels-design.md), [remotes](../superpowers/specs/2027-01-01-remotes-design.md), [agent access](../superpowers/specs/2027-01-01-mcp-design.md) and [remote control and updates](../superpowers/specs/2027-01-01-remote-control-and-updates-design.md).
 
 ## Required
 
@@ -217,3 +217,13 @@ Do **not** implement:
 - Historical metrics/time-series monitoring.
 
 These can be future roadmap items. They are not reasons to enlarge the initial architecture.
+
+## What later releases added
+
+The v0.1 non-goals above describe the first release only. In order:
+
+- **0.2.0:** share a local port through Cloudflare or Tailscale, find and run existing Cloudflare named tunnels, a Tunnels page with QR code and log, a menu-bar panel.
+- **0.3.0:** remotes read over SSH, and agent access through MCP with optional project control on this machine.
+- **0.4.0:** in-app updates; control of Linux servers (projects, containers, systemd services, logs, stopped projects, CPU and memory, pinned and renamed projects, launch profiles, activity, free ports); ports of a server opened here over SSH or shared with the server's tools; an address on the user's own domain behind Cloudflare Access; signing in to Cloudflare and Tailscale from the Share dialog; per-server agent permissions and 14 new agent tools; Docker, Podman and systemd on Linux; Linux `.deb` and AppImage packages.
+
+What is not built stays out of scope: Windows, a remote shell, installing an agent on a server, automatic `sudo`, managing processes LocalDeck cannot identify, terminal multiplexers, and cloud sync.

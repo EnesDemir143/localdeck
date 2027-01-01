@@ -36,6 +36,7 @@
 <p align="center">
   <a href="#fonctionnalités">Fonctionnalités</a> ·
   <a href="#installation">Installation</a> ·
+  <a href="#mises-à-jour">Mises à jour</a> ·
   <a href="#raccourcis">Raccourcis</a> ·
   <a href="#ce-quil-reconnaît">Ce qu'il reconnaît</a> ·
   <a href="#confidentialité">Confidentialité</a> ·
@@ -45,9 +46,9 @@
 
 Démarrez un serveur de développement et LocalDeck le trouve. Il regroupe dans un même projet les processus et les ports qui vont ensemble, montre ce qu'ils consomment et garde le projet en mémoire après son arrêt. Vous pouvez l'ouvrir, le démarrer, le redémarrer ou l'arrêter sans chercher le bon onglet de terminal.
 
-Besoin de le montrer à quelqu'un ? Donnez à un port un lien, privé sur votre réseau Tailscale ou public via Cloudflare, et voyez tous les tunnels ouverts au même endroit.
+Besoin de le montrer à quelqu'un ? Donnez à un port un lien : privé sur votre réseau Tailscale, public via Cloudflare ou sur votre propre domaine derrière Cloudflare Access. Voyez tous les tunnels ouverts au même endroit.
 
-Certains de vos projets tournent sur un serveur ? Ajoutez-le via SSH et basculez dessus comme vers un autre appareil. Et si vous l'autorisez, votre agent de code peut demander à LocalDeck ce qui tourne où au lieu de deviner.
+Certains de vos projets tournent sur un serveur ? Ajoutez-le via SSH et basculez dessus comme vers un autre appareil ; démarrez, arrêtez et redémarrez ce que le serveur permet, lisez ses journaux et partagez ses ports. Et si vous l'autorisez, votre agent de code peut demander à LocalDeck ce qui tourne où au lieu de deviner.
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="../images/how-it-works-dark.svg"><img src="../images/how-it-works-light.svg" width="840" alt="Sept processus sans lien apparent deviennent un projet avec un composant web, une API et un worker, tandis que PostgreSQL reste non attribué"></picture>
@@ -66,10 +67,10 @@ Votre système ne connaît que des PID et des sockets. LocalDeck détermine à q
   </tr>
   <tr>
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tunnels-dark.png"><img src="../images/tunnels-light.png" width="420" alt="La page Tunnels liste chaque tunnel avec son adresse, qui peut l'ouvrir, son code QR et son journal"></picture><br><sub><b>Tunnels :</b> chaque adresse et qui peut l'ouvrir</sub></td>
-    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/share-dark.png"><img src="../images/share-light.png" width="420" alt="La fenêtre de partage propose Cloudflare Quick Tunnel, Tailscale Serve et Tailscale Funnel"></picture><br><sub><b>Partager :</b> donner à un port un lien privé ou public</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/share-dark.png"><img src="../images/share-light.png" width="420" alt="La fenêtre de partage propose Cloudflare Quick Tunnel, une adresse sur votre propre domaine, Tailscale Serve et Tailscale Funnel"></picture><br><sub><b>Partager :</b> donner à un port un lien privé ou public</sub></td>
   </tr>
   <tr>
-    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/remotes-dark.png"><img src="../images/remotes-light.png" width="420" alt="Le sélecteur d'appareil au-dessus de la barre latérale liste ce Mac et deux serveurs. À côté, un projet sur un serveur avec son adresse, ses conteneurs et ses processus"></picture><br><sub><b>Remotes :</b> les projets sur vos serveurs, à portée de clic</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/remotes-dark.png"><img src="../images/remotes-light.png" width="420" alt="La page du projet Storefront sur un serveur nommé studio : son adresse, ses services, son état, son CPU, sa mémoire et les actions pour redémarrer, arrêter, partager et lire les journaux"></picture><br><sub><b>Remotes :</b> les projets sur vos serveurs, à portée de clic</sub></td>
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/agents-dark.png"><img src="../images/agents-light.png" width="420" alt="Les réglages d'accès de l'agent : désactivé, lecture ou contrôle, et la commande qui connecte Claude Code"></picture><br><sub><b>Accès de l'agent :</b> décidez ce que les agents de code peuvent faire</sub></td>
   </tr>
 </table>
@@ -84,10 +85,12 @@ Votre système ne connaît que des PID et des sockets. LocalDeck détermine à q
 - **Démarrer, redémarrer, arrêter :** depuis la page du projet, la palette de commandes ou l'icône de la barre. Stop ferme toujours proprement, et Force Stop est une étape à part qui demande confirmation
 - **Profils de lancement :** démarre ensemble l'application web, l'API et le worker, ou aucun si l'un d'eux ne peut pas être lancé
 - **Ports libres :** si un port est pris, démarre le projet sur le prochain port libre
-- **Partage un port avec un lien :** privé sur votre réseau Tailscale, ou public via Cloudflare ou Tailscale. Un lien Cloudflare peut aussi être réservé aux adresses e-mail invitées. Chaque partage a son adresse, un QR code et un journal, et prend fin quand vous quittez LocalDeck
-- **Utilise les tunnels que vous avez déjà :** trouve vos tunnels nommés Cloudflare (named tunnels), les démarre et les arrête. Les tunnels démarrés hors de LocalDeck sont aussi listés, et il demande confirmation avant d'en arrêter un
-- **Montre aussi vos serveurs :** ajoutez un serveur Linux depuis votre configuration SSH et basculez dessus en haut de la barre latérale. Vous voyez ses projets, conteneurs, ports et adresses Tailscale, ainsi que les adresses qui ne mènent nulle part. Rien n'y est installé ni modifié
-- **Répond à votre agent de code :** un [serveur MCP](#pour-les-agents-de-code) indique à Claude Code et aux autres quel projet utilise quel port, ici et sur vos serveurs. Si vous l'autorisez, ils peuvent aussi démarrer, redémarrer et arrêter des projets
+- **Partage un port avec un lien :** privé sur votre réseau Tailscale, public via Cloudflare ou Tailscale, ou sur votre propre domaine derrière Cloudflare Access. Un lien Cloudflare peut aussi être réservé aux adresses e-mail invitées. Chaque partage a son adresse, un QR code et un journal. Un partage sur cette machine prend fin quand vous quittez LocalDeck ; sur un serveur, Serve et Funnel restent jusqu'à ce que vous les arrêtiez
+- **Utilise les tunnels que vous avez déjà :** trouve vos tunnels nommés Cloudflare (named tunnels), les démarre et les arrête. Les tunnels démarrés hors de LocalDeck sont aussi listés, et il demande confirmation avant d'en arrêter un. Les tunnels nommés configurés sur un serveur peuvent y être lancés
+- **Fonctionne aussi sur vos serveurs :** ajoutez un serveur Linux depuis votre configuration SSH et basculez dessus en haut de la barre latérale. Vous voyez ses projets, conteneurs, ports et adresses, démarrez, arrêtez et redémarrez ce que le compte permet, lisez les journaux et voyez ce qui a été fait. Rien n'est installé sur le serveur, et LocalDeck n'utilise jamais `sudo`
+- **Se met à jour toute seule :** signale une nouvelle version et l'installe quand vous acceptez. macOS et l'AppImage se remplacent eux-mêmes ; un `.deb` mène à la page de la version
+- **Contrôle les services et conteneurs Linux :** sous Linux, une page Services liste les services systemd et les conteneurs Docker et Podman, et démarre, arrête ou redémarre ce que votre compte permet. Pas sous macOS
+- **Répond à votre agent de code :** un [serveur MCP](#pour-les-agents-de-code) indique à Claude Code et aux autres quel projet utilise quel port, ici et sur vos serveurs. Si vous l'autorisez, ils peuvent aussi démarrer, redémarrer et arrêter des projets et, sur un serveur, faire seulement ce que vous activez pour ce serveur
 - **S'utilise depuis la barre des menus :** sur macOS, un panneau trouve les projets, les ports et les tunnels et agit dessus sans ouvrir la fenêtre
 - **Ouvre ce qu'il faut :** l'adresse, le dossier, l'éditeur ou le terminal du projet, au choix par projet ou pour tous
 - **Prévient en cas de problème :** notifications pour les plantages, les conflits de ports et les composants disparus, et un redémarrage automatique facultatif qui abandonne après cinq essais
@@ -95,15 +98,15 @@ Votre système ne connaît que des PID et des sockets. LocalDeck détermine à q
 
 ## Installation
 
-Téléchargez LocalDeck pour macOS depuis la [dernière version](https://github.com/EnesDemir143/localdeck/releases/latest).
+Téléchargez LocalDeck pour macOS et Linux depuis la [dernière version](https://github.com/EnesDemir143/localdeck/releases/latest).
 
 | Système | Fichier | État |
 | --- | --- | --- |
-| macOS | `.dmg` | Compilé et utilisé sur Apple Silicon. Intel devrait fonctionner, mais n'a pas été essayé |
-| Linux (X11 ou Wayland) | – | À compiler depuis les sources avec les étapes ci-dessous. Pas encore utilisé sur un vrai bureau |
+| macOS (Apple Silicon et Intel) | `.dmg` | Un téléchargement universel. Utilisé sur Apple Silicon ; Intel n'a pas été essayé |
+| Linux (x86-64) | `.deb`, `.AppImage` | Les deux ont été ouverts dans le workflow de publication sous Ubuntu 22.04. Les autres distributions et Wayland n'ont pas été essayés |
 | Windows | – | Non pris en charge |
 
-Ce fork ne publie des paquets que pour macOS. Les [paquets d'aliyilmazco/localdeck](https://github.com/aliyilmazco/localdeck/releases) existent aussi pour Linux, mais sans les tunnels.
+Le `.deb` est pour Debian et Ubuntu. L'AppImage est pour les autres distributions et nécessite FUSE, ou lancez-la avec `--appimage-extract-and-run`.
 
 macOS bloque l'application la première fois, car elle n'est pas notariée par Apple. Ouvrez-la une fois, puis choisissez **Réglages Système → Confidentialité et sécurité → Ouvrir quand même**.
 
@@ -120,18 +123,26 @@ L'application se trouve dans `src-tauri/target/release/bundle/`. La première co
 
 ### Ce qu'il faut pour partager
 
-Le partage passe par des outils en ligne de commande que vous installez vous-même. Les deux sont facultatifs. LocalDeck n'installe rien et ne se connecte à aucun compte. Si un outil manque ou n'est pas connecté, il le dit.
+Le partage passe par des outils en ligne de commande que vous installez vous-même. Les deux sont facultatifs. LocalDeck n'installe ni l'un ni l'autre. Si un outil manque ou n'est pas connecté, il le dit ; quand il peut se connecter, il ouvre sa propre page de connexion dans votre navigateur après un clic et attend que vous ayez terminé ou annulé.
 
 | Outil | À quoi il sert |
 | --- | --- |
-| [`cloudflared`](https://developers.cloudflare.com/tunnel/downloads/) | Liens publics sans compte (Quick Tunnel), liens réservés aux adresses e-mail invitées (2026.9.2 ou plus récent) et vos tunnels nommés existants |
+| [`cloudflared`](https://developers.cloudflare.com/tunnel/downloads/) | Liens publics sans compte (Quick Tunnel), liens réservés aux adresses e-mail invitées (2026.9.2 ou plus récent), vos tunnels nommés existants et une adresse sur votre propre domaine dans votre compte Cloudflare |
 | [`tailscale`](https://tailscale.com/download) | Liens que seul votre réseau Tailscale peut ouvrir (Serve) et liens publics (Funnel) |
 
 ### Ce dont les remotes ont besoin
 
-Un serveur que vous pouvez déjà joindre avec `ssh` et une clé, sous Linux. Choisissez **Add remote…** dans le menu en haut de la barre latérale, puis sélectionnez un hôte dans votre configuration SSH ou saisissez `user@host`. Si `ssh` pose une question, par exemple pour approuver un nouveau serveur, connectez-vous d'abord une fois dans un terminal.
+Un serveur Linux que vous pouvez déjà joindre avec `ssh` et une clé sans mot de passe. Choisissez **Add remote…** en haut de la barre latérale, puis sélectionnez un hôte dans votre configuration SSH ou saisissez `user@host`. Si `ssh` pose une question, par exemple pour approuver un nouveau serveur, connectez-vous d'abord une fois dans un terminal.
 
-LocalDeck lit le serveur pendant que vous le consultez, avec l'utilisateur auquel vous vous connectez. Ce que cet utilisateur ne peut pas voir, comme les processus des autres, reste masqué. Les conteneurs sont trouvés via Docker ou Podman, et les adresses via Tailscale Serve et Funnel.
+LocalDeck se connecte avec votre propre compte, n'utilise jamais `sudo` et n'installe rien sur le serveur. Ce que le compte ne peut pas voir reste masqué, et ce qu'il ne peut pas contrôler est affiché avec la raison et, quand il y en a une, la commande à lancer là-bas. Le contrôle utilise les outils déjà installés : systemd et son journal, Docker ou Podman, Tailscale et `cloudflared`. Démarrer un projet demande un gestionnaire de services utilisateur systemd qui reste après la déconnexion (`loginctl enable-linger <user>`) ; Tailscale Serve et Funnel demandent `tailscale set --operator=<user>`. Un projet démarré à la main n'est qu'affiché.
+
+## Mises à jour
+
+LocalDeck demande à GitHub une fois par jour s'il existe une version plus récente. Vous pouvez désactiver cette vérification, la lancer à la main et voir la version actuelle dans **Settings → About**. Quand une version est proposée, un élément au-dessus de Settings ouvre ses notes ; rien n'est téléchargé ni installé avant que vous choisissiez Update. Le téléchargement est vérifié avec la signature de LocalDeck avant l'installation, et l'application redémarre quand vous acceptez.
+
+Sous macOS et dans l'AppImage, LocalDeck se remplace lui-même. Une installation `.deb` et une compilation depuis les sources ne sont pas modifiées par l'application : elles affichent la nouvelle version et ouvrent sa page de publication. LocalDeck ne demande jamais de mot de passe administrateur. Gardez l'application dans un dossier où vous pouvez écrire ; si elle ne peut pas se remplacer, elle le dit. La version 0.3.0 n'avait pas de mise à jour, donc 0.4.0 s'installe une fois à la main ; ensuite, les mises à jour arrivent dans l'application.
+
+L'application macOS n'est pas signée avec un certificat de développeur Apple. Après une mise à jour, macOS peut redemander l'accès aux dossiers.
 
 ## Pour les agents de code
 
@@ -147,7 +158,9 @@ claude mcp add localdeck -- /Applications/LocalDeck.app/Contents/MacOS/localdeck
 | Lecture | Voir les projets, ports, tunnels et remotes, trouver un port libre et lire la sortie des projets démarrés depuis LocalDeck |
 | Contrôle | Démarrer, redémarrer et arrêter aussi les projets sur cette machine |
 
-Un agent ne peut jamais forcer l'arrêt d'un processus, ouvrir un tunnel, modifier les réglages, exécuter sa propre commande ni rien changer sur un serveur. LocalDeck doit être ouvert, et seuls les programmes de votre propre compte utilisateur peuvent se connecter.
+Sur un serveur, voir ses projets, ports, services et tunnels, et demander un port libre reste dans Lecture. Lire les journaux, démarrer ou arrêter quoi que ce soit, ouvrir un port ici via SSH ou lancer un tunnel demande **Settings → Agent access** sur Contrôle et l'interrupteur correspondant sous **Remote settings → Agent permissions**, tous désactivés par défaut : Read logs ; Start, stop and restart ; SSH port forwarding ; Private tunnels ; Public exposure. Activer Public exposure demande une fois.
+
+Un agent ne peut jamais forcer l'arrêt d'un processus, modifier les réglages, exécuter sa propre commande ni ouvrir un tunnel sur cette machine. Sur un serveur, il ne peut faire que ce que vous y avez activé, et seulement ce que le compte permet. LocalDeck doit être ouvert, et seuls les programmes de votre propre compte utilisateur peuvent se connecter.
 
 ## Raccourcis
 
@@ -173,25 +186,28 @@ Un projet est la racine Git, la racine de workspace ou le manifeste le plus proc
 
 ## Confidentialité
 
-- Il n'y a ni compte, ni télémétrie, ni serveur LocalDeck. De lui-même, LocalDeck n'envoie de requêtes qu'à des ports déjà ouverts sur votre propre machine, pour voir s'ils parlent HTTP.
-- Quand vous partagez un port, son trafic passe par Cloudflare ou Tailscale. Cela n'arrive que si vous le lancez. Toute personne qui a un lien public peut l'ouvrir.
-- Vos tunnels nommés ne sont recherchés chez Cloudflare que lorsque la page Tunnels est ouverte.
-- Un serveur ajouté n'est contacté que lorsque vous le consultez ou qu'un agent le demande. LocalDeck utilise votre propre `ssh` et vos clés, et ne conserve que l'adresse et le nom du serveur.
-- Un agent auquel vous vous connectez voit ce que son niveau d'accès autorise et le transmet à son propre service d'IA. Les lignes de commande ne sont jamais incluses.
-- Les projets, les réglages, les serveurs et l'historique sont conservés dans un fichier SQLite sur votre ordinateur. Les données de CPU, de mémoire et de processus ne sont jamais écrites sur le disque.
-- La sortie d'un projet démarré depuis LocalDeck est conservée dans un fichier que vous seul pouvez lire, jusqu'à son prochain démarrage. Au-delà de 5 Mo, elle est tronquée.
+- Il n'y a ni compte, ni télémétrie, ni serveur LocalDeck. De lui-même, LocalDeck n'envoie de requêtes qu'à des ports déjà ouverts sur votre propre machine, pour voir s'ils parlent HTTP, et — tant que les vérifications automatiques sont activées — demande à GitHub une fois par jour s'il existe une version plus récente.
+- Une mise à jour n'est téléchargée qu'après votre accord, depuis la page de publication de ce dépôt sur GitHub, et vérifiée avec la signature de LocalDeck avant d'être installée. Un `.deb` ouvre la page de la version à la place.
+- Quand vous partagez un port, son trafic passe par Cloudflare ou Tailscale. Cela n'arrive que si vous le lancez. Un domaine personnel est vérifié sans connexion, pour voir si Cloudflare Access le protège, et pendant qu'il est partagé ; Cloudflare et Tailscale ne sont connectés qu'après votre clic, dans votre navigateur. Toute personne qui a un lien public peut l'ouvrir.
+- Vos tunnels nommés ne sont recherchés chez Cloudflare que lorsque la page Tunnels est ouverte. Votre domaine personnel n'est créé que lorsque vous le demandez.
+- Un serveur ajouté n'est contacté que lorsque vous le consultez ou que vous ou un agent lui demandez de faire quelque chose. LocalDeck utilise votre propre `ssh` et vos clés, et conserve ce que vous avez décidé pour le serveur et ses projets, ce qu'il y a fait et les adresses qu'il a publiées, pas de clés ni de mots de passe.
+- Un agent auquel vous vous connectez voit ce que son niveau d'accès autorise et le transmet à son propre service d'IA. Les lignes de commande ne sont jamais incluses. Les noms et les journaux peuvent tout de même contenir des secrets : les types connus sont retirés, mais tous les secrets ne peuvent pas être détectés.
+- Les projets, les réglages, les serveurs, vos décisions sur leurs projets, l'activité et les adresses de tunnels sont conservés dans un fichier SQLite sur votre ordinateur. Les données de CPU, de mémoire, de processus et de serveurs ne sont jamais écrites sur le disque.
+- La sortie d'un projet démarré depuis LocalDeck est conservée dans un fichier que vous seul pouvez lire, jusqu'à son prochain démarrage. Au-delà de 5 Mo, elle est tronquée. Les journaux des tunnels et des services sont affichés de façon limitée et ne sont pas écrits sur le disque.
 - Les commandes viennent des fichiers de votre projet et s'exécutent sans shell. Une sauvegarde importée ne peut pas ajouter de commande.
 
 ## Limites
 
 - Le système masque certains détails des processus des autres utilisateurs. LocalDeck les signale comme accès limité et ne devine pas.
-- Stop demande à chaque composant de se fermer. Si l'un d'eux résiste, c'est à vous de décider de le forcer.
-- Les projets démarrés depuis LocalDeck continuent de tourner quand vous quittez l'application. Les partages et les tunnels, non. Si LocalDeck est arrêté de force, ils peuvent rester ouverts ; au lancement suivant, ils sont listés comme démarrés hors de LocalDeck.
+- Stop demande à chaque composant de se fermer. Si l'un d'eux résiste, c'est à vous de décider de le forcer. Sur un serveur, Force stop est une étape distincte, confirmée à part.
+- Les projets démarrés depuis LocalDeck continuent de tourner quand vous quittez l'application. Les partages et les tunnels sur cette machine prennent fin avec elle, sauf l'enregistrement DNS d'un domaine personnel, qui reste dans votre compte Cloudflare. Sur un serveur, Tailscale Serve et Funnel restent jusqu'à ce que vous les arrêtiez ; un Quick Tunnel y prend fin avec LocalDeck. Si LocalDeck est arrêté de force plutôt que quitté, des partages peuvent rester ouverts ; au lancement suivant, ils sont listés comme démarrés hors de LocalDeck.
 - Un Quick Tunnel Cloudflare n'offre aucune garantie de disponibilité, ne transmet pas les server-sent events et accepte 200 requêtes à la fois.
-- Le partage via Tailscale Serve et Funnel n'a pas encore été essayé sur un vrai réseau Tailscale.
-- Les remotes sont des serveurs Linux uniquement, et seulement pour consultation : rien ne peut y être démarré ou arrêté.
+- Le partage via Tailscale Serve et Funnel n'a pas encore été essayé sur un vrai réseau Tailscale. Pour un domaine personnel, LocalDeck vérifie Cloudflare Access au démarrage et pendant le partage.
+- Sur un serveur, LocalDeck ne peut démarrer, arrêter et redémarrer que ce qu'il sait identifier : un projet avec commande de démarrage ou profils, des conteneurs et des services systemd. Un processus démarré à la main est seulement affiché en lecture. Il n'utilise jamais `sudo` ; les services système uniquement là où polkit permet déjà à ce compte d'agir sans mot de passe.
+- Sous Linux, la page Services contrôle les services utilisateur systemd et les conteneurs Docker ou Podman que votre compte peut utiliser. Les services système uniquement là où polkit le permet déjà sans mot de passe.
+- Les journaux peuvent contenir des secrets. Les types connus sont retirés des journaux de projets, de services et de tunnels, mais cela ne détecte pas tous les secrets.
 - Sous Linux, l'icône de la zone de notification dépend de l'environnement de bureau. Sans elle, fermer la fenêtre quitte l'application.
-- LocalDeck n'est ni un gestionnaire Docker, ni un panneau serveur, ni un terminal. Le seul journal qu'il affiche est celui d'un tunnel qu'il a démarré.
+- LocalDeck n'est ni un terminal, ni un gestionnaire Docker complet, ni un panneau d'administration de serveurs. Il contrôle les services et conteneurs qu'il peut identifier avec les outils déjà installés et affiche leurs journaux ainsi que ceux de ses tunnels, pas des fichiers quelconques. Il n'a pas de shell distant.
 
 ## Documentation
 
@@ -202,6 +218,8 @@ Un projet est la racine Git, la racine de workspace ou le manifeste le plus proc
 | [Détection](../engine/01-discovery-and-classification.md) | comment les projets, les composants et les ports sont identifiés |
 | [Architecture](../architecture/01-system-architecture.md) | ce que gère Rust et ce qu'affiche React |
 | [Sécurité et performances](../quality/02-security-and-performance.md) | sécurité des processus, règles de sondage et limites de ressources |
+| [Tests](../quality/01-testing-and-acceptance.md) | ce que couvrent les doublures et les tests |
+| [Plateformes](../platform/01-macos-linux.md) | différences macOS/Linux, paquets et mises à jour |
 
 ## Crédits
 

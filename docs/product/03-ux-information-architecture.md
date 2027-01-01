@@ -9,6 +9,21 @@ One window, two panes:
 
 LocalDeck opens on this machine, on the first running project. There is no separate projects page and no top-level Processes page.
 
+Routes (hash paths, behind the shell):
+
+| Path | Page |
+| --- | --- |
+| `/` | The first running project on this machine, or the empty state |
+| `/projects/:projectId` | A local project |
+| `/services` | Linux only: systemd units and containers of this machine |
+| `/ports` | Local ports |
+| `/tunnels` | Local tunnels and shares |
+| `/activity` | Local activity |
+| `/settings` | Settings |
+| `/remotes/:remoteId` | That server's first project |
+| `/remotes/:remoteId/projects/:projectId` | A project on that server |
+| `/remotes/:remoteId/services`, `/ports`, `/tunnels`, `/activity`, `/settings` | That server's pages |
+
 ## Sidebar
 
 ```text
@@ -23,13 +38,15 @@ Stopped
   HealthNode                ▷
   XON CRM
 
+Services                 (Linux only)
 Ports
 Tunnels
 Activity
+Update available 0.4.0   (only while a new version is offered)
 Settings
 ```
 
-Tunnels shows a small count of the live ones. Project rows get no tunnel badge.
+Tunnels shows a small count of the live ones. Project rows get no tunnel badge. The update chip sits above Settings, opens its card beside the sidebar and is gone when no newer version is offered or the version was skipped.
 
 ### Row rules
 
@@ -48,19 +65,28 @@ A right click on a row offers what can be done with that project right now: open
 
 The button on top names the device the window is about: This Mac (This computer on Linux), or a remote. Its menu lists this machine and every remote, then `Add remote…` and, on a remote, `Remove <name>…`, which asks first and only forgets it in LocalDeck. Switching opens the device's first project and clears the search. The page decides the device; Settings belong to none and keep the last one.
 
-On a remote the sidebar lists its projects, running and partial, then Ports, Tunnels with the number of addresses that work, and Settings. Activity, adding a project and the right-click menu are about this machine and are not there. Search finds projects by name, path and port.
+On a remote the sidebar lists its projects, running and partial, then Services, Ports, Tunnels with the number of addresses that work, Activity, Remote settings and Settings. Adding a project and the right-click menu are about this machine and are not there. Search finds projects by name, path and port.
 
 ## Remotes
 
-A remote is a server read over the user's own `ssh`. Its pages look like the local ones and only read.
+A remote is a Linux server reached over the user's own `ssh`, with the same screens as this machine and only the actions its account allows. Its pages are:
 
-- **Project**: status and server, path, memory and processes; its addresses with who can open them; containers; processes. A port that isn't published reads "Not reachable from here".
-- **Ports**: port, project, owner and listening addresses, with a search.
-- **Tunnels**: every published address and where it leads. One that leads nowhere says so and can only be copied.
+- **Project**: status and server, path, CPU and memory when available, ports, addresses with who can open them, Share and Open locally, containers and services, launch profiles, logs and processes. Start, restart, stop and Force stop appear where the project's controls allow them; unsupported actions stay visible, disabled, with the reason. A port that isn't published reads "Not reachable from here".
+- **Services**: systemd units and Docker or Podman containers, grouped by what needs attention, runs and rests, with search, start, stop, restart, force stop and logs.
+- **Ports**: port, project, owner and listening addresses, with search, next free port, Share and Copy. Opening a port here uses SSH and publishes nothing.
+- **Tunnels**: every published address and where it leads, including Serve and Funnel kept by Tailscale and tunnels LocalDeck runs there. One that leads nowhere says so and can only be copied.
+- **Activity**: what you and agents did on that server through LocalDeck, newest first, with result (Done, Not confirmed, Failed), who asked, and time. Clear history asks first.
+- **Remote settings**: name, SSH address with Copy, place in the device list, **Remove from LocalDeck**, and **Agent permissions** — one switch per agent capability, all off by default, for agents only; turning Public exposure on asks once.
 
-A remote is read when it is chosen, every 30 seconds while the window can be seen, and on Refresh. When that fails the last facts stay, with their age and the reason. Without any, the page shows the reason, the command that helps where there is one, and Retry.
+Projects can be pinned, renamed, given a start command and launch profiles, and started on a free port. Long actions show a pending state and can have their wait cancelled; the page reads the server again afterwards and the result says whether the server confirmed it. A log opens on demand, is bounded, and says when the account may not read it.
+
+A remote is read when it is chosen, every 30 seconds while the window can be seen, and on Refresh. Concurrent asks share one read. When it fails the last facts stay, with their age and the reason. Without any, the page shows the reason, the command that helps where there is one, and Retry.
 
 **Add remote** lists the hosts of the user's SSH config, online ones first, and has a field for `user@host`. It connects once and then opens the remote. Cancelling doesn't undo a connection on its way: if it succeeds, the remote is in the switcher.
+
+## Services on this computer
+
+On Linux the sidebar has **Services**: systemd services and Docker or Podman containers of this machine, grouped as Needs attention, Running and Stopped, with search and Refresh. Rows show status, project, facts, CPU, memory and ports where known; available actions are Start, Stop, Restart, Force stop and Log. Force stop asks first. What the account may not do is shown under "What is limited here" with the reason and, where there is one, the command to copy. macOS has no Services page.
 
 ## Project detail
 
@@ -104,6 +130,8 @@ Port 1420 opened                                                    18:04
 
 The main actions keep their place whatever the project is called or built with. While a project is stopping, Force Stop takes the place of Stop.
 
+On a remote the same page is used with the controls the server allows. Containers, services, the project's log, Share and Open locally, and a project settings dialog (display name and start command) sit where the local-only parts are; a project started by hand is read-only.
+
 A project without a start command is offered one, a click away: the script it is already running, or else one with a usual name such as `dev`.
 
 ## Global Ports screen
@@ -134,21 +162,33 @@ The screen must answer "what owns port 3000?" immediately.
 
 ## Sharing a port
 
-`Share…` stands on every HTTP port: on the project page after Open, which stays the main action, and in the port's details on the Ports page. It opens a dialog with the ways to share, each with who can open the address. A way whose tool is missing or not ready stays visible and says why. The dialog is the confirmation; there is no second one.
+`Share…` stands on every HTTP port: on the project page after Open, which stays the main action, and in the port's details on the Ports page. It opens a dialog with the ways to share, each with who can open the address. A way whose tool is missing or not ready stays visible and says why.
+
+On this machine the ways are a Cloudflare Quick Tunnel (public or limited to invited emails), an address on the user's own domain (only people allowed in Cloudflare Access, or anyone with the link), Tailscale Serve and Tailscale Funnel. Where a tool is signed out, the dialog offers Sign in… for it; the click opens the tool's own page in the browser and the dialog waits, with Cancel. A tool's fix command is shown to copy, never run.
+
+For an own domain the user types an address in their Cloudflare account. LocalDeck reserves a tunnel and a DNS record for it, never replacing an existing record; if Cloudflare answers with another name, nothing is shared. With Cloudflare Access chosen, nothing is connected until the address answers with Cloudflare Access's sign-in page, and while it is shared that check is repeated; if protection is lost, the share is stopped. The dialog says the address stays in the Cloudflare account after Stop. "Anyone with the link" says Public.
+
+For a port of a remote the first choice is opening it on this computer through SSH; then the server's Quick Tunnel, Serve and Funnel. A new address on the user's own domain is not offered there. Sign-in is offered only on this machine, never for a tool of a server: its fix commands are shown to copy.
 
 A shared port shows its address, who can open it, Copy and Stop under the local address.
 
 ## Tunnels page
 
-One list, live tunnels first: shares, named tunnels, and tunnels started outside LocalDeck, which are labelled so.
+One list, live tunnels first: shares, named tunnels, and tunnels started outside LocalDeck, which are labelled so. A remote's Tunnels page lists its ports opened here through SSH, tunnels LocalDeck runs there, and addresses Tailscale keeps on the server.
 
 - A row shows the status, the address, who can open it, the project and the port.
 - Copy, Open and Stop or Run are visible. The QR code and the log expand in place.
 - A tunnel LocalDeck started stops at once. Stopping any other asks first.
 - Running a named tunnel that is already connected from another machine asks first, because visitors would be split between both.
-- A tool that is missing or signed out gets one notice, with a command to copy where there is one.
+- A tool that is missing or signed out gets one notice, with a command to copy where there is one, or Sign in… on this machine.
 
-Who can open an address is always said in words: Public, Invited emails only, or Tailnet only. Look and wording are in [`DESIGN.md`](../../DESIGN.md).
+Who can open an address is always said in words: Public, Invited emails only, Tailnet only, Cloudflare Access only, or This Mac only. Look and wording are in [`DESIGN.md`](../../DESIGN.md).
+
+## Updates
+
+While automatic checks are on (the default), LocalDeck asks GitHub once a day after a short delay, and shows one OS notification per version at most when a newer one is found. A manual check in **Settings → About** always works. Being offline is said quietly and never as an error dialog.
+
+When a newer version is offered, a chip above Settings in the sidebar opens a card with the version, its release notes as plain text, **Update** and **Skip this version**. Settings → About shows the current version, the last check, the check button, the automatic-check switch and the same card. Installing happens only after Update; the card then shows downloading and verifying progress, and **Restart to update** asks first: the dialog says that LocalDeck's tunnels and SSH connections close and MCP clients need to reconnect, while projects keep running. Skipping a version hides the sidebar chip unless that version is already being installed; the version stays visible in Settings with an **Update** button. For a `.deb` or a build from source the card offers **Open release page** instead of Update and says LocalDeck can't replace the installation itself. A failed update keeps the version and says why; Try again is offered. The About section also states what LocalDeck reaches over the network: no account, no telemetry; local ports, and GitHub only while automatic checks are on.
 
 ## Status model
 
@@ -224,7 +264,7 @@ Switch to box
 Add remote…
 ```
 
-On a remote it offers that remote's pages, projects and addresses instead of this machine's.
+On a remote it offers that remote's pages, projects with the actions they allow, and addresses instead of this machine's.
 
 A separate OS-global shortcut is optional.
 
@@ -244,7 +284,7 @@ Linux uses `Ctrl` instead of `⌘`. Settings lists the shortcuts.
 
 ### macOS
 
-Use a native tray/menu-bar item as a glance/quick-action surface.
+Use a native tray/menu-bar item as a glance/quick-action surface. It is about this computer only: tunnels and projects of a server are not listed there.
 
 A left click opens a compact LocalDeck panel in the app's own look. It behaves like a menu: it never takes the user out of the app they are in, and it closes on `Esc` or a click elsewhere. Every opening starts clean. A right click opens the native menu.
 
