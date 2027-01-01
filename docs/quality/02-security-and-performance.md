@@ -8,7 +8,8 @@ LocalDeck is local software with unusually powerful capabilities:
 - discovering sockets;
 - sending termination signals;
 - spawning development commands;
-- opening local files/apps/URLs.
+- opening local files/apps/URLs;
+- making a local port reachable from outside through a tunnel.
 
 The design must minimize the authority exposed to the webview.
 
@@ -64,6 +65,29 @@ Persist normalized executable + args + cwd.
 Do not interpolate user-controlled strings into a shell command unless a feature explicitly requires shell semantics and escaping has been designed.
 
 v0.1 does not need arbitrary user shell scripts.
+
+## Sharing
+
+A share lets others reach one local server. Who that is depends on the way of sharing:
+
+| Way | Who can open it |
+| --- | --- |
+| Tailscale Serve | devices on the user's tailnet, as far as its access rules allow |
+| Cloudflare Quick Tunnel with invited emails | people who confirm an invited email address |
+| Cloudflare Quick Tunnel, Tailscale Funnel | anyone with the link |
+| Cloudflare named tunnel | shown as public; LocalDeck cannot see protection set up at Cloudflare |
+
+Rules:
+
+- Nothing is shared without the user starting it. The dialog says who will be able to open the address.
+- The page sends a port's id. Rust takes the address from the port it found, so the page cannot share anything else.
+- `cloudflared` and `tailscale` run with separate arguments, never through a shell. Invited emails are checked first, so that none can be read as an option.
+- A Quick Tunnel ignores `~/.cloudflared/config.yml`, because its rules would publish another service than the chosen one.
+- LocalDeck never installs a tool, signs in, creates a named tunnel or changes DNS. It shows a command to copy and does not run it.
+- LocalDeck never runs `pkill` or `tailscale serve reset`. It stops one foreign tunnel at a time, and only after asking.
+- Looking up named tunnels contacts Cloudflare. It happens only while the Tunnels page is open, never from the scanner.
+- Tokens and credentials are not kept with a tunnel. They are removed from its log lines before those are stored. Logs are bounded and stay in memory.
+- Only addresses that LocalDeck holds for a known tunnel are opened in the browser.
 
 ## HTTP probing
 

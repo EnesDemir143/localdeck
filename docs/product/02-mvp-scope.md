@@ -1,5 +1,7 @@
 # v0.1 MVP Scope
 
+Tunnels came after v0.1. This document describes v0.1 only; the scope of tunnels is in the [tunnels design](../superpowers/specs/2027-01-01-tunnels-design.md).
+
 ## Required
 
 ### Project discovery
@@ -200,7 +202,7 @@ Do **not** implement:
 - LLM/AI classification.
 - Docker container management.
 - Kubernetes.
-- Log viewer.
+- Log viewer. Since v0.2, the log of a tunnel that LocalDeck started is the one exception.
 - Embedded terminal emulator.
 - `.env`/secret manager.
 - Database client.

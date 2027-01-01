@@ -101,6 +101,10 @@ Implementation may use OS conventions/app launching. Do not embed a terminal in 
 
 Use Tauri/OS opening mechanisms for confirmed primary URLs rather than executing arbitrary browser shell strings.
 
+## Tunnel tools
+
+`cloudflared` and `tailscale` are looked for where the user's shell would find them. On macOS, `tailscale` may exist only inside `Tailscale.app`, where it needs `TAILSCALE_BE_CLI=1` to act as a command-line tool.
+
 ## Tray
 
 Tauri tray support is acceptable for both desktop targets.

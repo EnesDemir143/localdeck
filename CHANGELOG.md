@@ -4,6 +4,43 @@ All notable changes to LocalDeck are recorded here.
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
+Share a local port with a link, and run your existing tunnels. This is the first release of this fork.
+
+### What is new
+
+- Share a port from the project page or the Ports page: on your Tailscale network (Tailscale Serve), or publicly (Cloudflare Quick Tunnel, Tailscale Funnel)
+- Limit a Cloudflare link to invited emails
+- Find, run and stop your existing Cloudflare named tunnels
+- A Tunnels page with every address, who can open it, its QR code and the log of each tunnel LocalDeck started
+- Tunnels started outside LocalDeck are shown, and stopped only after asking
+- A new menu-bar panel on macOS, with search, ports and tunnels
+
+Shares end when LocalDeck quits.
+
+### What you need for it
+
+Sharing uses [`cloudflared`](https://developers.cloudflare.com/tunnel/downloads/) or [`tailscale`](https://tailscale.com/download). Both are optional. LocalDeck installs nothing and signs in to nothing. Invited emails need `cloudflared` 2026.9.2 or newer.
+
+### Good to know
+
+- Anyone with a public link can open the shared server while the share is active.
+- A Quick Tunnel has no uptime promise, does not carry server-sent events and handles 200 requests at once.
+- Tailscale Serve and Funnel have not been tried on a live Tailscale network yet.
+
+### Install
+
+| System | File |
+| --- | --- |
+| macOS (Apple Silicon and Intel) | `LocalDeck_0.2.0_universal.dmg` |
+
+`SHA256SUMS.txt` holds the checksum.
+
+**macOS:** the app is not notarized by Apple, so macOS blocks it the first time. Open it once, then choose **System Settings → Privacy & Security → Open Anyway**. Intel has not been tried.
+
+**Linux:** there is no package. [Build it from source](https://github.com/EnesDemir143/localdeck#install).
+
 ## [0.1.0] - 2026-12-29
 
 The first release of LocalDeck, a desktop app that groups your local dev servers, processes and ports into projects.

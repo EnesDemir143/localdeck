@@ -14,6 +14,7 @@ A practical conceptual model:
 AppSnapshot
 - projects[]
 - ports[]
+- tunnels
 - scanner_status
 - updated_at
 ```
@@ -81,6 +82,26 @@ PortInfo
 - url?
 ```
 
+Tunnel concept:
+
+```text
+TunnelOverview
+- tunnels[]
+- cloudflared        state of the tool
+- tailscale          state of the tool
+- account_checked
+
+Tunnel
+- id
+- provider
+- status
+- reach              public, invited or tailnet
+- routes[]           address and local service
+- local_port?
+- managed            started by this LocalDeck
+- error?
+```
+
 Use concrete Rust/TypeScript types generated or kept in sync by tests/compile checks. Do not rely on `any`.
 
 ## Tauri IPC
@@ -105,11 +126,21 @@ open_project_url
 open_project_folder
 open_project_editor
 open_project_terminal
+share_port
+run_named_tunnel
+stop_tunnel
+refresh_tunnels
+get_tunnel_log
+open_tunnel_url
+open_tunnel_setup
+get_tunnel_qr
 ```
 
 Names may follow Rust/Tauri conventions, but keep commands narrow and intention-revealing.
 
 Never expose a generic `exec(command: string)` command to the frontend.
+
+`share_port` takes the id of a port, never an address. `open_tunnel_url` and `get_tunnel_qr` take the id of a tunnel and the number of its route. The log is the only part of a tunnel that is fetched separately, because it is long and rarely looked at.
 
 ### Events
 
@@ -143,6 +174,7 @@ Contains Rust-owned projection:
 
 - projects;
 - ports;
+- tunnels;
 - scanner status;
 - updated timestamp.
 
@@ -218,6 +250,8 @@ Bound storage.
 A simple acceptable rule is to keep the latest ~500 global events and prune older rows transactionally after inserts/batches.
 
 No historical metrics table is required.
+
+Tunnels, their addresses and their logs stay in memory and have no table.
 
 ## Database migrations
 

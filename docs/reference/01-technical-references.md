@@ -30,6 +30,19 @@ https://docs.rs/netstat2/latest/netstat2/
 
 It provides cross-platform socket information and associated PID data where supported, using lower-level OS mechanisms rather than requiring a continuously executed CLI command.
 
+## Tunnels
+
+Cloudflare Quick Tunnels:
+https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/
+
+Tailscale Serve:
+https://tailscale.com/docs/reference/tailscale-cli/serve
+
+Tailscale Funnel:
+https://tailscale.com/docs/features/tailscale-funnel
+
+What was checked against the real tools, and with which versions, is listed in the [tunnels design](../superpowers/specs/2027-01-01-tunnels-design.md#facts-checked-on-2027-01-01).
+
 ## SQLite
 
 `rusqlite`:

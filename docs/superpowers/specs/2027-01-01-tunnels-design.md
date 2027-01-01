@@ -48,6 +48,8 @@ LocalDeck runs the user's own `cloudflared` and `tailscale`. Nothing is bundled.
   `Registered tunnel connection`. Only after that line does the address answer.
 - The metrics server answers `GET /quicktunnel` → `{"hostname":"…"}` and `GET /ready` →
   `{"status":200,"readyConnections":1,…}`.
+- A share made through LocalDeck's own code was public after about 5 s and gone 0.2 s after Stop. With
+  `--allowed-mail`, a stranger gets Cloudflare's sign-in page and nothing of the local server.
 - `--allowed-mail` needs cloudflared 2026.9.2. Quick tunnels have no SSE and 200 concurrent requests.
 - `tailscale serve|funnel --yes --https=PORT TARGET` prints `Available within your tailnet:` or
   `Available on the internet:`, an empty line, then `https://host.ts.net[:port]/`, and stays in the

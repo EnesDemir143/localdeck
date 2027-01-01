@@ -58,7 +58,11 @@
   </tr>
   <tr>
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/profiles-dark.png"><img src="../images/profiles-light.png" width="420" alt="Restart メニューには、メインのコマンド、2 つの起動プロファイル、空きポートの選択肢がある"></picture><br><sub><b>起動プロファイル:</b> 1 つでも複数でも、まとめて再起動する</sub></td>
-    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tray-dark.png"><img src="../images/tray-light.png" width="420" alt="メニューバーのパネルに、実行中のプロジェクトと起動できるプロジェクトが表示される"></picture><br><sub><b>メニューバー:</b> エディターから離れずに、開く、再起動する、停止する</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tray-dark.png"><img src="../images/tray-light.png" width="420" alt="メニューバーのパネルで、実行中のプロジェクト、ポート、トンネルを検索できる"></picture><br><sub><b>メニューバー:</b> エディターから離れずに、開く、再起動する、停止する</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tunnels-dark.png"><img src="../images/tunnels-light.png" width="420" alt="Tunnels ページには、各トンネルのアドレス、開ける人、QR コード、ログが並ぶ"></picture><br><sub><b>トンネル:</b> すべてのアドレスと、開ける人</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/share-dark.png"><img src="../images/share-light.png" width="420" alt="共有ダイアログでは Cloudflare Quick Tunnel、Tailscale Serve、Tailscale Funnel を選べる"></picture><br><sub><b>共有:</b> ポートに非公開または公開のリンクを付ける</sub></td>
   </tr>
 </table>
 
@@ -72,32 +76,46 @@
 - **起動、再起動、停止:** プロジェクトのページ、コマンドパレット、トレイから操作できます。Stop は必ず通常の終了を求めます。Force Stop は別の操作で、先に確認します
 - **起動プロファイル:** Web アプリ、API、worker をまとめて起動します。1 つでも起動できなければ、どれも起動しません
 - **空きポート:** ポートが使われているときは、次の空きポートでプロジェクトを起動できます
+- **ポートをリンクで共有する:** 自分の Tailscale ネットワーク内だけに、または Cloudflare か Tailscale を通して誰にでも公開できます。Cloudflare のリンクは、招待したメールアドレスだけに限ることもできます。共有ごとにアドレス、QR コード、ログがあり、LocalDeck を終了すると共有も終わります
+- **すでにあるトンネルを動かす:** Cloudflare の名前付きトンネル（named tunnel）を見つけて、起動と停止ができます。LocalDeck の外で起動したトンネルも一覧に出て、停止する前に確認します
+- **メニューバーから使える:** macOS では、ウィンドウを開かなくても、パネルからプロジェクト、ポート、トンネルを探して操作できます
 - **必要なものを開く:** プロジェクトのアドレス、フォルダー、エディター、ターミナルを開きます。プロジェクトごとにも全体でも選べます
 - **問題が起きたら知らせる:** クラッシュ、ポートの競合、消えたコンポーネントを通知します。自動再起動も選べて、5 回失敗するとあきらめます
 - **覚えておく:** 停止したプロジェクト、ピン留め、付けた名前、直近 500 件のイベント
 
 ## インストール
 
-[最新リリース](https://github.com/aliyilmazco/localdeck/releases/latest)から LocalDeck をダウンロードします。
+[最新リリース](https://github.com/EnesDemir143/localdeck/releases/latest)から macOS 版の LocalDeck をダウンロードします。
 
 | システム | ファイル | 状況 |
 | --- | --- | --- |
 | macOS | `.dmg` | Apple Silicon でビルドし、使用しています。Intel でも動くはずですが、試していません |
-| Linux（X11 または Wayland） | `.deb`, `.rpm`, `.AppImage` (x86-64) | Ubuntu 22.04 の自動テストで起動を確認しましたが、実際のデスクトップではまだ使っていません |
+| Linux（X11 または Wayland） | – | 下の手順でソースからビルドします。実際のデスクトップではまだ使っていません |
 | Windows | – | 非対応 |
+
+このフォークが公開するパッケージは macOS 用だけです。[aliyilmazco/localdeck のパッケージ](https://github.com/aliyilmazco/localdeck/releases)には Linux 用もありますが、トンネル機能はありません。
 
 Apple の公証を受けていないため、macOS は最初の起動をブロックします。一度開いてから、**システム設定 → プライバシーとセキュリティ → このまま開く** を選んでください。
 
 自分でビルドするには、[Bun](https://bun.sh) 1.2 以降、安定版の [Rust](https://rustup.rs)、[Tauri に必要なシステムパッケージ](https://v2.tauri.app/start/prerequisites/)が必要です。
 
 ```bash
-git clone https://github.com/aliyilmazco/localdeck.git
+git clone https://github.com/EnesDemir143/localdeck.git
 cd localdeck
 bun install
 bun run tauri build
 ```
 
 アプリは `src-tauri/target/release/bundle/` に作られます。最初のビルドには数分かかります。パッケージにせずに試すには、`bun run tauri dev` を実行します。
+
+### 共有に必要なもの
+
+共有には、自分でインストールしたコマンドラインツールを使います。どちらも必須ではありません。LocalDeck が何かをインストールしたり、サインインしたりすることはありません。ツールがない、またはサインインしていないときは、そう表示します。
+
+| ツール | 用途 |
+| --- | --- |
+| [`cloudflared`](https://developers.cloudflare.com/tunnel/downloads/) | アカウントなしで使える公開リンク（Quick Tunnel）、招待したメールアドレスだけのリンク（2026.9.2 以降）、すでにある名前付きトンネル |
+| [`tailscale`](https://tailscale.com/download) | 自分の Tailscale ネットワークからだけ開けるリンク（Serve）と公開リンク（Funnel） |
 
 ## ショートカット
 
@@ -123,7 +141,9 @@ bun run tauri build
 
 ## プライバシー
 
-- アカウントもテレメトリも LocalDeck のサーバーもありません。リクエストを送る先は、自分のマシンですでに開いているポートだけで、HTTP に応答するかどうかを確かめるためのものです。
+- アカウントもテレメトリも LocalDeck のサーバーもありません。LocalDeck が自分からリクエストを送る先は、自分のマシンですでに開いているポートだけで、HTTP に応答するかどうかを確かめるためのものです。
+- ポートを共有すると、その通信は Cloudflare または Tailscale を通ります。自分で共有を始めたときだけです。公開リンクは、リンクを知っている人なら誰でも開けます。
+- 名前付きトンネルを Cloudflare に問い合わせるのは、Tunnels ページを開いている間だけです。
 - プロジェクト、設定、履歴は、自分のコンピューターの SQLite ファイルに保存されます。CPU、メモリ、プロセスのデータがディスクに書き込まれることはありません。
 - コマンドはプロジェクト自身のファイルから取得し、シェルを通さずに実行します。読み込んだバックアップがコマンドを追加することはできません。
 
@@ -131,9 +151,11 @@ bun run tauri build
 
 - ほかのユーザーのプロセスについては、システムが一部の情報を隠します。LocalDeck はアクセス制限ありと表示し、推測はしません。
 - Stop は各コンポーネントに終了を求めます。残ったものを強制終了するかどうかは、あなたが決めます。
-- LocalDeck から起動したプロジェクトは、アプリを終了しても動き続けます。
+- LocalDeck から起動したプロジェクトは、アプリを終了しても動き続けます。共有とトンネルは終わります。LocalDeck が強制終了された場合は残ることがあり、次の起動時に、LocalDeck の外で起動したものとして一覧に出ます。
+- Cloudflare の Quick Tunnel には稼働の保証がありません。server-sent events は使えず、同時に処理できるリクエストは 200 件までです。
+- Tailscale の Serve と Funnel は、実際の Tailscale ネットワークではまだ試していません。
 - Linux のトレイアイコンはデスクトップ環境に左右されます。トレイがない場合、ウィンドウを閉じるとアプリが終了します。
-- LocalDeck は Docker の管理ツール、ログビューアー、ターミナルではありません。
+- LocalDeck は Docker の管理ツールでもターミナルでもありません。表示するログは、LocalDeck が起動したトンネルのものだけです。
 
 ## ドキュメント
 
@@ -147,8 +169,10 @@ bun run tauri build
 
 ## クレジット
 
-LocalDeck は [Ogün Baysal](https://github.com/ogunbaysal/localdeck) が始めたプロジェクトです。このリポジトリは、開発を続けているフォークです。
+LocalDeck は [Ogün Baysal](https://github.com/ogunbaysal/localdeck) が始め、[aliyilmazco](https://github.com/aliyilmazco/localdeck) がフォークで開発を続けたプロジェクトです。このリポジトリはそのフォークをさらにフォークしたもので、トンネル機能を加えています。
+
+`cloudflared` の設定と出力の読み取り、およびメニューバーのパネルのレイアウトは、[PortKiller](https://github.com/productdevbook/port-killer) をもとにしています。
 
 ## ライセンス
 
-[MIT](../../LICENSE)
+[MIT](../../LICENSE)。第三者の成果物に関する表示は [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) にあります。

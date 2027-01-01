@@ -20,6 +20,15 @@ bun run tauri build    # native bundle under src-tauri/target/release/bundle/
 
 The first Rust build takes a few minutes.
 
+### Trying tunnels
+
+Tunnels use the tools on your machine. Neither is needed to build or test LocalDeck.
+
+- **`cloudflared`:** `brew install cloudflared` on macOS, or one of [Cloudflare's downloads](https://developers.cloudflare.com/tunnel/downloads/). A Quick Tunnel needs no account.
+- **`tailscale`:** from [tailscale.com/download](https://tailscale.com/download). Sign in and switch it on. The tailnet has to allow Serve and Funnel once; LocalDeck offers the page for it.
+
+Share a throwaway server, not a project with real data: a public link is open to anyone.
+
 ## Tests and checks
 
 ```bash
@@ -32,18 +41,21 @@ cargo test --manifest-path src-tauri/Cargo.toml                  # engine, persi
 
 The Rust tests build their own fixture projects in temporary folders (spaces, non-ASCII paths, Git worktrees, monorepos, Tauri layouts) and never read your real home folder. A few service tests start short-lived `sleep` and `sh` processes to exercise real signals and managed start and stop.
 
+The tunnel tests in `src-tauri/tests/tunnels.rs` run the real commands against stand-in `cloudflared` and `tailscale` scripts that print recorded output. They contact neither Cloudflare nor Tailscale.
+
 `cargo test` also regenerates the TypeScript types in `src/types/generated/` from the Rust models with `ts-rs`.
 
 ## How it works
 
 ```text
 React + TypeScript (presentation only)
-  Project page · Ports · Activity · Settings · Command palette · Tray panel
+  Project page · Ports · Tunnels · Activity · Settings · Command palette · Tray panel
   Zustand: runtime projection + UI state
         │  Tauri commands (explicit actions)   ▲  event `runtime://updated` (full snapshot)
 ┌───────▼──────────────────────────────────────┴─────────┐
 │ commands/    narrow, intention-revealing IPC             │
-│ services/    runtime state, scanner thread, actions      │
+│ services/    runtime state, scanner thread, actions,     │
+│              tunnels                                     │
 │ engine/      process tree → project roots → grouping →   │
 │              stack → components → ports → HTTP → URL     │
 │ persistence/ SQLite (rusqlite)                           │
@@ -55,6 +67,7 @@ React + TypeScript (presentation only)
 - **Project roots are deterministic.** The nearest Git root wins, then the workspace root (pnpm, Turborepo, Nx, Lerna, Go, Cargo, npm and Bun workspaces), then the nearest manifest. A Tauri app with a nested `src-tauri/Cargo.toml` stays one project.
 - **Ports need evidence.** A port belongs to a project only when its PID, working folder or process tree says so. Global services stay unassigned and sockets with several possible owners stay ambiguous.
 - **HTTP probes stay local.** Known dev servers are recognised directly. Otherwise LocalDeck sends a short `HEAD` or `GET` to loopback endpoints it has already found. It never scans port ranges and never follows redirects.
+- **Tunnels are child processes.** A share runs `cloudflared` or `tailscale` in the foreground and ends with LocalDeck. Its state is part of the snapshot; only its log is fetched separately. See the [tunnels design](superpowers/specs/2027-01-01-tunnels-design.md).
 - **One scan at a time.** A scanner thread owns the pace: about every 2 seconds while the window can be seen, every 10 seconds in the background. Project roots and stacks are cached, and the file system is never deep-scanned on a tick.
 - **Dependencies stay behind LocalDeck's own models.** `sysinfo` and `netstat2` are wrapped in `engine/providers.rs`.
 
@@ -65,8 +78,9 @@ src/                     React app (app/, features/, components/, stores/, lib/,
 src-tauri/src/
   engine/                deterministic discovery and classification
   services/              runtime state, scanner, activity tracker, actions
+  services/tunnels/      shares and named tunnels through cloudflared and tailscale
   persistence/           SQLite schema, migrations, bounded activity
-  platform/              signals, folder/editor/terminal, managed spawn (macOS and Linux)
+  platform/              signals, folder/editor/terminal, managed spawn, tools (macOS and Linux)
   commands/              Tauri IPC surface
   tray.rs, tray_panel.rs tray icon, native menu and the macOS panel
   notify.rs, shortcut.rs notifications and the global shortcut
@@ -82,20 +96,24 @@ One SQLite file, `localdeck.db`:
 | macOS | `~/Library/Application Support/com.ogunbaysal.localdeck/` |
 | Linux | `~/.local/share/com.ogunbaysal.localdeck/` |
 
-It holds projects, overrides, settings and the last 500 activity events. CPU, memory, process and socket samples are never written. An exported backup names commands by id only, and importing one rebuilds every command from the project's own files.
+It holds projects, overrides, settings and the last 500 activity events. CPU, memory, process and socket samples are never written, and neither are tunnels or their logs. An exported backup names commands by id only, and importing one rebuilds every command from the project's own files.
 
 ## Verification status
 
-The release workflow runs the frontend and Rust tests on macOS (Apple Silicon) and Ubuntu 22.04, builds the packages, installs the disk image and the `.deb`, opens the app and checks that it finds a running project. It also opens the AppImage. The `.rpm` is built but not opened. Outside these tests, LocalDeck has only been used on Apple Silicon. Intel Macs, Wayland and a real Linux desktop with a tray have not been tried yet.
+The release workflow runs the frontend and Rust tests on macOS (Apple Silicon) and Ubuntu 22.04. On macOS it also builds the disk image, installs it, opens the app and checks that it finds a running project. It does not open the app on Linux. Outside these tests, LocalDeck has only been used on Apple Silicon. Intel Macs, Wayland and a real Linux desktop with a tray have not been tried yet.
+
+Tailscale Serve and Funnel have not been tried on a live tailnet. What was checked against the real tools is listed in the [tunnels design](superpowers/specs/2027-01-01-tunnels-design.md#facts-checked-on-2027-01-01).
 
 ## Releases
 
+Releases are for macOS only. Linux users build from source, so the tests must keep passing on Linux.
+
 1. Set the version in `src-tauri/tauri.conf.json`, `package.json` and `src-tauri/Cargo.toml`, and describe it in `CHANGELOG.md`.
-2. Start the **Release** workflow by hand on `master`. It tests and builds everything without releasing.
-3. Push the tag, for example `v0.1.0`. The workflow creates a draft release with the packages and `SHA256SUMS.txt`.
+2. Start the **Release** workflow by hand on `master`. It runs the tests and builds the disk image without releasing.
+3. Push the tag, for example `v0.2.0`. The workflow creates a draft release with the disk image and `SHA256SUMS.txt`.
 4. Read the draft and publish it.
 
-The macOS app has an ad-hoc signature and is not notarized.
+The app has an ad-hoc signature and is not notarized. `LICENSE` and `THIRD_PARTY_NOTICES.md` are shipped in its `Contents/Resources` folder.
 
 ## Known details
 

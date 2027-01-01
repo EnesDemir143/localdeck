@@ -7,8 +7,6 @@ This file describes how the interface looks and behaves today, taken from the co
 navigation are defined in `docs/product/03-ux-information-architecture.md`; where the two disagree,
 that document wins. Token values live in `src/index.css`; change them there, then here.
 
-The last section, [Tunnels](#tunnels-proposed), is a proposal and is not built yet.
-
 ## Tokens
 
 ### Colour
@@ -60,7 +58,7 @@ System sans for the interface, system mono for machine text. No web fonts.
 
 ### Window
 
-Default 1040 × 700, minimum 720 × 480. The sidebar is 240px. Pages are one column, `max-w-4xl`,
+Default 1040 × 700, minimum 720 × 480. The sidebar is 240px, the menu-bar panel 340px. Pages are one column, `max-w-4xl`,
 with 28px side padding. Check every screen at the minimum size.
 
 ## Utilities
@@ -134,10 +132,10 @@ An icon-only button needs both `aria-label` and `title`.
   meets it. Known gaps: white on `primary` (4.4 light, 3.7 dark), and `warning` (4.1) and `success`
   (4.4) on the light sidebar. Contrast over macOS glass depends on what is behind it; check by eye.
 
-## Tunnels (proposed)
+## Tunnels
 
-How sharing a port should fit the rules above. This sets the look and the wording, not the
-implementation.
+How sharing a port follows the rules above. What it does is in
+`docs/superpowers/specs/2027-01-01-tunnels-design.md`.
 
 ### Reach is the first thing to show
 
@@ -160,6 +158,8 @@ Public and does not claim the address is protected.
 - **Project page:** `Share…` is an `outline` action on an HTTP port's row, after `Open`. `Open` stays
   the main action. A shared port shows its address and reach under the local one, in the same panel.
 - **Ports page:** the same `Share…` in the expanded port detail.
+- **Menu-bar panel:** live tunnels and named ones that can be run, with Copy, Open, Stop and Run. New
+  shares start in the main window.
 - **Sidebar:** a `Tunnels` place between Ports and Activity. Project rows keep their single fact and
   get no tunnel badge.
 - **Tunnels page:** `PageHeader`, then one panel. A row shows status, address, reach, project and
@@ -180,8 +180,8 @@ is labelled "Started outside LocalDeck".
 
 ### Behaviour
 
-- Starting a public tunnel asks first: "Share :3000 publicly?" / "Anyone with the link can reach this
-  server while the tunnel is active." / `Share publicly`. This is not destructive styling.
+- The Share dialog is the confirmation. It says who will be able to reach the server, and its button
+  repeats that: `Share publicly`, `Share with invited emails`, `Share on tailnet`. Not destructive styling.
 - Stopping a tunnel LocalDeck started needs no confirmation. Stopping one it did not start does.
 - A missing or signed-out CLI is a normal state: say what is missing, offer the command with a
   `CopyButton`, and keep the other providers usable. Never install or sign in silently.

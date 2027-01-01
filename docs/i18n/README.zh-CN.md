@@ -58,7 +58,11 @@
   </tr>
   <tr>
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/profiles-dark.png"><img src="../images/profiles-light.png" width="420" alt="Restart 菜单提供主命令、两个启动配置和空闲端口"></picture><br><sub><b>启动配置：</b>重启一条命令，或同时重启多条</sub></td>
-    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tray-dark.png"><img src="../images/tray-light.png" width="420" alt="菜单栏面板显示正在运行的项目和可以启动的项目"></picture><br><sub><b>菜单栏：</b>不离开编辑器就能打开、重启或停止</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tray-dark.png"><img src="../images/tray-light.png" width="420" alt="菜单栏面板可搜索运行中的项目、端口和隧道"></picture><br><sub><b>菜单栏：</b>不离开编辑器就能打开、重启或停止</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tunnels-dark.png"><img src="../images/tunnels-light.png" width="420" alt="Tunnels 页面列出每个隧道的地址、谁可以打开、二维码和日志"></picture><br><sub><b>隧道：</b>每个地址，以及谁可以打开</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/share-dark.png"><img src="../images/share-light.png" width="420" alt="分享窗口提供 Cloudflare Quick Tunnel、Tailscale Serve 和 Tailscale Funnel"></picture><br><sub><b>分享：</b>为端口生成私有或公开链接</sub></td>
   </tr>
 </table>
 
@@ -72,32 +76,46 @@
 - **启动、重启和停止：** 可以在项目页面、命令面板或托盘中操作。Stop 始终让进程正常退出，Force Stop 是单独的一步，并会先询问
 - **启动配置：** 同时启动 Web 应用、API 和 worker；其中一个无法启动时，全部都不运行
 - **空闲端口：** 端口被占用时，在下一个空闲端口上启动项目
+- **用链接分享端口：** 仅限你自己的 Tailscale 网络访问，或通过 Cloudflare 或 Tailscale 公开。Cloudflare 链接还可以只对受邀邮箱开放。每个分享都有地址、二维码和日志，退出 LocalDeck 时分享随之结束
+- **运行你已有的隧道：** 找到你的 Cloudflare 命名隧道（named tunnel），并启动或停止它们。在 LocalDeck 之外启动的隧道也会列出，停止之前会先询问
+- **在菜单栏中操作：** 在 macOS 上，可以通过面板查找并操作项目、端口和隧道，无需打开窗口
 - **打开你需要的东西：** 项目的地址、文件夹、编辑器或终端，可以按项目选择，也可以统一设置
 - **出问题时通知你：** 崩溃、端口冲突和组件消失时发送通知，还可以开启自动重启，尝试五次后停止
 - **会记住：** 已停止的项目、置顶、你起的名称以及最近 500 条事件
 
 ## 安装
 
-从[最新版本](https://github.com/aliyilmazco/localdeck/releases/latest)下载 LocalDeck。
+从[最新版本](https://github.com/EnesDemir143/localdeck/releases/latest)下载 macOS 版 LocalDeck。
 
 | 系统 | 文件 | 状态 |
 | --- | --- | --- |
 | macOS | `.dmg` | 已在 Apple Silicon 上构建并使用。Intel 应该可以运行，但尚未测试 |
-| Linux（X11 或 Wayland） | `.deb`, `.rpm`, `.AppImage` (x86-64) | 已在 Ubuntu 22.04 的自动测试中打开，但尚未在真实桌面上使用 |
+| Linux（X11 或 Wayland） | – | 请按下面的步骤从源代码构建。尚未在真实桌面上使用 |
 | Windows | – | 不支持 |
+
+这个 fork 只发布 macOS 安装包。[aliyilmazco/localdeck 的安装包](https://github.com/aliyilmazco/localdeck/releases)也有 Linux 版，但不包含隧道功能。
 
 应用未经 Apple 公证，因此 macOS 首次打开时会拦截。请先打开一次，然后选择“系统设置 → 隐私与安全性 → 仍要打开”。
 
 如果想自己构建，需要 [Bun](https://bun.sh) 1.2 或更高版本、稳定版 [Rust](https://rustup.rs)，以及 [Tauri 要求的系统软件包](https://v2.tauri.app/start/prerequisites/)：
 
 ```bash
-git clone https://github.com/aliyilmazco/localdeck.git
+git clone https://github.com/EnesDemir143/localdeck.git
 cd localdeck
 bun install
 bun run tauri build
 ```
 
 应用位于 `src-tauri/target/release/bundle/`。首次构建需要几分钟。如果只想试用而不打包，请运行 `bun run tauri dev`。
+
+### 分享需要什么
+
+分享功能使用你自己安装的命令行工具，两个都是可选的。LocalDeck 不会安装任何东西，也不会替你登录。如果缺少工具或工具尚未登录，它会告诉你。
+
+| 工具 | 用途 |
+| --- | --- |
+| [`cloudflared`](https://developers.cloudflare.com/tunnel/downloads/) | 无需账号的公开链接（Quick Tunnel）、仅限受邀邮箱的链接（2026.9.2 或更高版本），以及你已有的命名隧道 |
+| [`tailscale`](https://tailscale.com/download) | 只有你的 Tailscale 网络能打开的链接（Serve），以及公开链接（Funnel） |
 
 ## 快捷键
 
@@ -123,7 +141,9 @@ bun run tauri build
 
 ## 隐私
 
-- 没有账号，没有遥测，也没有 LocalDeck 服务器。它只向你自己电脑上已经打开的端口发送请求，用来判断对方是否使用 HTTP。
+- 没有账号，没有遥测，也没有 LocalDeck 服务器。LocalDeck 自身只向你自己电脑上已经打开的端口发送请求，用来判断对方是否使用 HTTP。
+- 分享端口时，它的流量会经过 Cloudflare 或 Tailscale。只有在你启动分享后才会这样。任何拿到公开链接的人都能打开它。
+- 只有在 Tunnels 页面打开时，才会向 Cloudflare 查询你的命名隧道。
 - 项目、设置和历史记录保存在你电脑上的一个 SQLite 文件中。CPU、内存和进程数据从不写入磁盘。
 - 命令来自项目自身的文件，运行时不经过 shell。导入的备份无法添加命令。
 
@@ -131,9 +151,11 @@ bun run tauri build
 
 - 系统会隐藏其他用户进程的部分信息。LocalDeck 会把它们标为访问受限，不做猜测。
 - Stop 会请求每个组件退出。如果有组件没有退出，是否强制结束由你决定。
-- 退出 LocalDeck 后，由它启动的项目会继续运行。
+- 退出 LocalDeck 后，由它启动的项目会继续运行，分享和隧道则会结束。如果 LocalDeck 是被强制结束的，它们可能仍然开着；下次启动时，会显示为在 LocalDeck 之外启动。
+- Cloudflare Quick Tunnel 不保证可用性，不支持 server-sent events，最多同时处理 200 个请求。
+- Tailscale Serve 和 Funnel 尚未在真实的 Tailscale 网络中试用过。
 - 在 Linux 上，托盘图标取决于桌面环境。没有托盘时，关闭窗口就会退出应用。
-- LocalDeck 不是 Docker 管理器、日志查看器或终端。
+- LocalDeck 不是 Docker 管理器，也不是终端。它只显示由它启动的隧道的日志。
 
 ## 文档
 
@@ -147,8 +169,10 @@ bun run tauri build
 
 ## 致谢
 
-LocalDeck 由 [Ogün Baysal](https://github.com/ogunbaysal/localdeck) 发起。本仓库是继续开发它的 fork。
+LocalDeck 由 [Ogün Baysal](https://github.com/ogunbaysal/localdeck) 发起，并由 [aliyilmazco](https://github.com/aliyilmazco/localdeck) 在其 fork 中继续开发。本仓库是后者的 fork，增加了隧道功能。
+
+读取 `cloudflared` 配置和输出的部分，以及菜单栏面板的布局，改编自 [PortKiller](https://github.com/productdevbook/port-killer)。
 
 ## 许可证
 
-[MIT](../../LICENSE)
+[MIT](../../LICENSE)。第三方作品的声明见 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)。

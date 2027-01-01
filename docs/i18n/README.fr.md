@@ -58,7 +58,11 @@ Votre système ne connaît que des PID et des sockets. LocalDeck détermine à q
   </tr>
   <tr>
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/profiles-dark.png"><img src="../images/profiles-light.png" width="420" alt="Le menu Restart propose la commande principale, deux profils de lancement et un port libre"></picture><br><sub><b>Profils de lancement :</b> redémarrer une commande ou plusieurs ensemble</sub></td>
-    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tray-dark.png"><img src="../images/tray-light.png" width="420" alt="Le panneau de la barre des menus montre les projets actifs et ceux que l'on peut démarrer"></picture><br><sub><b>Barre des menus :</b> ouvrir, redémarrer ou arrêter sans quitter l'éditeur</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tray-dark.png"><img src="../images/tray-light.png" width="420" alt="Le panneau de la barre des menus cherche dans les projets lancés, les ports et les tunnels"></picture><br><sub><b>Barre des menus :</b> ouvrir, redémarrer ou arrêter sans quitter l'éditeur</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tunnels-dark.png"><img src="../images/tunnels-light.png" width="420" alt="La page Tunnels liste chaque tunnel avec son adresse, qui peut l'ouvrir, son code QR et son journal"></picture><br><sub><b>Tunnels :</b> chaque adresse et qui peut l'ouvrir</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/share-dark.png"><img src="../images/share-light.png" width="420" alt="La fenêtre de partage propose Cloudflare Quick Tunnel, Tailscale Serve et Tailscale Funnel"></picture><br><sub><b>Partager :</b> donner à un port un lien privé ou public</sub></td>
   </tr>
 </table>
 
@@ -72,32 +76,46 @@ Votre système ne connaît que des PID et des sockets. LocalDeck détermine à q
 - **Démarrer, redémarrer, arrêter :** depuis la page du projet, la palette de commandes ou l'icône de la barre. Stop ferme toujours proprement, et Force Stop est une étape à part qui demande confirmation
 - **Profils de lancement :** démarre ensemble l'application web, l'API et le worker, ou aucun si l'un d'eux ne peut pas être lancé
 - **Ports libres :** si un port est pris, démarre le projet sur le prochain port libre
+- **Partage un port avec un lien :** privé sur votre réseau Tailscale, ou public via Cloudflare ou Tailscale. Un lien Cloudflare peut aussi être réservé aux adresses e-mail invitées. Chaque partage a son adresse, un QR code et un journal, et prend fin quand vous quittez LocalDeck
+- **Utilise les tunnels que vous avez déjà :** trouve vos tunnels nommés Cloudflare (named tunnels), les démarre et les arrête. Les tunnels démarrés hors de LocalDeck sont aussi listés, et il demande confirmation avant d'en arrêter un
+- **S'utilise depuis la barre des menus :** sur macOS, un panneau trouve les projets, les ports et les tunnels et agit dessus sans ouvrir la fenêtre
 - **Ouvre ce qu'il faut :** l'adresse, le dossier, l'éditeur ou le terminal du projet, au choix par projet ou pour tous
 - **Prévient en cas de problème :** notifications pour les plantages, les conflits de ports et les composants disparus, et un redémarrage automatique facultatif qui abandonne après cinq essais
 - **Se souvient :** des projets arrêtés, des épingles, des noms que vous donnez et des 500 derniers événements
 
 ## Installation
 
-Téléchargez LocalDeck depuis la [dernière version](https://github.com/aliyilmazco/localdeck/releases/latest).
+Téléchargez LocalDeck pour macOS depuis la [dernière version](https://github.com/EnesDemir143/localdeck/releases/latest).
 
 | Système | Fichier | État |
 | --- | --- | --- |
 | macOS | `.dmg` | Compilé et utilisé sur Apple Silicon. Intel devrait fonctionner, mais n'a pas été essayé |
-| Linux (X11 ou Wayland) | `.deb`, `.rpm`, `.AppImage` (x86-64) | Ouvert lors d'un test automatique sous Ubuntu 22.04, mais pas encore utilisé sur un vrai bureau |
+| Linux (X11 ou Wayland) | – | À compiler depuis les sources avec les étapes ci-dessous. Pas encore utilisé sur un vrai bureau |
 | Windows | – | Non pris en charge |
+
+Ce fork ne publie des paquets que pour macOS. Les [paquets d'aliyilmazco/localdeck](https://github.com/aliyilmazco/localdeck/releases) existent aussi pour Linux, mais sans les tunnels.
 
 macOS bloque l'application la première fois, car elle n'est pas notariée par Apple. Ouvrez-la une fois, puis choisissez **Réglages Système → Confidentialité et sécurité → Ouvrir quand même**.
 
 Pour la compiler vous-même, il faut [Bun](https://bun.sh) 1.2 ou plus récent, [Rust](https://rustup.rs) stable et [les paquets système demandés par Tauri](https://v2.tauri.app/start/prerequisites/) :
 
 ```bash
-git clone https://github.com/aliyilmazco/localdeck.git
+git clone https://github.com/EnesDemir143/localdeck.git
 cd localdeck
 bun install
 bun run tauri build
 ```
 
 L'application se trouve dans `src-tauri/target/release/bundle/`. La première compilation prend quelques minutes. Pour essayer LocalDeck sans l'empaqueter, lancez `bun run tauri dev`.
+
+### Ce qu'il faut pour partager
+
+Le partage passe par des outils en ligne de commande que vous installez vous-même. Les deux sont facultatifs. LocalDeck n'installe rien et ne se connecte à aucun compte. Si un outil manque ou n'est pas connecté, il le dit.
+
+| Outil | À quoi il sert |
+| --- | --- |
+| [`cloudflared`](https://developers.cloudflare.com/tunnel/downloads/) | Liens publics sans compte (Quick Tunnel), liens réservés aux adresses e-mail invitées (2026.9.2 ou plus récent) et vos tunnels nommés existants |
+| [`tailscale`](https://tailscale.com/download) | Liens que seul votre réseau Tailscale peut ouvrir (Serve) et liens publics (Funnel) |
 
 ## Raccourcis
 
@@ -123,7 +141,9 @@ Un projet est la racine Git, la racine de workspace ou le manifeste le plus proc
 
 ## Confidentialité
 
-- Il n'y a ni compte, ni télémétrie, ni serveur LocalDeck. Les seules requêtes envoyées vont vers des ports déjà ouverts sur votre propre machine, pour voir s'ils parlent HTTP.
+- Il n'y a ni compte, ni télémétrie, ni serveur LocalDeck. De lui-même, LocalDeck n'envoie de requêtes qu'à des ports déjà ouverts sur votre propre machine, pour voir s'ils parlent HTTP.
+- Quand vous partagez un port, son trafic passe par Cloudflare ou Tailscale. Cela n'arrive que si vous le lancez. Toute personne qui a un lien public peut l'ouvrir.
+- Vos tunnels nommés ne sont recherchés chez Cloudflare que lorsque la page Tunnels est ouverte.
 - Les projets, les réglages et l'historique sont conservés dans un fichier SQLite sur votre ordinateur. Les données de CPU, de mémoire et de processus ne sont jamais écrites sur le disque.
 - Les commandes viennent des fichiers de votre projet et s'exécutent sans shell. Une sauvegarde importée ne peut pas ajouter de commande.
 
@@ -131,9 +151,11 @@ Un projet est la racine Git, la racine de workspace ou le manifeste le plus proc
 
 - Le système masque certains détails des processus des autres utilisateurs. LocalDeck les signale comme accès limité et ne devine pas.
 - Stop demande à chaque composant de se fermer. Si l'un d'eux résiste, c'est à vous de décider de le forcer.
-- Les projets démarrés depuis LocalDeck continuent de tourner quand vous quittez l'application.
+- Les projets démarrés depuis LocalDeck continuent de tourner quand vous quittez l'application. Les partages et les tunnels, non. Si LocalDeck est arrêté de force, ils peuvent rester ouverts ; au lancement suivant, ils sont listés comme démarrés hors de LocalDeck.
+- Un Quick Tunnel Cloudflare n'offre aucune garantie de disponibilité, ne transmet pas les server-sent events et accepte 200 requêtes à la fois.
+- Tailscale Serve et Funnel n'ont pas encore été essayés sur un vrai réseau Tailscale.
 - Sous Linux, l'icône de la zone de notification dépend de l'environnement de bureau. Sans elle, fermer la fenêtre quitte l'application.
-- LocalDeck n'est ni un gestionnaire Docker, ni un lecteur de journaux, ni un terminal.
+- LocalDeck n'est ni un gestionnaire Docker, ni un terminal. Le seul journal qu'il affiche est celui d'un tunnel qu'il a démarré.
 
 ## Documentation
 
@@ -147,8 +169,10 @@ Un projet est la racine Git, la racine de workspace ou le manifeste le plus proc
 
 ## Crédits
 
-LocalDeck a été lancé par [Ogün Baysal](https://github.com/ogunbaysal/localdeck). Ce dépôt est un fork qui poursuit son développement.
+LocalDeck a été lancé par [Ogün Baysal](https://github.com/ogunbaysal/localdeck), puis développé dans le fork d'[aliyilmazco](https://github.com/aliyilmazco/localdeck). Ce dépôt est un fork de ce dernier et y ajoute les tunnels.
+
+La lecture de la configuration et de la sortie de `cloudflared`, ainsi que la disposition du panneau de la barre des menus, sont adaptées de [PortKiller](https://github.com/productdevbook/port-killer).
 
 ## Licence
 
-[MIT](../../LICENSE)
+[MIT](../../LICENSE). Les mentions relatives au travail de tiers se trouvent dans [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).

@@ -58,7 +58,11 @@ Bir geliştirme sunucusu başlat, LocalDeck onu bulsun. Birbirine ait süreçler
   </tr>
   <tr>
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/profiles-dark.png"><img src="../images/profiles-light.png" width="420" alt="Restart menüsünde ana komut, iki başlatma profili ve boş port seçenekleri var"></picture><br><sub><b>Başlatma profilleri:</b> bir komutu ya da birkaçını birlikte yeniden başlat</sub></td>
-    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tray-dark.png"><img src="../images/tray-light.png" width="420" alt="Menü çubuğu paneli çalışan projeleri ve başlatılabilecek olanları gösteriyor"></picture><br><sub><b>Menü çubuğu:</b> editöründen çıkmadan aç, yeniden başlat ya da durdur</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tray-dark.png"><img src="../images/tray-light.png" width="420" alt="Menü çubuğu paneli çalışan projelerde, portlarda ve tünellerde arama yapar"></picture><br><sub><b>Menü çubuğu:</b> editöründen çıkmadan aç, yeniden başlat ya da durdur</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tunnels-dark.png"><img src="../images/tunnels-light.png" width="420" alt="Tunnels sayfası her tüneli adresi, kimin açabildiği, QR kodu ve günlüğüyle listeler"></picture><br><sub><b>Tünel:</b> her adres ve onu kimin açabildiği</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/share-dark.png"><img src="../images/share-light.png" width="420" alt="Paylaşma penceresi Cloudflare Quick Tunnel, Tailscale Serve ve Tailscale Funnel seçeneklerini sunar"></picture><br><sub><b>Paylaş:</b> bir porta özel ya da herkese açık bağlantı ver</sub></td>
   </tr>
 </table>
 
@@ -72,32 +76,46 @@ Bir geliştirme sunucusu başlat, LocalDeck onu bulsun. Birbirine ait süreçler
 - **Başlatır, yeniden başlatır, durdurur:** proje sayfasından, komut paletinden ya da menü çubuğundan. Stop süreçlerden kendi kendine kapanmalarını ister; Force Stop ayrı bir adımdır ve önce sorar
 - **Başlatma profilleri:** web uygulamasını, API'yi ve worker'ı birlikte başlatır; biri açılamazsa hiçbirini çalışır bırakmaz
 - **Boş port:** port doluysa projeyi sıradaki boş portta başlatır
+- **Bir portu bağlantıyla paylaşır:** yalnızca kendi Tailscale ağına açık ya da Cloudflare veya Tailscale üzerinden herkese açık. Cloudflare bağlantısını davet ettiğin e-postalarla da sınırlayabilirsin. Her paylaşımın adresi, QR kodu ve günlüğü vardır; LocalDeck'ten çıkınca paylaşım biter
+- **Var olan tünellerini çalıştırır:** Cloudflare'deki adlandırılmış tünellerini (named tunnel) bulur, başlatır ve durdurur. LocalDeck dışında başlatılan tüneller de listelenir; birini durdurmadan önce sorar
+- **Menü çubuğundan çalışır:** macOS'ta bir panel, pencereyi açmadan projeleri, portları ve tünelleri bulur ve yönetir
 - **Doğru şeyi açar:** projenin adresini, klasörünü, editörünü ya da terminalini; seçimi proje başına ya da hepsi için yapabilirsin
 - **Bir şey bozulunca haber verir:** çökme, port çakışması ve kaybolan bileşen bildirimleri, bir de istersen beş denemeden sonra bırakan otomatik yeniden başlatma
 - **Hatırlar:** durmuş projeler, sabitlediklerin, verdiğin adlar ve son 500 olay
 
 ## Kurulum
 
-LocalDeck'i [son sürüm](https://github.com/aliyilmazco/localdeck/releases/latest) sayfasından indir.
+LocalDeck'in macOS sürümünü [son sürüm](https://github.com/EnesDemir143/localdeck/releases/latest) sayfasından indir.
 
 | Sistem | Dosya | Durum |
 | --- | --- | --- |
 | macOS | `.dmg` | Apple Silicon'da derlendi ve kullanılıyor. Intel'de de çalışması beklenir, ama denenmedi |
-| Linux (X11 ya da Wayland) | `.deb`, `.rpm`, `.AppImage` (x86-64) | Ubuntu 22.04'te otomatik bir testte açıldı, ama henüz gerçek bir masaüstünde kullanılmadı |
+| Linux (X11 ya da Wayland) | – | Aşağıdaki adımlarla kaynaktan derlenir. Henüz gerçek bir masaüstünde kullanılmadı |
 | Windows | – | Desteklenmiyor |
+
+Bu fork yalnızca macOS için paket yayımlar. [aliyilmazco/localdeck paketleri](https://github.com/aliyilmazco/localdeck/releases) Linux için de var, ama onlarda tünel özelliği yok.
 
 Uygulama Apple tarafından onaylanmadığı (notarize) için macOS ilk açılışta engeller. Bir kez açmayı dene, sonra **Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç** yolunu izle.
 
 Kendin derlemek istersen [Bun](https://bun.sh) 1.2 ya da üstü, kararlı [Rust](https://rustup.rs) ve [Tauri'nin istediği sistem paketleri](https://v2.tauri.app/start/prerequisites/) gerekir:
 
 ```bash
-git clone https://github.com/aliyilmazco/localdeck.git
+git clone https://github.com/EnesDemir143/localdeck.git
 cd localdeck
 bun install
 bun run tauri build
 ```
 
 Uygulama `src-tauri/target/release/bundle/` klasöründe oluşur. İlk derleme birkaç dakika sürer. Paketlemeden denemek için `bun run tauri dev` çalıştır.
+
+### Paylaşmak için gerekenler
+
+Paylaşım, kendin kurduğun komut satırı araçlarını kullanır. İkisi de isteğe bağlıdır. LocalDeck hiçbir şey kurmaz ve hiçbir hesaba giriş yapmaz. Araç eksikse ya da oturumu kapalıysa bunu söyler.
+
+| Araç | Ne için |
+| --- | --- |
+| [`cloudflared`](https://developers.cloudflare.com/tunnel/downloads/) | Hesap gerektirmeyen herkese açık bağlantılar (Quick Tunnel), davet edilen e-postalara özel bağlantılar (2026.9.2 ya da üstü) ve var olan adlandırılmış tünellerin |
+| [`tailscale`](https://tailscale.com/download) | Yalnızca Tailscale ağının açabildiği bağlantılar (Serve) ve herkese açık bağlantılar (Funnel) |
 
 ## Kısayollar
 
@@ -123,7 +141,9 @@ Proje, çalışan sürecin üstündeki en yakın Git kökü, workspace kökü ya
 
 ## Gizlilik
 
-- Hesap, telemetri ve LocalDeck sunucusu yok. Gönderdiği tek istek, kendi bilgisayarında zaten açık olan portlara gider ve HTTP konuşup konuşmadıklarına bakar.
+- Hesap, telemetri ve LocalDeck sunucusu yok. LocalDeck kendiliğinden yalnızca bilgisayarında zaten açık olan portlara istek gönderir ve HTTP konuşup konuşmadıklarına bakar.
+- Bir portu paylaşmak, trafiğini Cloudflare ya da Tailscale üzerinden geçirir. Bu yalnızca sen başlattığında olur. Herkese açık bir bağlantıyı, elinde olan herkes açabilir.
+- Adlandırılmış tünellerin Cloudflare'de yalnızca Tunnels sayfası açıkken aranır.
 - Projeler, ayarlar ve geçmiş bilgisayarındaki bir SQLite dosyasında durur. CPU, bellek ve süreç verileri diske hiç yazılmaz.
 - Komutlar projenin kendi dosyalarından gelir ve kabuk olmadan çalışır. İçe aktarılan bir yedek yeni komut ekleyemez.
 
@@ -131,9 +151,11 @@ Proje, çalışan sürecin üstündeki en yakın Git kökü, workspace kökü ya
 
 - Sistem, başka kullanıcılara ait süreçlerin bazı ayrıntılarını gizler. LocalDeck bunları sınırlı erişim olarak işaretler, tahmin yürütmez.
 - Stop her bileşenden kapanmasını ister. Kapanmayan olursa zorlayıp zorlamamak senin kararındır.
-- LocalDeck'ten başlattığın projeler, uygulamadan çıktıktan sonra da çalışmaya devam eder.
+- LocalDeck'ten başlattığın projeler, uygulamadan çıktıktan sonra da çalışmaya devam eder. Paylaşımlar ve tüneller ise kapanır. LocalDeck normal kapanmak yerine zorla sonlandırılırsa açık kalabilirler; sonraki açılışta LocalDeck dışında başlatılmış olarak listelenirler.
+- Cloudflare Quick Tunnel için çalışma süresi sözü verilmez; server-sent events taşımaz ve aynı anda en fazla 200 istek kabul eder.
+- Tailscale Serve ve Funnel henüz canlı bir Tailscale ağında denenmedi.
 - Linux'ta tepsi simgesi masaüstü ortamına bağlıdır. Simge yoksa pencereyi kapatmak uygulamadan çıkar.
-- LocalDeck bir Docker yöneticisi, log görüntüleyici ya da terminal değildir.
+- LocalDeck bir Docker yöneticisi ya da terminal değildir. Gösterdiği tek günlük, kendi başlattığı tünelinkidir.
 
 ## Belgeler
 
@@ -147,8 +169,10 @@ Proje, çalışan sürecin üstündeki en yakın Git kökü, workspace kökü ya
 
 ## Emeği geçenler
 
-LocalDeck'i [Ogün Baysal](https://github.com/ogunbaysal/localdeck) başlattı. Bu depo, projeyi geliştirmeye devam eden bir fork'tur.
+LocalDeck'i [Ogün Baysal](https://github.com/ogunbaysal/localdeck) başlattı, [aliyilmazco](https://github.com/aliyilmazco/localdeck) kendi fork'unda geliştirmeyi sürdürdü. Bu depo o fork'un fork'udur ve tünelleri ekler.
+
+`cloudflared` yapılandırmasının ve çıktısının okunması ile menü çubuğu panelinin düzeni [PortKiller](https://github.com/productdevbook/port-killer)'dan uyarlanmıştır.
 
 ## Lisans
 
-[MIT](../../LICENSE)
+[MIT](../../LICENSE). Başkalarının çalışmalarına ait bildirimler [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) dosyasındadır.

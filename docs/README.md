@@ -10,6 +10,8 @@ This directory is designed to be sufficient for an implementation agent that has
 |---|---|
 | `development.md` | Setup, tests, project layout and how the parts fit |
 | `superpowers/specs/2026-10-04-localdeck-design.md` | Canonical product + technical design |
+| `superpowers/specs/2027-01-01-tunnels-design.md` | Tunnels: scope, decisions and plan; extends the canonical design |
+| [`../DESIGN.md`](../DESIGN.md) | Design system: tokens, components, rules and wording |
 | `product/01-product-vision.md` | Product positioning and principles |
 | `product/02-mvp-scope.md` | Exact v0.1 scope and non-goals |
 | `product/03-ux-information-architecture.md` | Screens, navigation, interactions |

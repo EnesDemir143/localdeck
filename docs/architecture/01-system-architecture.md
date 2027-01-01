@@ -12,7 +12,7 @@ The core discovery/action/persistence logic must remain useful without React so 
 ┌────────────────────────────────────────────┐
 │ React + TypeScript                         │
 │                                            │
-│ Projects / Project Detail / Ports          │
+│ Projects / Project Detail / Ports / Tunnels│
 │ Settings / Search / Command Palette        │
 │ Zustand runtime projection + UI state      │
 └────────────────────┬───────────────────────┘
@@ -20,7 +20,8 @@ The core discovery/action/persistence logic must remain useful without React so 
 ┌────────────────────▼───────────────────────┐
 │ Rust Application Layer                     │
 │                                            │
-│ Project actions / process actions/settings │
+│ Project and process actions, tunnels,      │
+│ settings                                   │
 ├────────────────────────────────────────────┤
 │ Discovery Engine                           │
 │ process → tree → project → component/port  │
@@ -46,6 +47,7 @@ src-tauri/src/
 │   ├── processes.rs
 │   ├── ports.rs
 │   ├── actions.rs
+│   ├── tunnels.rs
 │   └── settings.rs
 ├── engine/
 │   ├── mod.rs
@@ -63,12 +65,14 @@ src-tauri/src/
 │   ├── process.rs
 │   ├── port.rs
 │   ├── activity.rs
+│   ├── tunnel.rs
 │   └── settings.rs
 ├── services/
 │   ├── mod.rs
 │   ├── project_service.rs
 │   ├── process_service.rs
-│   └── action_service.rs
+│   ├── action_service.rs
+│   └── tunnels/        supervisor, cloudflared, tailscale
 ├── persistence/
 │   ├── mod.rs
 │   ├── database.rs
@@ -77,6 +81,7 @@ src-tauri/src/
 │   └── settings.rs
 └── platform/
     ├── mod.rs
+    ├── tool.rs         runs the user's own command-line tools
     ├── macos.rs
     └── linux.rs
 ```
@@ -122,6 +127,7 @@ src/
 ├── features/
 │   ├── projects/
 │   ├── ports/
+│   ├── tunnels/
 │   ├── command-palette/
 │   └── settings/
 ├── components/
@@ -197,6 +203,17 @@ persist only meaningful transitions/metadata
 
 Avoid overlapping scans: if a scan takes longer than one interval, do not create an unbounded queue of concurrent scans.
 
+## Tunnels
+
+`services/tunnels` starts the user's own `cloudflared` and `tailscale`, reads their output and looks for tunnels that something else started.
+
+- Every share and every named tunnel run by LocalDeck is a child process in the foreground. Nothing is left behind as configuration.
+- A tunnel goes from connecting to active once the provider confirms it, and back to connecting when it loses its last connection. It has failed when its process ends without having been asked to. A line marked `ERR` in the log is not a failure.
+- On quit every child gets `SIGTERM`, and `SIGKILL` after 2 seconds. If LocalDeck is killed instead, the next launch lists the leftovers as started outside LocalDeck.
+- The scanner puts the state into the snapshot but never waits for a tool.
+
+The reasons are in the [tunnels design](../superpowers/specs/2027-01-01-tunnels-design.md).
+
 ## Windows
 
 Each window is a web page and takes around 100 MB, whether anybody looks at it or not. Windows are therefore created when they are needed and let go of a minute after they were closed. The main window comes back on the page it was on, and its size and place are remembered between launches (`tauri-plugin-window-state`).
@@ -217,6 +234,8 @@ PORT_SCAN_FAILED
 COMMAND_SPAWN_FAILED
 DATABASE_ERROR
 UNSUPPORTED_OPERATION
+TUNNEL_NOT_FOUND
+TOOL_UNAVAILABLE
 ```
 
 Errors should retain a human-readable message and optional safe context.

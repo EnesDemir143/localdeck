@@ -18,11 +18,14 @@ Before changing code, read these files in order:
 10. `docs/quality/01-testing-and-acceptance.md`
 11. `docs/quality/02-security-and-performance.md`
 12. `docs/reference/01-technical-references.md`
+13. `docs/superpowers/specs/2027-01-01-tunnels-design.md`
+14. `DESIGN.md`
 
 The canonical product/design source of truth is:
 `docs/superpowers/specs/2026-10-04-localdeck-design.md`.
 
-If another document conflicts with the canonical spec, follow the canonical spec.
+If another document conflicts with the canonical spec, follow the canonical spec. For tunnels, follow
+`docs/superpowers/specs/2027-01-01-tunnels-design.md`, which extends it.
 
 ## Existing repository
 

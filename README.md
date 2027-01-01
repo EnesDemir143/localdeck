@@ -58,7 +58,11 @@ Your system knows PIDs and sockets. LocalDeck works out which project they belon
   </tr>
   <tr>
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/profiles-dark.png"><img src="docs/images/profiles-light.png" width="420" alt="The Restart menu offers the primary command, two launch profiles and a free port"></picture><br><sub><b>Launch profiles:</b> restart one command or several together</sub></td>
-    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tray-dark.png"><img src="docs/images/tray-light.png" width="420" alt="The menu bar panel shows running projects and the ones that can be started"></picture><br><sub><b>Menu bar:</b> open, restart or stop without leaving your editor</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tray-dark.png"><img src="docs/images/tray-light.png" width="420" alt="The menu bar panel searches running projects, ports and tunnels"></picture><br><sub><b>Menu bar:</b> open, restart or stop without leaving your editor</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tunnels-dark.png"><img src="docs/images/tunnels-light.png" width="420" alt="The Tunnels page lists every tunnel with its address, who can open it, its QR code and its log"></picture><br><sub><b>Tunnels:</b> every address, and who can open it</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/share-dark.png"><img src="docs/images/share-light.png" width="420" alt="The Share dialog offers a Cloudflare Quick Tunnel, Tailscale Serve and Tailscale Funnel"></picture><br><sub><b>Share:</b> give a port a link, private or public</sub></td>
   </tr>
 </table>
 
@@ -72,32 +76,46 @@ Your system knows PIDs and sockets. LocalDeck works out which project they belon
 - **Start, restart and stop:** from the project page, the command palette or the tray. Stop is always graceful, and Force Stop is a separate step that asks first
 - **Launch profiles:** start the web app, the API and the worker together, or none of them if one cannot be launched
 - **Free ports:** when a port is taken, start the project on the next free one
+- **Shares a port with a link:** private on your Tailscale network, or public through Cloudflare or Tailscale. A Cloudflare link can also be limited to invited emails. Every share has an address, a QR code and a log, and ends when LocalDeck quits
+- **Runs the tunnels you already have:** finds your Cloudflare named tunnels, and starts and stops them. Tunnels started outside LocalDeck are listed too, and it asks before it stops one
+- **Works from the menu bar:** on macOS, a panel finds projects, ports and tunnels and acts on them without opening the window
 - **Opens the right thing:** the project's address, folder, editor or terminal, with a choice per project or for all of them
 - **Tells you when something breaks:** notifications for crashes, port conflicts and lost components, and an optional auto-restart that gives up after five attempts
 - **Remembers:** stopped projects, pins, your own names and the last 500 events
 
 ## Install
 
-Download LocalDeck from the [latest release](https://github.com/aliyilmazco/localdeck/releases/latest).
+Download LocalDeck for macOS from the [latest release](https://github.com/EnesDemir143/localdeck/releases/latest).
 
 | System | File | Status |
 | --- | --- | --- |
 | macOS | `.dmg` | Built and used on Apple Silicon. Intel should work but has not been tried |
-| Linux (X11 or Wayland) | `.deb`, `.rpm`, `.AppImage` (x86-64) | Opened in an automated test on Ubuntu 22.04, but not yet used on a real desktop |
+| Linux (X11 or Wayland) | – | Build it from source with the steps below. Not yet used on a real desktop |
 | Windows | – | Not supported |
+
+This fork releases packages for macOS only. The [packages of aliyilmazco/localdeck](https://github.com/aliyilmazco/localdeck/releases) exist for Linux too, but they have no tunnels.
 
 macOS blocks the app the first time, because it is not notarized by Apple. Open it once, then choose **System Settings → Privacy & Security → Open Anyway**.
 
 To build it yourself, you need [Bun](https://bun.sh) 1.2 or newer, stable [Rust](https://rustup.rs) and [the system packages Tauri asks for](https://v2.tauri.app/start/prerequisites/):
 
 ```bash
-git clone https://github.com/aliyilmazco/localdeck.git
+git clone https://github.com/EnesDemir143/localdeck.git
 cd localdeck
 bun install
 bun run tauri build
 ```
 
 The app is in `src-tauri/target/release/bundle/`. The first build takes a few minutes. To try LocalDeck without packaging it, run `bun run tauri dev`.
+
+### What sharing needs
+
+Sharing uses command-line tools you install yourself. Both are optional. LocalDeck installs nothing and signs in to nothing. If a tool is missing or signed out, it says so.
+
+| Tool | What it is for |
+| --- | --- |
+| [`cloudflared`](https://developers.cloudflare.com/tunnel/downloads/) | Public links without an account (Quick Tunnel), links for invited emails (2026.9.2 or newer), and your existing named tunnels |
+| [`tailscale`](https://tailscale.com/download) | Links only your Tailscale network can open (Serve), and public links (Funnel) |
 
 ## Shortcuts
 
@@ -123,7 +141,9 @@ A project is the nearest Git root, workspace root or manifest above a running pr
 
 ## Privacy
 
-- There is no account, no telemetry and no LocalDeck server. The only requests it sends go to ports that are already open on your own machine, to see whether they speak HTTP.
+- There is no account, no telemetry and no LocalDeck server. On its own, LocalDeck sends requests only to ports that are already open on your own machine, to see whether they speak HTTP.
+- Sharing a port sends its traffic through Cloudflare or Tailscale. That happens only when you start it. Anyone who has a public link can open it.
+- Your named tunnels are looked up at Cloudflare only while the Tunnels page is open.
 - Projects, settings and history are kept in a SQLite file on your computer. CPU, memory and process data are never written to disk.
 - Commands come from your project's own files and run without a shell. An imported backup cannot add a command.
 
@@ -131,9 +151,11 @@ A project is the nearest Git root, workspace root or manifest above a running pr
 
 - The system hides some details of other users' processes. LocalDeck marks them as limited access and does not guess.
 - Stop asks every component to quit. If one survives, forcing it is your decision.
-- Projects started from LocalDeck keep running after you quit it.
+- Projects started from LocalDeck keep running after you quit it. Shares and tunnels do not. If LocalDeck is killed instead of quit, they can stay open; the next launch then lists them as started outside LocalDeck.
+- A Cloudflare Quick Tunnel has no uptime promise, does not carry server-sent events and handles 200 requests at once.
+- Tailscale Serve and Funnel have not been tried on a live Tailscale network yet.
 - On Linux the tray icon depends on the desktop environment. Without one, closing the window quits the app.
-- LocalDeck is not a Docker manager, a log viewer or a terminal.
+- LocalDeck is not a Docker manager or a terminal. The only log it shows is that of a tunnel it started.
 
 ## Documentation
 
@@ -147,8 +169,10 @@ A project is the nearest Git root, workspace root or manifest above a running pr
 
 ## Credits
 
-LocalDeck was started by [Ogün Baysal](https://github.com/ogunbaysal/localdeck). This repository is a fork that develops it further.
+LocalDeck was started by [Ogün Baysal](https://github.com/ogunbaysal/localdeck) and developed further in the fork by [aliyilmazco](https://github.com/aliyilmazco/localdeck). This repository is a fork of that one and adds tunnels.
+
+Reading `cloudflared`'s configuration and output, and the layout of the menu-bar panel, are adapted from [PortKiller](https://github.com/productdevbook/port-killer).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Notices for work by others are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
