@@ -47,8 +47,16 @@ pub fn open_terminal(_path: &Path, _terminal_id: Option<&str>) -> AppResult<()> 
     unsupported()
 }
 
-pub fn spawn_managed(_command: &PrimaryCommand, _env: &[(String, String)]) -> AppResult<Child> {
+pub fn spawn_managed(
+    _command: &PrimaryCommand,
+    _env: &[(String, String)],
+    _output: Option<&std::fs::File>,
+) -> AppResult<Child> {
     unsupported()
+}
+
+pub fn open_log(_path: &Path, _anew: bool) -> std::io::Result<std::fs::File> {
+    Err(std::io::ErrorKind::Unsupported.into())
 }
 
 /// The process `PATH`; there is no login shell to ask on these targets.

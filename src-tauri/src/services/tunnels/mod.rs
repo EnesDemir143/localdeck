@@ -7,7 +7,7 @@
 
 pub mod cloudflared;
 mod discovery;
-mod log;
+pub(super) mod log;
 mod overview;
 mod qr;
 mod run;

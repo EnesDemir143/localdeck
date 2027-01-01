@@ -189,6 +189,7 @@ impl Runtime {
         lock(&self.db).delete_project(id)?;
         st.remove_project(id);
         drop(st);
+        self.logs.remove(&[id]);
         self.request_scan();
         Ok(())
     }
@@ -204,10 +205,11 @@ impl Runtime {
             .collect();
         let mut st = lock(&self.state);
         let removed = lock(&self.db).delete_projects(&ids)?;
-        for id in ids {
-            st.remove_project(id);
+        for id in &ids {
+            st.remove_project(*id);
         }
         drop(st);
+        self.logs.remove(&ids);
         self.request_scan();
         Ok(removed)
     }
@@ -520,6 +522,33 @@ mod tests {
         rescan(&runtime);
         assert!(runtime.snapshot().projects.is_empty());
         assert!(lock(&runtime.db).list_projects().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_log_goes_with_its_project() {
+        for prune in [false, true] {
+            let tmp = TempDir::new().unwrap();
+            let (runtime, id, _) = runtime_with_project(&tmp);
+            runtime.set_log_dir(tmp.path().join("logs"));
+            for id in [id, id + 1] {
+                runtime.logs.open(id, true).unwrap();
+            }
+            if prune {
+                let settings = Settings {
+                    forget_after_days: Some(30),
+                    ..runtime.settings()
+                };
+                runtime.update_settings(settings).unwrap();
+                lock(&runtime.state).last_prune_ms = 0;
+                rescan(&runtime);
+            } else {
+                runtime.forget_project(id).unwrap();
+            }
+            let left = fs::read_dir(tmp.path().join("logs")).unwrap();
+            let left: Vec<_> = left.map(|entry| entry.unwrap().file_name()).collect();
+            assert_eq!(left, [format!("{}.log", id + 1).as_str()], "{prune}");
+            assert!(runtime.project_log(id, 1).is_err());
+        }
     }
 
     #[test]

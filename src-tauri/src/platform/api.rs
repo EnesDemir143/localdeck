@@ -1,6 +1,7 @@
 //! Public platform actions for macOS and Linux. Callers never branch on the OS.
 
 use std::ffi::OsStr;
+use std::fs::File;
 use std::path::{self, Path, PathBuf};
 use std::process::Child;
 
@@ -10,6 +11,7 @@ use super::{managed, terminal};
 use crate::error::{AppError, AppResult};
 use crate::models::{EditorInfo, PrimaryCommand, TerminalInfo};
 
+pub use super::managed::open_log;
 pub use super::shell_path::user_path;
 pub use super::signals::send_signal;
 
@@ -87,10 +89,15 @@ pub fn open_terminal(path: &Path, terminal_id: Option<&str>) -> AppResult<()> {
     .run()
 }
 
-/// Starts a LocalDeck-managed command with the user's `PATH`. The caller owns the returned child
-/// and must `wait()` it. May block on first use while the user PATH is resolved.
-pub fn spawn_managed(command: &PrimaryCommand, env: &[(String, String)]) -> AppResult<Child> {
-    managed::spawn(command, env, user_path())
+/// Starts a LocalDeck-managed command with the user's `PATH`. Its output goes to `output`, or
+/// nowhere. The caller owns the returned child and must `wait()` it. May block on first use while
+/// the user PATH is resolved.
+pub fn spawn_managed(
+    command: &PrimaryCommand,
+    env: &[(String, String)],
+    output: Option<&File>,
+) -> AppResult<Child> {
+    managed::spawn(command, env, user_path(), output)
 }
 
 /// `path` as an absolute path, if it exists (and is a directory when `dir_only`). Absolute paths

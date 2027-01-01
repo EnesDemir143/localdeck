@@ -2,7 +2,7 @@
 //! the primary command, launch profiles, optional `PORT`, and bounded
 //! auto-restart. Everything is `program + args[] + cwd`, never a shell.
 
-use super::runtime::{lock, ManagedEntry, PendingRestart, Runtime, StartRequest};
+use super::runtime::{lock, ManagedEntry, PendingRestart, Runtime, StartRequest, State};
 use crate::engine::{start_options, STOPPED_STACK_TTL};
 use crate::error::{AppError, AppResult};
 use crate::models::{
@@ -10,7 +10,8 @@ use crate::models::{
     LaunchProfileInput, PrimaryCommand, ProjectId, RuntimeStatus,
 };
 use crate::persistence::NewActivity;
-use crate::platform;
+use crate::platform::{self, Signal};
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 const MAX_PROFILES: usize = 8;
@@ -20,6 +21,19 @@ const RESTART_WAIT: Duration = Duration::from_secs(8);
 const RESTART_POLL: Duration = Duration::from_millis(100);
 
 type Env = Vec<(String, String)>;
+
+/// Held while a project's commands are started. Two starts at the same time would each see a
+/// stopped project and run everything twice.
+struct StartTurn<'a> {
+    runtime: &'a Runtime,
+    id: ProjectId,
+}
+
+impl Drop for StartTurn<'_> {
+    fn drop(&mut self) {
+        lock(&self.runtime.state).starting.remove(&self.id);
+    }
+}
 
 impl Runtime {
     /// Validate and build launch profiles. Commands come only from option ids
@@ -173,9 +187,10 @@ impl Runtime {
         profile_id: Option<String>,
         port: Option<u16>,
     ) -> AppResult<()> {
+        let log = self.logs.open(id, true);
         let mut started: Vec<ManagedEntry> = Vec::new();
         for command in commands {
-            match platform::spawn_managed(&command, &env) {
+            match platform::spawn_managed(&command, &env, log.as_ref()) {
                 Ok(child) => started.push(ManagedEntry {
                     pid: child.id(),
                     child,
@@ -216,15 +231,41 @@ impl Runtime {
         Ok(())
     }
 
-    fn has_live_managed(&self, id: ProjectId) -> bool {
+    fn start_turn(&self, id: ProjectId) -> Option<StartTurn<'_>> {
+        let free = lock(&self.state).starting.insert(id);
+        // Only made when it is free: dropping it gives the turn back.
+        free.then(|| StartTurn { runtime: self, id })
+    }
+
+    /// The commands LocalDeck started for the project that haven't ended.
+    pub(super) fn live_managed(&self, id: ProjectId) -> Vec<u32> {
         lock(&self.state)
             .managed
             .get_mut(&id)
-            .is_some_and(|entries| {
-                entries
-                    .iter_mut()
-                    .any(|e| e.child.try_wait().ok().flatten().is_none())
-            })
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e.child.try_wait().ok().flatten().is_none().then_some(e.pid))
+            .collect()
+    }
+
+    /// Asks the project's commands that are not in `asked` to end, and plans no restart of them.
+    /// `stop_project` only knows what a scan has shown: neither a command started since then, nor
+    /// a shell that runs nothing at the moment. Returns those that were asked.
+    pub(super) fn terminate_managed(&self, id: ProjectId, asked: &[u32]) -> Vec<u32> {
+        let mut pids = self.live_managed(id);
+        pids.retain(|pid| !asked.contains(pid));
+        {
+            let mut st = lock(&self.state);
+            st.cancel_restarts(id);
+            for entry in st.managed.get_mut(&id).into_iter().flatten() {
+                entry.stop_requested |= pids.contains(&entry.pid);
+            }
+        }
+        for pid in &pids {
+            // One that can't be signalled stays alive, which is what the caller looks at.
+            let _ = super::process_service::signal_checked(*pid, None, Signal::Terminate);
+        }
+        pids
     }
 
     /// Start the primary command (`profile_id: None`) or a launch profile,
@@ -239,7 +280,11 @@ impl Runtime {
         if profile_id.is_none() && project.primary_command.is_none() {
             return Err(AppError::NoPrimaryCommand);
         }
-        if project.runtime_status != RuntimeStatus::Stopped || self.has_live_managed(id) {
+        let turn = self.start_turn(id);
+        if turn.is_none()
+            || project.runtime_status != RuntimeStatus::Stopped
+            || !self.live_managed(id).is_empty()
+        {
             return Err(AppError::ProjectAlreadyRunning);
         }
         let (commands, env) = self.resolve_start(id, profile_id.as_deref(), port)?;
@@ -255,6 +300,10 @@ impl Runtime {
         profile_id: Option<String>,
         port: Option<u16>,
     ) -> AppResult<()> {
+        self.find_project(id)?;
+        let _turn = self.start_turn(id).ok_or_else(|| {
+            AppError::InvalidInput("This project is already being started".to_string())
+        })?;
         let project = self.find_project(id)?;
         let (mut profile_id, mut port) = (profile_id, port);
         if profile_id.is_none() && port.is_none() {
@@ -270,10 +319,10 @@ impl Runtime {
         }
         // Validate before stopping anything.
         self.resolve_start(id, profile_id.as_deref(), port)?;
-        if project.runtime_status != RuntimeStatus::Stopped {
-            let report = self.stop_project(id, false)?;
-            let pending: Vec<(u32, Option<i64>)> = report
-                .signaled
+        let mut stopping = self.stop_project(id, false)?.signaled;
+        stopping.extend(self.terminate_managed(id, &stopping));
+        if !stopping.is_empty() {
+            let pending: Vec<(u32, Option<i64>)> = stopping
                 .iter()
                 .map(|pid| {
                     let started = project
@@ -318,10 +367,18 @@ impl Runtime {
 
     /// Spawn auto-restarts whose delay has elapsed. Called before every scan.
     pub fn run_due_restarts(&self, now: Instant) {
+        self.scans.begin();
         let due: Vec<(ProjectId, PendingRestart)> = {
             let mut st = lock(&self.state);
+            let State {
+                restarts, starting, ..
+            } = &mut *st;
             let mut due = Vec::new();
-            for (project, book) in st.restarts.iter_mut() {
+            for (project, book) in restarts.iter_mut() {
+                // Someone starts it at this moment, which replaces the planned restarts.
+                if starting.contains(project) {
+                    continue;
+                }
                 let mut index = 0;
                 while index < book.pending.len() {
                     if book.pending[index].due <= now {
@@ -331,12 +388,15 @@ impl Runtime {
                     }
                 }
             }
+            starting.extend(due.iter().map(|(project, _)| *project));
             due
         };
+        let turns: HashSet<ProjectId> = due.iter().map(|(project, _)| *project).collect();
         let policy = *lock(&self.restart_policy);
         for (project, pending) in due {
             let now_ms = super::runtime::unix_ms();
-            match platform::spawn_managed(&pending.command, &pending.env) {
+            let log = self.logs.open(project, false);
+            match platform::spawn_managed(&pending.command, &pending.env, log.as_ref()) {
                 Ok(child) => {
                     let mut st = lock(&self.state);
                     st.pending_events.push(NewActivity {
@@ -364,6 +424,10 @@ impl Runtime {
                     st.plan_restart(project, pending, Duration::ZERO, now, now_ms, &policy);
                 }
             }
+        }
+        if !turns.is_empty() {
+            let mut st = lock(&self.state);
+            st.starting.retain(|project| !turns.contains(project));
         }
     }
 
@@ -634,6 +698,120 @@ mod tests {
         kill_all(&rt);
     }
 
+    fn wait_until(mut condition: impl FnMut() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !condition() {
+            assert!(Instant::now() < deadline, "did not happen in time");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn log_lines(rt: &Runtime, id: ProjectId) -> Vec<String> {
+        rt.project_log(id, 100)
+            .unwrap()
+            .map_or(Vec::new(), |log| log.lines)
+    }
+
+    #[test]
+    fn output_of_every_command_lands_in_a_private_log_that_each_start_begins_anew() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = TempDir::new().unwrap();
+        let (rt, id, root) = setup(&tmp);
+        let logs = tmp.path().join("data/logs");
+        rt.set_log_dir(logs.clone());
+        assert_eq!(rt.project_log(id, 10).unwrap(), None, "never started");
+        install_profile(
+            &rt,
+            id,
+            vec![
+                cmd("sh", &["-c", "echo one"], &root, "pkg:a"),
+                cmd("sh", &["-c", "echo two >&2"], &root, "pkg:b"),
+            ],
+        );
+        rt.start_project(id, Some("p1".into()), None).unwrap();
+        wait_until(|| rt.live_managed(id).is_empty());
+        let mut lines = log_lines(&rt, id);
+        lines.sort();
+        assert_eq!(lines, ["one", "two"]);
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let file = logs.join(format!("{id}.log"));
+        assert_eq!((mode(&logs), mode(&file)), (0o700, 0o600));
+
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+        install_profile(
+            &rt,
+            id,
+            vec![cmd("sh", &["-c", "echo three"], &root, "pkg:a")],
+        );
+        rt.start_project(id, Some("p1".into()), None).unwrap();
+        wait_until(|| rt.live_managed(id).is_empty());
+        assert_eq!(log_lines(&rt, id), ["three"]);
+        assert_eq!(mode(&file), 0o600);
+        kill_all(&rt);
+    }
+
+    #[test]
+    fn a_log_that_cannot_be_created_does_not_keep_the_project_from_starting() {
+        let tmp = TempDir::new().unwrap();
+        let (rt, id, root) = setup(&tmp);
+        fs::write(tmp.path().join("file"), "").unwrap();
+        rt.set_log_dir(tmp.path().join("file/logs"));
+        install_profile(&rt, id, vec![cmd("sleep", &["30"], &root, "pkg:a")]);
+        rt.start_project(id, Some("p1".into()), None).unwrap();
+        assert_eq!(live(&rt, id), 1);
+        scan(&rt);
+        assert!(rt.find_project(id).unwrap().attention.is_empty());
+        kill_all(&rt);
+    }
+
+    #[test]
+    fn an_auto_restart_goes_on_in_the_same_log() {
+        let tmp = TempDir::new().unwrap();
+        let (rt, id, root) = setup(&tmp);
+        rt.set_log_dir(tmp.path().join("logs"));
+        rt.set_restart_policy(fast_policy(1));
+        crash_project(&rt, id, &root, "echo crashed; exit 7");
+        wait_until(|| {
+            rt.run_due_restarts(Instant::now());
+            scan(&rt);
+            log_lines(&rt, id).len() == 2
+        });
+        assert_eq!(log_lines(&rt, id), ["crashed", "crashed"]);
+        kill_all(&rt);
+    }
+
+    #[test]
+    fn restarting_what_no_scan_has_shown_yet_does_not_run_it_twice() {
+        let tmp = TempDir::new().unwrap();
+        let (rt, id, root) = setup(&tmp);
+        install_profile(&rt, id, vec![cmd("sleep", &["30"], &root, "pkg:a")]);
+        rt.start_project(id, Some("p1".into()), None).unwrap();
+        let first = rt.live_managed(id);
+        rt.restart_project(id, Some("p1".into()), None).unwrap();
+        let second = rt.live_managed(id);
+        assert_eq!(second.len(), 1);
+        assert_ne!(first, second);
+        kill_all(&rt);
+    }
+
+    #[test]
+    fn only_one_start_at_a_time() {
+        let tmp = TempDir::new().unwrap();
+        let (rt, id, root) = setup(&tmp);
+        install_profile(&rt, id, vec![cmd("sleep", &["30"], &root, "pkg:a")]);
+        let turn = rt.start_turn(id);
+        // Asking doesn't take the turn away from the one who has it.
+        for _ in 0..2 {
+            let err = rt.start_project(id, Some("p1".into()), None).unwrap_err();
+            assert_eq!(err.code(), crate::error::ErrorCode::ProjectAlreadyRunning);
+            assert!(rt.restart_project(id, Some("p1".into()), None).is_err());
+        }
+        assert_eq!(live(&rt, id), 0);
+        drop(turn);
+        rt.start_project(id, Some("p1".into()), None).unwrap();
+        kill_all(&rt);
+    }
+
     fn fast_policy(max_attempts: u32) -> RestartPolicy {
         RestartPolicy {
             base_delay: Duration::from_millis(10),
@@ -643,8 +821,8 @@ mod tests {
         }
     }
 
-    fn crash_project(rt: &Runtime, id: ProjectId, root: &Path) {
-        install_profile(rt, id, vec![cmd("sh", &["-c", "exit 7"], root, "pkg:a")]);
+    fn crash_project(rt: &Runtime, id: ProjectId, root: &Path, script: &str) {
+        install_profile(rt, id, vec![cmd("sh", &["-c", script], root, "pkg:a")]);
         lock(&rt.state)
             .registry
             .get_mut(&id)
@@ -667,7 +845,7 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let (rt, id, root) = setup(&tmp);
         rt.set_restart_policy(fast_policy(2));
-        crash_project(&rt, id, &root);
+        crash_project(&rt, id, &root, "exit 7");
         pump(&rt, 25);
         let project = rt.find_project(id).unwrap();
         let kinds: Vec<_> = rt
@@ -707,7 +885,7 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let (rt, id, root) = setup(&tmp);
         rt.set_restart_policy(fast_policy(3));
-        crash_project(&rt, id, &root);
+        crash_project(&rt, id, &root, "exit 7");
         lock(&rt.state)
             .registry
             .get_mut(&id)
@@ -732,7 +910,7 @@ mod tests {
             base_delay: Duration::from_secs(3600),
             ..fast_policy(5)
         });
-        crash_project(&rt, id, &root);
+        crash_project(&rt, id, &root, "exit 7");
         std::thread::sleep(Duration::from_millis(150));
         scan(&rt);
         assert_eq!(

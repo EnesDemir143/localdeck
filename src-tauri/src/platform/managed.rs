@@ -1,6 +1,9 @@
-//! Spawning LocalDeck-managed start commands.
+//! Spawning LocalDeck-managed start commands, and the files that take their output.
 
 use std::ffi::OsStr;
+use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
+use std::io;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{self, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -10,26 +13,33 @@ use crate::error::{AppError, AppResult};
 use crate::models::PrimaryCommand;
 
 /// Starts `command` as `program + args[]` in `command.cwd` (never through a shell) with
-/// `path_var` as its `PATH` plus the extra `env` pairs (never persisted). The child gets its own process group, so it outlives LocalDeck and is
+/// `path_var` as its `PATH` plus the extra `env` pairs (never persisted). It writes to `output`
+/// itself, if there is one. The child gets its own process group, so it outlives LocalDeck and is
 /// not hit by signals aimed at LocalDeck's group, like a job started from a terminal.
 pub(crate) fn spawn(
     command: &PrimaryCommand,
     env: &[(String, String)],
     path_var: &OsStr,
+    output: Option<&File>,
 ) -> AppResult<Child> {
     let cwd = Path::new(&command.cwd);
     if !cwd.is_dir() {
         return Err(AppError::PathNotFound(command.cwd.clone()));
     }
     let program = resolve(&command.program, cwd, path_var)?;
+    // Without a log the project still has to start.
+    let to_output = || {
+        let file = output.and_then(|file| file.try_clone().ok());
+        file.map_or_else(Stdio::null, Stdio::from)
+    };
     Command::new(program)
         .args(&command.args)
         .current_dir(cwd)
         .envs(env.iter().map(|(k, v)| (k, v)))
         .env("PATH", path_var)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdout(to_output())
+        .stderr(to_output())
         .process_group(0)
         .spawn()
         .map_err(|err| {
@@ -38,6 +48,30 @@ pub(crate) fn spawn(
                 command.program
             ))
         })
+}
+
+/// Opens a file for the output of commands, emptied if it begins `anew`. What programs print can be
+/// private, so only the user can read it. Everyone appends: several programs write at the same
+/// time, and go on at the new end when the file is cut.
+pub fn open_log(path: &Path, anew: bool) -> io::Result<File> {
+    if let Some(folder) = path.parent() {
+        DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(folder)?;
+        fs::set_permissions(folder, Permissions::from_mode(0o700))?;
+    }
+    let file = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .mode(0o600)
+        .open(path)?;
+    // One that was already there may have been open to others.
+    file.set_permissions(Permissions::from_mode(0o600))?;
+    if anew {
+        file.set_len(0)?;
+    }
+    Ok(file)
 }
 
 /// Names are searched on `path_var`. Anything with a `/` is used as given, relative paths being
@@ -104,6 +138,7 @@ mod tests {
             &command("sleep", &["30"], &cwd),
             &[],
             OsStr::new(SYSTEM_PATH),
+            None,
         )
         .unwrap();
         assert_eq!(pgid(&child), child.id() as libc::pid_t);
@@ -122,6 +157,7 @@ mod tests {
             &command("sh", &["-c", script], &cwd),
             &[],
             OsStr::new(&path_var),
+            None,
         )
         .unwrap();
         assert!(child.wait().unwrap().success());
@@ -151,6 +187,7 @@ mod tests {
             ),
             &[],
             OsStr::new(SYSTEM_PATH),
+            None,
         )
         .unwrap();
         assert!(child.wait().unwrap().success());
@@ -167,6 +204,7 @@ mod tests {
             &command("./sleep", &["30"], Path::new("/bin")),
             &[],
             OsStr::new(""),
+            None,
         )
         .unwrap();
         child.kill().unwrap();
@@ -175,6 +213,7 @@ mod tests {
             &command("/bin/sleep", &["30"], Path::new("/")),
             &[],
             OsStr::new(""),
+            None,
         )
         .unwrap();
         stop(child);
@@ -188,6 +227,7 @@ mod tests {
             &command("sleep", &["1"], &missing),
             &[],
             OsStr::new(SYSTEM_PATH),
+            None,
         )
         .unwrap_err();
         assert!(
@@ -201,6 +241,7 @@ mod tests {
             &command("sleep", &["1"], &file),
             &[],
             OsStr::new(SYSTEM_PATH),
+            None,
         )
         .unwrap_err();
         assert!(matches!(err, AppError::PathNotFound(_)));
@@ -213,6 +254,7 @@ mod tests {
             &command("definitely-not-a-real-bun", &[], cwd),
             &[],
             OsStr::new(SYSTEM_PATH),
+            None,
         )
         .unwrap_err();
         assert!(
@@ -227,7 +269,13 @@ mod tests {
             "/etc/hosts",
             "/etc",
         ] {
-            let err = spawn(&command(program, &[], cwd), &[], OsStr::new(SYSTEM_PATH)).unwrap_err();
+            let err = spawn(
+                &command(program, &[], cwd),
+                &[],
+                OsStr::new(SYSTEM_PATH),
+                None,
+            )
+            .unwrap_err();
             assert!(
                 matches!(err, AppError::CommandSpawnFailed(_)),
                 "{program:?}: {err:?}"
@@ -241,6 +289,7 @@ mod tests {
             &command("sleep", &["1\0 2"], Path::new("/")),
             &[],
             OsStr::new(SYSTEM_PATH),
+            None,
         )
         .unwrap_err();
         assert!(matches!(err, AppError::CommandSpawnFailed(_)), "{err:?}");

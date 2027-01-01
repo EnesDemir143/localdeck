@@ -4,7 +4,9 @@
 //! One scan = [`Runtime::apply_scan`]. Lock order is always
 //! `state` → `db` (engine and the tunnels' state are only held on their own).
 
+use super::await_project::ScanCount;
 use super::compose::{compose_project, ports_by_project, ProjectFacts};
+use super::project_log::Logs;
 use super::tracker::{Observation, Tracker};
 use super::tunnels::Tunnels;
 use crate::engine::raw::{RawProcess, SocketScan};
@@ -50,10 +52,12 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub struct ScanTrigger(Arc<Mutex<Option<Sender<()>>>>);
 
 impl ScanTrigger {
-    pub fn request(&self) {
-        if let Some(sender) = lock(&self.0).as_ref() {
-            let _ = sender.send(());
-        }
+    /// Whether there is a scanner.
+    pub fn request(&self) -> bool {
+        let sender = lock(&self.0);
+        sender
+            .as_ref()
+            .is_some_and(|sender| sender.send(()).is_ok())
     }
 }
 
@@ -154,6 +158,8 @@ pub(super) struct State {
     pub managed: HashMap<ProjectId, Vec<ManagedEntry>>,
     pub restarts: HashMap<ProjectId, RestartBook>,
     pub last_start: HashMap<ProjectId, StartRequest>,
+    /// Projects whose commands are being started right now.
+    pub starting: HashSet<ProjectId>,
     pub stop_requests: HashMap<ProjectId, Vec<(u32, Option<i64>)>>,
     pub transient: HashMap<ProjectId, Vec<TransientItem>>,
     pub last_touch: HashMap<ProjectId, i64>,
@@ -380,6 +386,8 @@ pub struct Runtime {
     snapshot: RwLock<Arc<AppSnapshot>>,
     pub(super) settings: Mutex<Settings>,
     pub(super) restart_policy: Mutex<RestartPolicy>,
+    pub(super) logs: Arc<Logs>,
+    pub(super) scans: ScanCount,
     pub pacing: super::pacing::Pacing,
     pub(super) tunnels: Arc<Tunnels>,
     pub(super) remotes: super::remote::Remotes,
@@ -434,6 +442,8 @@ impl Runtime {
             snapshot: RwLock::new(Arc::new(empty_snapshot(Platform::current()))),
             settings: Mutex::new(settings),
             restart_policy: Mutex::new(RestartPolicy::default()),
+            logs: Arc::default(),
+            scans: ScanCount::default(),
             pacing: super::pacing::Pacing::default(),
             tunnels: Arc::new(Tunnels::new(scan_trigger.clone())),
             remotes: Default::default(),
@@ -688,7 +698,7 @@ impl Runtime {
             });
         }
 
-        self.maybe_prune(&mut st, &mut db, now_ms);
+        let pruned = self.maybe_prune(&mut st, &mut db, now_ms);
 
         // Compose projects.
         let ids: Vec<ProjectId> = st.registry.keys().copied().collect();
@@ -797,17 +807,22 @@ impl Runtime {
             updated_at: now_ms,
         });
         *self.snapshot.write().unwrap_or_else(|p| p.into_inner()) = snapshot.clone();
+        drop(db);
+        drop(st);
+        self.scans.shown();
+        self.logs.remove(&pruned);
+        self.logs.tend(now);
         snapshot
     }
 
-    /// Forget stopped projects older than the configured retention (hourly).
-    fn maybe_prune(&self, st: &mut State, db: &mut Database, now_ms: i64) {
+    /// Forget stopped projects older than the configured retention (hourly). Returns them.
+    fn maybe_prune(&self, st: &mut State, db: &mut Database, now_ms: i64) -> Vec<ProjectId> {
         if now_ms - st.last_prune_ms < PRUNE_INTERVAL_MS {
-            return;
+            return Vec::new();
         }
         st.last_prune_ms = now_ms;
         let Some(days) = lock(&self.settings).forget_after_days else {
-            return;
+            return Vec::new();
         };
         let cutoff = now_ms - i64::from(days.max(1)) * DAY_MS;
         let stale: Vec<ProjectId> = st
@@ -820,15 +835,19 @@ impl Runtime {
             .map(|e| e.record.id)
             .collect();
         if stale.is_empty() {
-            return;
+            return stale;
         }
         match db.prune_stale_projects(cutoff) {
             Ok(_) => {
-                for id in stale {
-                    st.remove_project(id);
+                for id in &stale {
+                    st.remove_project(*id);
                 }
+                stale
             }
-            Err(err) => tracing::warn!(%err, "pruning remembered projects failed"),
+            Err(err) => {
+                tracing::warn!(%err, "pruning remembered projects failed");
+                Vec::new()
+            }
         }
     }
 }
