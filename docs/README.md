@@ -13,6 +13,7 @@ This directory is designed to be sufficient for an implementation agent that has
 | `superpowers/specs/2027-01-01-tunnels-design.md` | Tunnels: scope, decisions and plan; extends the canonical design |
 | `superpowers/specs/2027-01-01-remotes-design.md` | Remotes: servers over SSH; extends the canonical design |
 | `superpowers/specs/2027-01-01-mcp-design.md` | Agent access through MCP; extends the canonical design |
+| `superpowers/specs/2027-01-01-remote-control-and-updates-design.md` | Version 0.4.0: in-app updates, sharing and remote control; extends the canonical design |
 | [`../DESIGN.md`](../DESIGN.md) | Design system: tokens, components, rules and wording |
 | `product/01-product-vision.md` | Product positioning and principles |
 | `product/02-mvp-scope.md` | Exact v0.1 scope and non-goals |
