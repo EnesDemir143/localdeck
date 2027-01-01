@@ -103,7 +103,9 @@ pub fn tool_output(
         }
     };
     let Some(status) = status else {
-        let _ = child.kill();
+        // With everything it started: a helper left behind, such as the connection to a jump host,
+        // would keep the pipes open and the threads reading them.
+        signal_tool(child.id(), Signal::Kill);
         let _ = child.wait();
         let name = program.file_name().unwrap_or(program.as_os_str());
         return Err(AppError::ToolUnavailable(format!(

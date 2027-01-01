@@ -382,7 +382,8 @@ pub struct Runtime {
     pub(super) restart_policy: Mutex<RestartPolicy>,
     pub pacing: super::pacing::Pacing,
     pub(super) tunnels: Arc<Tunnels>,
-    scan_trigger: ScanTrigger,
+    pub(super) remotes: super::remote::Remotes,
+    pub(super) scan_trigger: ScanTrigger,
     /// Startup-time storage problem (for example the database could not be
     /// opened and LocalDeck fell back to in-memory state). Always surfaced.
     persistence_notice: Mutex<Option<ErrorPayload>>,
@@ -435,6 +436,7 @@ impl Runtime {
             restart_policy: Mutex::new(RestartPolicy::default()),
             pacing: super::pacing::Pacing::default(),
             tunnels: Arc::new(Tunnels::new(scan_trigger.clone())),
+            remotes: Default::default(),
             scan_trigger,
             persistence_notice: Mutex::new(None),
         })

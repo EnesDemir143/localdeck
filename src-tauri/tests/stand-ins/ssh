@@ -1,0 +1,26 @@
+#!/bin/sh
+# Stands in for ssh in tests/remotes.rs. It is a link in the test's folder, next to what it answers.
+here=$(dirname "$0")
+case "$*" in
+*" -G "*)
+	for target; do :; done
+	echo "user dev"
+	echo "hostname $target.example.com"
+	;;
+*)
+	# One line per connection: everything but the script.
+	line=
+	for arg; do
+		case "$arg" in
+		"sh -c "*)
+			line="$line <script>"
+			# The last word of the command, which the script begins its sections with.
+			mark=${arg##* }
+			;;
+		*) line="$line $arg" ;;
+		esac
+	done
+	echo "$line" >>"$here/ssh.args"
+	. "$here/ssh.sh"
+	;;
+esac

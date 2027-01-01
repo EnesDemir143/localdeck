@@ -49,7 +49,7 @@ pub struct ProjectRoot {
 /// example Homebrew's own repository at `/opt/homebrew`) and everything under
 /// them are infrastructure, never user projects: services whose cwd lives
 /// there (brew services, daemons) stay unassigned.
-const SYSTEM_LOCATIONS: &[&str] = &[
+pub(crate) const SYSTEM_LOCATIONS: &[&str] = &[
     "/opt/homebrew",
     "/usr/local/Homebrew",
     "/home/linuxbrew/.linuxbrew",
@@ -66,7 +66,7 @@ const SYSTEM_LOCATIONS: &[&str] = &[
 
 /// Package-manager caches in the home directory. A build runs processes inside the sources of its
 /// dependencies (`~/.cargo/registry/src/…`); those are not projects of their own.
-const HOME_CACHES: &[&str] = &[
+pub(crate) const HOME_CACHES: &[&str] = &[
     ".cargo",
     ".rustup",
     ".bun",

@@ -165,6 +165,16 @@ pub fn is_editor_tooling(process: &RawProcess) -> bool {
     })
 }
 
+/// For a process of which only the name is known: shells, session hosts and editors' tooling.
+pub fn is_shell_name(name: &str) -> bool {
+    SHELLS.contains(&name.trim_start_matches('-'))
+}
+
+pub fn is_tooling_name(name: &str) -> bool {
+    let name = name.to_lowercase();
+    SESSION_HOSTS.contains(&name.as_str()) || EDITOR_TOOLING.contains(&name.as_str())
+}
+
 const SENSITIVE_KEYWORDS: &[&str] = &[
     "token",
     "secret",

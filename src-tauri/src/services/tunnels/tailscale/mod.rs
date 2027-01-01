@@ -4,13 +4,14 @@ mod discovery;
 mod serve_config;
 
 pub use discovery::discover;
+pub use serve_config::ServeConfig;
 
 use super::types::{ServeEntry, ToolCommand, Update};
 use std::ffi::OsString;
 use std::path::Path;
 
 /// The binary inside `Tailscale.app` is also the app; this makes it a command-line tool.
-const ENV: (&str, &str) = ("TAILSCALE_BE_CLI", "1");
+pub(crate) const ENV: (&str, &str) = ("TAILSCALE_BE_CLI", "1");
 
 /// The only ports Funnel listens on.
 const FUNNEL_PORTS: [u16; 3] = [443, 8443, 10000];

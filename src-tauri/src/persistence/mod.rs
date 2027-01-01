@@ -7,6 +7,7 @@
 mod activity;
 mod database;
 mod projects;
+mod remotes;
 mod settings;
 
 pub use activity::{NewActivity, ACTIVITY_LIMIT};
