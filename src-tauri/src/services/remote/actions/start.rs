@@ -14,7 +14,7 @@ use crate::models::{
 use crate::persistence::{LastStart, RememberedProject};
 use crate::services::remote::probe::clean;
 use crate::services::remote::units::unit_prefix;
-use crate::services::remote::Answer;
+use crate::services::remote::{Answer, Permission};
 use crate::services::runtime::Runtime;
 use std::time::Instant;
 
@@ -169,6 +169,7 @@ impl Runtime {
             })
             .collect();
         let before = self.look_at(job, &parts)?;
+        self.check_permission(job, Permission::Control)?;
 
         let mut programs: Vec<&str> = commands
             .iter()

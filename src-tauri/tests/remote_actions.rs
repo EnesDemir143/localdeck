@@ -36,6 +36,10 @@ say() { echo "@@ld-$mark $*"; }
 server=$here/server
 case "$arg" in
 *"/proc/[0-9]*/status"*)
+	if [ -e "$here/block" ]; then
+		touch "$here/blocked"
+		while [ -e "$here/block" ]; do sleep 0.01; done
+	fi
 	say begin
 	say system; echo Linux; echo home-server
 	say identity; cat "$here/identity"; echo
@@ -55,7 +59,7 @@ case "$arg" in
 	done
 	say linger; echo Linger=yes
 	say journal; echo user
-	say present; echo "$here/web shop"
+	say present; cat "$here/present"
 	say ports; say ports-exit 0
 	say podman
 	for file in "$server"/labels.*; do
@@ -124,6 +128,10 @@ fn harness() -> Harness {
 }
 
 fn harness_of(machine: &str) -> Harness {
+    harness_at(machine, "web shop")
+}
+
+fn harness_at(machine: &str, folder_at: &str) -> Harness {
     let tmp = TempDir::new().unwrap();
     let at = |path: &str| tmp.path().join(path);
     let stand_ins = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stand-ins");
@@ -140,8 +148,8 @@ fn harness_of(machine: &str) -> Harness {
     let profile = "echo Welcome\nexport PORT=1\nPATH=\"$HOME/tools:$PATH\"\nfalse\n";
     fs::write(at("home/.profile"), profile).unwrap();
 
-    let folder = at("web shop");
-    fs::create_dir(&folder).unwrap();
+    let folder = at(folder_at);
+    fs::create_dir_all(&folder).unwrap();
     fs::write(
         folder.join("package.json"),
         r#"{"scripts":{"dev":"vite","worker":"bun w.ts"},"devDependencies":{"vite":"8"}}"#,
@@ -153,6 +161,7 @@ fn harness_of(machine: &str) -> Harness {
     let mut db = Database::open_in_memory().unwrap();
     let remote = db.insert_remote("box", "box", machine, 1).unwrap().unwrap();
     let root = folder.to_str().unwrap();
+    fs::write(at("present"), format!("{root}\n")).unwrap();
     db.touch_remote_projects(
         remote.id,
         &[(&format!("dir:{root}"), "Web Shop", Some(root))],
@@ -250,6 +259,15 @@ impl Harness {
         let labels = format!("\"shop\" \"{service}\" \"{needs}\"\n");
         self.write(&format!("server/labels.{id}"), &labels);
         id
+    }
+
+    /// Waits until `path` is there, or fails the test.
+    fn wait_for(&self, path: &str) {
+        let begun = Instant::now();
+        while !self.tmp.path().join(path).exists() {
+            assert!(begun.elapsed() < DEADLINE, "never wrote {path}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     /// Calls of the server's tools that change something.
@@ -630,6 +648,161 @@ fn an_agent_needs_the_switch_and_learns_no_log_without_the_other_one() {
         assert!(event.by_agent);
         assert_eq!(event.detail.unwrap(), "`bun run dev` ended with status 3.");
     }
+}
+
+#[test]
+fn a_long_folder_with_trailing_space_is_read_and_started_as_it_is() {
+    let name = format!("long/{}/{}/web shop ", "a".repeat(150), "b".repeat(150));
+    let h = harness_at(&identity(), &name);
+    let root = h.folder.to_str().unwrap().to_string();
+    assert!(root.len() > 300 && root.ends_with(' '), "{}", root.len());
+
+    let args = json!({ "remoteId": h.id, "projectId": h.project() });
+    let scripts = h.call("list_remote_project_scripts", args).unwrap();
+    assert_eq!(scripts["packageManager"], "bun");
+    h.choose("pkg:dev");
+    let snapshot = h.runtime.refresh_remote(h.id).unwrap();
+    let project = snapshot
+        .projects
+        .iter()
+        .find(|project| project.id == h.project())
+        .unwrap();
+    assert_eq!(project.root_path.as_deref(), Some(root.as_str()));
+
+    let started = h.start(None, Some(4123)).unwrap();
+    assert_eq!(started["result"], "done", "{started}");
+    let folder = fs::canonicalize(&h.folder).unwrap();
+    let said = format!("run dev --port 4123 in {} on 4123\n", folder.display());
+    assert_eq!(h.logs(), [format!("Welcome\n{said}")]);
+}
+
+#[test]
+fn transient_units_use_literal_percent_and_dollar_in_the_working_directory() {
+    let h = harness_at(&identity(), "web %s $x");
+    h.choose("pkg:dev");
+    let started = h.start(None, None).unwrap();
+    assert_eq!(started["result"], "done", "{started}");
+    let folder = fs::canonicalize(&h.folder).unwrap();
+    let said = format!("run dev in {} on 1\n", folder.display());
+    assert_eq!(h.logs(), [format!("Welcome\n{said}")]);
+}
+
+#[test]
+fn a_restart_does_not_start_commands_without_the_capability() {
+    let h = harness();
+    h.choose("pkg:dev");
+    assert_eq!(h.start(None, None).unwrap()["result"], "done");
+    let before = h.changes().len();
+    // The user manager runs, but what it starts would end at logout.
+    let ssh = fs::read_to_string(h.tmp.path().join("ssh.sh")).unwrap();
+    h.write(
+        "ssh.sh",
+        &ssh.replace("say linger; echo Linger=yes", "say linger; echo Linger=no"),
+    );
+    let err = h.control("project", &h.project(), "restart").unwrap_err();
+    assert_eq!(err["code"], "UNSUPPORTED_OPERATION", "{err}");
+    assert!(
+        err["message"].as_str().unwrap().contains("logs out"),
+        "{err}"
+    );
+    assert_eq!(h.changes().len(), before, "{:?}", h.changes());
+}
+
+#[test]
+fn an_agent_permission_removed_during_the_look_stops_the_action() {
+    let h = harness();
+    h.choose("pkg:dev");
+    h.runtime
+        .update_settings(Settings {
+            agent_access: AgentAccess::Control,
+            ..h.runtime.settings()
+        })
+        .unwrap();
+    h.runtime
+        .set_remote_agent_access(
+            h.id,
+            RemoteAgentAccess {
+                control: true,
+                read_logs: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    h.write("block", "");
+    let (runtime, id, project) = (h.runtime.clone(), h.id, h.project());
+    let action = std::thread::spawn(move || {
+        runtime.start_remote_project(Actor::Agent, id, &project, None, None)
+    });
+    h.wait_for("blocked");
+    h.runtime
+        .set_remote_agent_access(
+            h.id,
+            RemoteAgentAccess {
+                control: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    fs::remove_file(h.tmp.path().join("block")).unwrap();
+    let end = action.join().unwrap();
+    assert!(
+        matches!(end, Err(AppError::RemoteAccessDenied(_))),
+        "{end:?}"
+    );
+    assert!(h.changes().is_empty(), "{:?}", h.changes());
+}
+
+#[test]
+fn an_agent_whose_log_access_is_removed_gets_no_log_from_a_failing_action() {
+    let h = harness();
+    h.choose("pkg:dev");
+    h.runtime
+        .update_settings(Settings {
+            agent_access: AgentAccess::Control,
+            ..h.runtime.settings()
+        })
+        .unwrap();
+    h.runtime
+        .set_remote_agent_access(
+            h.id,
+            RemoteAgentAccess {
+                control: true,
+                read_logs: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    h.runtime.set_remote_waits(Waits {
+        settle: Duration::from_secs(5),
+        ..waits()
+    });
+    let fail = h.tmp.path().join("fail");
+    let ready = h.tmp.path().join("ready");
+    h.bun(&format!(
+        "echo inside-the-log\ntouch '{}'\nwhile [ ! -f '{}' ]; do sleep 0.02; done\nexit 3",
+        ready.display(),
+        fail.display()
+    ));
+    let (runtime, id, project) = (h.runtime.clone(), h.id, h.project());
+    let action = std::thread::spawn(move || {
+        runtime.start_remote_project(Actor::Agent, id, &project, None, None)
+    });
+    h.wait_for("ready");
+    h.runtime
+        .set_remote_agent_access(
+            h.id,
+            RemoteAgentAccess {
+                control: true,
+                read_logs: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    fs::write(&fail, "").unwrap();
+    let end = action.join().unwrap().unwrap_err();
+    let message = end.to_string();
+    assert!(message.contains("status 3"), "{message}");
+    assert!(!message.contains("inside-the-log"), "{message}");
 }
 
 #[test]

@@ -4,7 +4,7 @@
 //! sections of `probe.sh` run on this machine through [`Host::Here`], and actions and logs use
 //! `control_parts` and `service_log` with the same scripts.
 
-use super::remote::{allowed, control, Host, Job, Part, Turn};
+use super::remote::{allowed, control, Actor, Host, Job, Part, Turn};
 use crate::error::{AppError, AppResult};
 use crate::models::{
     ActionOutcome, ControlAction, ControlTarget, LocalServices, Platform, ServiceLog,
@@ -97,7 +97,7 @@ impl Runtime {
             host: Host::Here,
             waits: self.here_waits(),
             cancelled: &turn.cancelled,
-            may_read_logs: true,
+            actor: Actor::User,
         };
         self.control_parts(&job, &part.label, std::slice::from_ref(&part), action)
     }

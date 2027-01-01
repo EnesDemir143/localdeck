@@ -6,7 +6,7 @@ use super::scripts::{ACT, LAST_WORDS, LOOK};
 use crate::error::{AppError, AppResult};
 use crate::models::{ActionOutcome, ActionResult, ControlAction};
 use crate::services::remote::probe::clean;
-use crate::services::remote::{Answer, Host, Sections};
+use crate::services::remote::{Actor, Answer, Host, Permission, Sections};
 use crate::services::runtime::Runtime;
 use crate::services::tunnels::log::{plain_text, redact};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -59,8 +59,8 @@ pub struct Job<'a> {
     pub host: Host<'a>,
     pub waits: Waits,
     pub cancelled: &'a AtomicBool,
-    /// Whether an error may repeat what a program said. An agent may not read every log.
-    pub may_read_logs: bool,
+    /// Who acts: what they may show is asked again when a log is about to be read.
+    pub actor: Actor,
 }
 
 /// What is waited for.
@@ -130,6 +130,7 @@ impl Runtime {
         action: ControlAction,
     ) -> AppResult<ActionOutcome> {
         let before = self.look_at(job, parts)?;
+        self.check_permission(job, Permission::Control)?;
         let time = job.waits.of(action);
         let until = Instant::now() + time;
         let answer = self.act_on(job, parts, &before.parts, action, time)?;
@@ -274,7 +275,7 @@ impl Runtime {
     /// The end of what a part said since `since`, to follow a message about it. Empty if that can't
     /// be had.
     fn end_of_log(&self, job: &Job, part: &Part, since: u64) -> String {
-        if !job.may_read_logs {
+        if self.check_permission(job, Permission::ReadLogs).is_err() {
             return String::new();
         }
         let since = since.to_string();

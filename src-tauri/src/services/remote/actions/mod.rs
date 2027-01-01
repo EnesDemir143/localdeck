@@ -135,14 +135,19 @@ impl Action<'_> {
             host: Host::Remote(self.remote),
             waits: *lock(&runtime.remotes.actions.waits),
             cancelled: &self.turn.cancelled,
-            may_read_logs: runtime
-                .allow_on_remote(self.actor, self.remote.id, Permission::ReadLogs)
-                .is_ok(),
+            actor: self.actor,
         }
     }
 }
 
 impl Runtime {
+    fn check_permission(&self, job: &Job, permission: Permission) -> AppResult<()> {
+        if let Host::Remote(remote) = job.host {
+            self.allow_on_remote(job.actor, remote.id, permission)?;
+        }
+        Ok(())
+    }
+
     /// How long actions wait (tests).
     pub fn set_remote_waits(&self, waits: Waits) {
         *lock(&self.remotes.actions.waits) = waits;
@@ -219,9 +224,10 @@ impl Runtime {
         target: &ControlTarget,
         act: impl FnOnce(&Action) -> AppResult<ActionOutcome>,
     ) -> AppResult<ActionOutcome> {
-        let remote = self.allow_on_remote(actor, id, Permission::Control)?;
+        self.allow_on_remote(actor, id, Permission::Control)?;
         let turn = self.remotes.actions.turns.begin(id, target)?;
         let snapshot = self.refresh_remote(id)?;
+        let remote = self.allow_on_remote(actor, id, Permission::Control)?;
         act(&Action {
             actor,
             remote: &remote,
@@ -382,6 +388,9 @@ impl Runtime {
             }
             _ => None,
         };
+        if again.is_some() {
+            allowed(&begun.snapshot.capabilities.start_commands)?;
+        }
         match &again {
             Some((_, commands)) => {
                 let units = unit_names(id, commands.len());

@@ -106,6 +106,11 @@ fn folder_name(path: &str) -> String {
     humanize_name(&clean(path.rsplit('/').next().unwrap_or(path)))
 }
 
+/// The folder as the server gave it, unless a control character keeps it from being sent as one line.
+fn raw_root(root: &str) -> Option<&str> {
+    (!root.chars().any(char::is_control)).then_some(root)
+}
+
 /// The folder of a unit's project. Goes by where the unit itself runs, never by what runs inside it:
 /// a terminal server has other projects in its control group.
 fn unit_folder<'a>(facts: &'a Facts, unit: &'a Unit) -> Option<&'a str> {
@@ -702,7 +707,7 @@ impl<'a> Scene<'a> {
             name: display_name.unwrap_or_else(|| group.name.clone()),
             detected_name: group.name.clone(),
             favorite: known.is_some_and(|known| known.favorite),
-            root_path: group.root.as_deref().map(clean),
+            root_path: group.root.as_deref().and_then(raw_root).map(str::to_string),
             status,
             ports: own_ports,
             url: addresses
@@ -1080,6 +1085,27 @@ mod tests {
         let snapshot = read(&hidden);
         assert!(snapshot.addresses.iter().all(|a| a.listening.is_none()));
         assert!(snapshot.ports.is_empty());
+    }
+
+    #[test]
+    fn a_root_path_is_kept_as_the_server_gave_it() {
+        let root = format!("/srv/{}/web shop ", "a".repeat(320));
+        let mut facts = facts(vec![running(1, "node", &root)]);
+        facts.roots = HashMap::from([(root.clone(), root.clone())]);
+        let snapshot = look(&facts);
+        let project = &snapshot.projects[0];
+        assert_eq!(project.id, format!("dir:{root}"));
+        assert_eq!(project.root_path.as_deref(), Some(root.as_str()));
+        assert!(root.len() > 300 && root.ends_with(' '), "{root}");
+    }
+
+    #[test]
+    fn a_root_path_with_a_control_character_is_not_used() {
+        let root = "/srv/bad\x1bpath";
+        let mut facts = facts(vec![running(1, "node", root)]);
+        facts.roots = HashMap::from([(root.to_string(), root.to_string())]);
+        let snapshot = look(&facts);
+        assert_eq!(snapshot.projects[0].root_path, None);
     }
 
     #[test]
