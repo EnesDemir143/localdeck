@@ -2,7 +2,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, jest, test } from "
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
-import { toast } from "sonner";
 import { Providers } from "@/app/providers";
 import { AppRoutes } from "@/app/router";
 import { useRemoteStore } from "@/stores/remote-store";
@@ -64,7 +63,6 @@ beforeEach(() => {
 afterEach(() => {
   jest.useRealTimers();
   Reflect.deleteProperty(document, "visibilityState");
-  toast.dismiss();
 });
 
 function LocationProbe() {

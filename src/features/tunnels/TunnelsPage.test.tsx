@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { toast } from "sonner";
 import { backend } from "@/test/backend";
 import { makePort, makeProject, makeScanner, makeSnapshot, makeTunnel, makeTunnels } from "@/test/fixtures";
 import { renderWithProviders, seedRuntime } from "@/test/render";
@@ -33,7 +32,6 @@ beforeEach(() => backend.reply("refresh_tunnels", null));
 afterEach(() => {
   jest.useRealTimers();
   Reflect.deleteProperty(document, "visibilityState");
-  toast.dismiss();
 });
 
 async function setup(snapshot: AppSnapshot) {

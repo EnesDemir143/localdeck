@@ -1,6 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { toast } from "sonner";
 import { Route, Routes } from "react-router";
 import { useRuntimeStore } from "@/stores/runtime-store";
 import { backend } from "@/test/backend";
@@ -8,10 +7,6 @@ import { makeActivity, makeProject, makeSnapshot } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import type { ActivityEvent } from "@/types";
 import { ActivityPage } from "./ActivityPage";
-
-afterEach(() => {
-  toast.dismiss();
-});
 
 const day = (daysAgo: number, hour: number, minute = 0) => {
   const now = new Date();

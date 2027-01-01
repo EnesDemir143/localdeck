@@ -1,7 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { screen, waitFor, within } from "@testing-library/react";
 import { useLocation } from "react-router";
-import { toast } from "sonner";
 import { useUiStore } from "@/stores/ui-store";
 import { backend } from "@/test/backend";
 import {
@@ -14,11 +13,6 @@ import {
 } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { PortsPage } from "./PortsPage";
-
-// Sonner keeps toasts in module state and replays them to the next <Toaster>.
-afterEach(() => {
-  toast.dismiss();
-});
 
 const anilarim = makeRunningProject({
   id: 1,

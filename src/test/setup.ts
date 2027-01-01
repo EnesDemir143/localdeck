@@ -10,6 +10,8 @@ GlobalRegistrator.register({ url: "http://localhost/", width: 1024, height: 768 
 // `default` is the CJS interop copy of the same matchers; expect.extend wants functions only.
 const { default: _cjsDefault, ...matchers } = await import("@testing-library/jest-dom/matchers");
 const { cleanup } = await import("@testing-library/react");
+// Sonner also needs the registered DOM at module initialization to inject its styles.
+const { toast } = await import("sonner");
 
 // The real `@/lib/tauri` wrappers run against the fake backend (see ./backend.ts).
 mock.module("@tauri-apps/api/core", () => ({ invoke: backend.invoke }));
@@ -19,6 +21,8 @@ expect.extend(matchers);
 
 afterEach(() => {
   cleanup();
+  // Sonner replays active toasts when the next test mounts a Toaster.
+  toast.dismiss();
   backend.reset();
   resetStores();
   document.documentElement.className = "";

@@ -1,8 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { useLocation } from "react-router";
-import { toast } from "sonner";
 import { useUiStore } from "@/stores/ui-store";
 import { backend } from "@/test/backend";
 import {
@@ -19,11 +18,6 @@ import {
 import { renderWithProviders } from "@/test/render";
 import type { AppSnapshot, EditorInfo, Settings } from "@/types";
 import { CommandPalette } from "./CommandPalette";
-
-// Sonner keeps toasts in module state and replays them to the next <Toaster>.
-afterEach(() => {
-  toast.dismiss();
-});
 
 const EDITORS: EditorInfo[] = [
   { id: "vscode", name: "VS Code", available: true },

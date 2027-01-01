@@ -1,7 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { act, screen, waitFor } from "@testing-library/react";
 import { Route, Routes } from "react-router";
-import { toast } from "sonner";
 import { useRuntimeStore } from "@/stores/runtime-store";
 import { backend } from "@/test/backend";
 import { makePort, makeRunningProject, makeSnapshot, makeTunnel, makeTunnels } from "@/test/fixtures";
@@ -54,11 +53,6 @@ beforeEach(() => {
   lastShare.provider = null;
   backend.reply("refresh_tunnels", undefined);
   backend.reply("share_port", "share:1");
-});
-
-// Sonner keeps toasts in module state and replays them to the next <Toaster>.
-afterEach(() => {
-  toast.dismiss();
 });
 
 describe("requests", () => {

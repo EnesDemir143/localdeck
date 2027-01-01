@@ -1,17 +1,11 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { screen, waitFor } from "@testing-library/react";
-import { toast } from "sonner";
 import { useRuntimeStore } from "@/stores/runtime-store";
 import { backend } from "@/test/backend";
 import { makeSettings, makeSnapshot } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import type { AgentAccess, AgentSetup } from "@/types";
 import { SettingsPage } from "./SettingsPage";
-
-// Sonner keeps toasts in module state and replays them to the next <Toaster>.
-afterEach(() => {
-  toast.dismiss();
-});
 
 const SETUP: AgentSetup = {
   program: "/Applications/Local Deck.app/Contents/MacOS/localdeck",
