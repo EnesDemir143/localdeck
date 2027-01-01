@@ -1,0 +1,30 @@
+import { toast } from "sonner";
+import { selectTunnels, useRuntimeStore, type RuntimeState } from "@/stores/runtime-store";
+
+/**
+ * Follows a share that was just started until it is connected or gone, and reports it when it fails.
+ * Works on the store and not in a component, so leaving the page doesn't hide the failure.
+ */
+export function reportShareFailure(tunnelId: string, port: number, showTunnels: () => void): void {
+  let seen = false;
+  /** True once there is nothing left to wait for. */
+  const settled = (state: RuntimeState): boolean => {
+    const tunnel = selectTunnels(state).find(({ id }) => id === tunnelId);
+    // The snapshot on its way when the share started doesn't list it yet.
+    if (!tunnel) return seen;
+    seen = true;
+    if (tunnel.status === "failed") {
+      toast.error(`Couldn't share :${port}`, {
+        id: tunnelId,
+        description: tunnel.error ?? "The tunnel ended unexpectedly.",
+        action: { label: "Show tunnels", onClick: showTunnels },
+      });
+    }
+    return tunnel.status === "failed" || tunnel.status === "active";
+  };
+
+  if (settled(useRuntimeStore.getState())) return;
+  const unsubscribe = useRuntimeStore.subscribe((state) => {
+    if (settled(state)) unsubscribe();
+  });
+}

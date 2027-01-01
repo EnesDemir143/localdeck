@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { act, screen, waitFor, within } from "@testing-library/react";
+import { Profiler } from "react";
 import { Route, Routes } from "react-router";
 import { backend } from "@/test/backend";
 import {
@@ -12,11 +13,14 @@ import {
   makeProject,
   makeRunningProject,
   makeSnapshot,
+  makeTunnel,
+  makeTunnels,
 } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
-import { useRuntimeStore } from "@/stores/runtime-store";
+import { selectPortsForProject, useRuntimeStore } from "@/stores/runtime-store";
 import { useUiStore } from "@/stores/ui-store";
 import type { PortInfo, Project } from "@/types";
+import { PortsSection } from "./ports-section";
 import { ProjectDetailPage } from "./ProjectDetailPage";
 
 // Radix Select / DropdownMenu poke at pointer-capture and scrolling APIs happy-dom lacks.
@@ -159,6 +163,45 @@ describe("rendering", () => {
     await user.click(ports.getByRole("button", { name: "localhost:3000" }));
     await user.click(ports.getByRole("button", { name: "Open http://localhost:3000" }));
     expect(backend.callsTo("open_port_url")).toEqual([{ portId: "tcp:3000" }, { portId: "tcp:3000" }]);
+  });
+
+  test("an HTTP port can be shared, and its shares are listed under it", async () => {
+    await setup(runningProject(), [httpPort, tcpPort]);
+    const ports = within(screen.getByRole("region", { name: "Ports" }));
+    expect(ports.getAllByRole("button", { name: /^Share…/ })).toHaveLength(1);
+    act(() =>
+      useRuntimeStore.getState().setSnapshot(
+        makeSnapshot({
+          projects: [runningProject()],
+          ports: [httpPort, tcpPort],
+          tunnels: makeTunnels({ tunnels: [makeTunnel()] }),
+        }),
+      ),
+    );
+    const row = ports.getAllByRole("listitem")[0];
+    expect(within(row).getByRole("button", { name: "quick-fox.trycloudflare.com" })).toBeInTheDocument();
+  });
+
+  test("a snapshot that changes nothing renders nothing again", async () => {
+    const snapshot = makeSnapshot({
+      projects: [runningProject()],
+      ports: [httpPort, tcpPort],
+      tunnels: makeTunnels({ tunnels: [makeTunnel()] }),
+    });
+    const components = [web, api];
+    let renders = 0;
+    function Ports() {
+      return <PortsSection ports={useRuntimeStore(selectPortsForProject(1))} components={components} />;
+    }
+    renderWithProviders(
+      <Profiler id="ports" onRender={() => renders++}>
+        <Ports />
+      </Profiler>,
+      { snapshot },
+    );
+    const before = renders;
+    act(() => useRuntimeStore.getState().setSnapshot({ ...structuredClone(snapshot), updatedAt: snapshot.updatedAt + 2000 }));
+    expect(renders).toBe(before);
   });
 
   test("not-found state for an unknown or malformed project id", async () => {

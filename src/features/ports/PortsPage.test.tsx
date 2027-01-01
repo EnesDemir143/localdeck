@@ -264,6 +264,14 @@ describe("port detail", () => {
     await waitFor(() => expect(backend.callsTo("open_port_url")).toEqual([{ portId: "tcp:3000" }]));
   });
 
+  test("an HTTP port can be shared; a database can't", async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole("button", { name: "Port 3000" }));
+    expect(screen.getByRole("button", { name: /^Share…/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Port 5432" }));
+    expect(screen.queryByRole("button", { name: /^Share…/ })).not.toBeInTheDocument();
+  });
+
   test("Reveal project navigates to the project", async () => {
     const { user } = setup();
     await user.click(screen.getByRole("button", { name: "Port 3000" }));

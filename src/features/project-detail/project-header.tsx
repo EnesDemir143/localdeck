@@ -16,7 +16,7 @@ import { useConfirmedActions } from "@/hooks/use-confirmed-actions";
 import { shortenHome } from "@/lib/format";
 import type { ProjectAction, ProjectActionId } from "@/lib/project-actions";
 import type { Project } from "@/types";
-import { ActionButton } from "./action-button";
+import { ActionButton } from "@/components/shared/action-button";
 import { FreePortDialog, type FreePortMode } from "./free-port-dialog";
 import { ROOT_KIND_LABEL } from "./labels";
 import { LifecycleMenu } from "./lifecycle-menu";

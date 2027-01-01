@@ -9,6 +9,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { PortShares } from "@/features/tunnels/port-shares";
+import { ShareDialog } from "@/features/tunnels/share-dialog";
 import { copyToClipboard, runAction } from "@/lib/actions";
 import { describeError } from "@/lib/errors";
 import { formatUptime } from "@/lib/format";
@@ -191,6 +193,8 @@ export function PortDetail({ row, onReveal }: { row: PortRow; onReveal: (project
         )}
       </dl>
 
+      <PortShares port={port.port} />
+
       {note && <p className="text-xs text-muted-foreground">{note}</p>}
 
       <p className="flex items-center gap-1 text-muted-foreground" aria-live="polite">
@@ -239,6 +243,7 @@ export function PortDetail({ row, onReveal }: { row: PortRow; onReveal: (project
             >
               <ExternalLink /> Open URL
             </Button>
+            <ShareDialog port={port} />
             <Button
               variant="outline"
               size="sm"

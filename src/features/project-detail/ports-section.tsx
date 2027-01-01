@@ -4,6 +4,8 @@ import { CopyButton } from "@/components/shared/copy-button";
 import { SectionHeader } from "@/components/shared/section-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PortShares } from "@/features/tunnels/port-shares";
+import { ShareDialog } from "@/features/tunnels/share-dialog";
 import { runAction } from "@/lib/actions";
 import { openPortUrl } from "@/lib/tauri";
 import type { Component as ProjectComponent, PortInfo } from "@/types";
@@ -31,39 +33,43 @@ const PortRow = memo(function PortRow({ port, componentName }: { port: PortInfo;
   const { id, url } = port;
   const open = () => void runAction("Open URL", () => openPortUrl(id), { success: `Opened ${url}` });
   return (
-    <li data-port={port.port} className="flex min-h-10.5 items-center gap-3 py-1.5 pr-2 pl-3.5">
-      {url ? (
-        <button
-          type="button"
-          title={`Open ${url}`}
-          className="shrink-0 rounded-sm text-link tabular-nums underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-ring/50"
-          onClick={open}
-        >
-          {url.replace(/^https?:\/\//, "")}
-        </button>
-      ) : (
-        <span className="shrink-0 tabular-nums">:{port.port}</span>
-      )}
-      <span className="min-w-0 flex-1 truncate text-muted-foreground" title={details(port)}>
-        {owner(port, componentName)}
-      </span>
-      {port.ownership === "shared" && (
-        <Badge variant="outline" title={SHARED_HINT}>
-          Shared
-        </Badge>
-      )}
-      {!url && (
-        <span className="shrink-0 text-xs text-muted-foreground">{port.http === "probing" ? "Checking…" : "TCP"}</span>
-      )}
-      {url && (
-        <span className="flex shrink-0 items-center gap-1">
-          <CopyButton value={url} label={`Copy ${url}`} />
-          <Button type="button" variant="outline" size="sm" aria-label={`Open ${url}`} onClick={open}>
-            <ExternalLink aria-hidden />
-            Open
-          </Button>
+    <li data-port={port.port}>
+      <div className="flex min-h-10.5 items-center gap-3 py-1.5 pr-2 pl-3.5">
+        {url ? (
+          <button
+            type="button"
+            title={`Open ${url}`}
+            className="shrink-0 rounded-sm text-link tabular-nums underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-ring/50"
+            onClick={open}
+          >
+            {url.replace(/^https?:\/\//, "")}
+          </button>
+        ) : (
+          <span className="shrink-0 tabular-nums">:{port.port}</span>
+        )}
+        <span className="min-w-0 flex-1 truncate text-muted-foreground" title={details(port)}>
+          {owner(port, componentName)}
         </span>
-      )}
+        {port.ownership === "shared" && (
+          <Badge variant="outline" title={SHARED_HINT}>
+            Shared
+          </Badge>
+        )}
+        {!url && (
+          <span className="shrink-0 text-xs text-muted-foreground">{port.http === "probing" ? "Checking…" : "TCP"}</span>
+        )}
+        {url && (
+          <span className="flex shrink-0 items-center gap-1">
+            <CopyButton value={url} label={`Copy ${url}`} />
+            <Button type="button" variant="outline" size="sm" aria-label={`Open ${url}`} onClick={open}>
+              <ExternalLink aria-hidden />
+              Open
+            </Button>
+            <ShareDialog port={port} />
+          </span>
+        )}
+      </div>
+      <PortShares port={port.port} className="pr-2 pb-1.5 pl-3.5" />
     </li>
   );
 });
