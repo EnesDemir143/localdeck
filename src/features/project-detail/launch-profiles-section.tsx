@@ -1,5 +1,5 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Mono } from "@/components/shared/mono";
 import { SectionHeader } from "@/components/shared/section-header";
@@ -24,6 +24,8 @@ export function LaunchProfilesSection({
 
   const profiles = project.launchProfiles;
   const full = profiles.length >= MAX_PROFILES;
+  const limitId = useId();
+  const limitReason = full ? `At most ${MAX_PROFILES} profiles per project` : undefined;
 
   const openEditor = (profile: LaunchProfile | null) => {
     setEditing(profile);
@@ -45,18 +47,26 @@ export function LaunchProfilesSection({
         title="Launch profiles"
         count={profiles.length}
         actions={
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            className="-mr-2.5"
-            disabled={full}
-            title={full ? `At most ${MAX_PROFILES} profiles per project` : undefined}
-            onClick={() => openEditor(null)}
-          >
-            <Plus aria-hidden />
-            New profile
-          </Button>
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="-mr-2.5"
+              disabled={full}
+              title={limitReason}
+              aria-describedby={full ? limitId : undefined}
+              onClick={() => openEditor(null)}
+            >
+              <Plus aria-hidden />
+              New profile
+            </Button>
+            {limitReason && (
+              <span id={limitId} className="sr-only">
+                {limitReason}
+              </span>
+            )}
+          </>
         }
       />
       {profiles.length === 0 ? (

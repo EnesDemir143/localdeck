@@ -20,6 +20,8 @@ function chipText(status: UpdateStatus): { label: string; fact: string | null } 
       return { label: "Update ready", fact: status.version };
     case "failed":
       return { label: "Update failed", fact: status.version };
+    case "checking":
+      return { label: "Checking…", fact: null };
     default:
       return { label: "Update available", fact: status.version };
   }

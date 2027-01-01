@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { makeUpdateStatus } from "@/test/fixtures";
-import { formatProgress, isOffered, percentDone } from "./update-model";
+import { describeUpdate, formatProgress, isOffered, percentDone } from "./update-model";
 
 const MB = 1024 * 1024;
 
@@ -8,8 +8,15 @@ test("a skipped version is offered again only while it is being installed", () =
   const skipped = (phase: Parameters<typeof makeUpdateStatus>[0]) => isOffered(makeUpdateStatus({ skipped: true, ...phase }));
   expect(skipped({ phase: "available" })).toBe(false);
   expect(skipped({ phase: "failed" })).toBe(false);
+  expect(skipped({ phase: "checking" })).toBe(false);
   expect(skipped({ phase: "downloading" })).toBe(true);
   expect(skipped({ phase: "ready" })).toBe(true);
+});
+
+test("a known version being checked says so", () => {
+  const checking = makeUpdateStatus({ phase: "checking" });
+  expect(isOffered(checking)).toBe(true);
+  expect(describeUpdate(checking)).toBe("Checking…");
 });
 
 test("without a newer version there is nothing to offer, whatever the phase", () => {

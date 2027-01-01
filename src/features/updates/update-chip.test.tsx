@@ -18,7 +18,7 @@ function setup(overrides: Partial<UpdateStatus> = {}, route = "/ports") {
 }
 
 const nav = () => within(screen.getByRole("navigation", { name: "Primary" }));
-const chip = () => nav().getByRole("button", { name: /^(Update|Downloading|Verifying)/ });
+const chip = () => nav().getByRole("button", { name: /^(Update|Checking|Downloading|Verifying)/ });
 const card = () => within(screen.getByRole("dialog", { name: "Update" }));
 
 async function openCard(overrides: Partial<UpdateStatus> = {}) {
@@ -101,6 +101,14 @@ describe("the card", () => {
     expect(card().queryByRole("button")).not.toBeInTheDocument();
   });
 
+  test("a check over a known version says Checking… and holds back Update and Skip", async () => {
+    await openCard({ phase: "checking" });
+    expect(chip()).toHaveTextContent("Checking…");
+    expect(card().getByRole("status")).toHaveTextContent("Checking…");
+    expect(card().queryByRole("button", { name: "Update" })).not.toBeInTheDocument();
+    expect(card().queryByRole("button", { name: "Skip this version" })).not.toBeInTheDocument();
+  });
+
   test("the restart is confirmed first, and Cancel leads back to its button", async () => {
     backend.reply("restart_to_update", null);
     const { user } = await openCard({ phase: "ready" });
@@ -122,7 +130,7 @@ describe("the card", () => {
     backend.reply("download_update", null);
     const { user } = await openCard({ phase: "failed", error: "The signature doesn't match." });
     expect(chip()).toHaveTextContent("Update failed");
-    expect(card().getByRole("status")).toHaveTextContent("The signature doesn't match.");
+    expect(card().getByRole("alert")).toHaveTextContent("The signature doesn't match.");
     await user.click(card().getByRole("button", { name: "Try again" }));
     expect(backend.callsTo("download_update")).toEqual([{ version: "0.5.0" }]);
   });

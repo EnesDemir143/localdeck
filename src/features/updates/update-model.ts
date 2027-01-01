@@ -37,6 +37,8 @@ export function describeUpdate(status: UpdateStatus): string {
       return "Verifying…";
     case "ready":
       return "Ready. It is installed when LocalDeck restarts.";
+    case "checking":
+      return "Checking…";
     case "failed":
       return status.error ?? "The update failed.";
     default:

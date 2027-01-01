@@ -13,6 +13,7 @@ import {
 } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import type { LaunchProfile, PortInfo, Project, ProjectScripts, StartOption } from "@/types";
+import { MAX_PROFILES } from "./launch-profile-dialog";
 import { ProjectDetailPage } from "./ProjectDetailPage";
 
 beforeAll(() => {
@@ -108,10 +109,26 @@ describe("launch profile start/restart menus", () => {
     await waitFor(() => expect(backend.callsTo("restart_project")).toEqual([{ projectId: 1, profileId: "p-worker", port: null }]));
   });
 
-  test("a profile without commands can't be started", async () => {
+  test("a profile without commands can't be started and says why", async () => {
     const { user } = await setup(stoppedWithProfiles({ launchProfiles: [{ id: "empty", name: "Empty", commands: [] }] }));
     await user.click(screen.getByRole("button", { name: "Start options" }));
-    expect(screen.getByRole("menuitem", { name: "Empty" })).toHaveAttribute("aria-disabled", "true");
+    const item = screen.getByRole("menuitem", { name: /^Empty(?!…)/ });
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    expect(item).toHaveTextContent("This profile has no commands");
+    const portItem = screen.getByRole("menuitem", { name: /^Empty…/ });
+    expect(portItem).toHaveAttribute("aria-disabled", "true");
+    expect(portItem).toHaveTextContent("This profile has no commands");
+  });
+
+  test("disabled start commands say why in the menu", async () => {
+    const { user } = await setup(stoppedWithProfiles({ primaryCommand: null }));
+    await user.click(screen.getByRole("button", { name: "Start options" }));
+    const primary = screen.getByRole("menuitem", { name: /^Primary command(?!…)/ });
+    expect(primary).toHaveAttribute("aria-disabled", "true");
+    expect(primary).toHaveTextContent("No start command configured");
+    const portPrimary = screen.getByRole("menuitem", { name: /^Primary command…/ });
+    expect(portPrimary).toHaveAttribute("aria-disabled", "true");
+    expect(portPrimary).toHaveTextContent("No start command configured");
   });
 });
 
@@ -266,6 +283,18 @@ describe("launch profile editor", () => {
     expect(section.getByText("Web + API")).toBeInTheDocument();
     expect(section.getByText("bun run api")).toBeInTheDocument();
     expect(section.getByText("Worker")).toBeInTheDocument();
+  });
+
+  test("the New profile button is disabled with a reason at the limit", async () => {
+    const profiles = Array.from({ length: MAX_PROFILES }, (_, index) => ({
+      ...worker,
+      id: `p-${index}`,
+      name: `Profile ${index + 1}`,
+    }));
+    await setup(stoppedWithProfiles({ launchProfiles: profiles }));
+    const button = profilesSection().getByRole("button", { name: "New profile" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(`At most ${MAX_PROFILES} profiles per project`);
   });
 
   test("creating a profile sends every existing profile id plus the new one in selection order", async () => {

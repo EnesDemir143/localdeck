@@ -38,7 +38,7 @@ export function UpdateDetails({ status }: { status: UpdateStatus }) {
   const [confirmRestart, setConfirmRestart] = useState(false);
   const { phase, version } = status;
   const manual = status.install === "manual";
-  const underWay = isUnderWay(phase);
+  const underWay = isUnderWay(phase) || phase === "checking";
 
   /** Failing to start is a toast; what goes wrong later is in the status. */
   const run = async <T,>(label: string, action: () => Promise<T>): Promise<T | undefined> => {
@@ -71,7 +71,7 @@ export function UpdateDetails({ status }: { status: UpdateStatus }) {
       <div className="space-y-0.5">
         <p className="font-medium">{versionName(status)}</p>
         <p className="text-xs leading-snug break-words text-muted-foreground tabular-nums">
-          <span role="status">{describeUpdate(status)}</span>
+          <span role={phase === "failed" ? "alert" : "status"}>{describeUpdate(status)}</span>
           {phase === "downloading" && ` ${formatProgress(status)}`}
         </p>
         {manual && (
