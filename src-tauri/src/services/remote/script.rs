@@ -396,7 +396,8 @@ for last; do :; done
 case "$*" in
 *" -oControlMaster=yes "*)
 	for arg; do case "$arg" in -oControlPath=*) socket=${arg#*=} ;; esac; done
-	: >"$socket"; echo shared >>"$(dirname "$0")/calls" ;;
+	echo shared >>"$(dirname "$0")/calls"
+	: >"$socket" ;;
 *) echo call >>"$(dirname "$0")/calls" ;;
 esac
 exec sh -c "$last"
@@ -409,7 +410,8 @@ for last; do :; done
 case "$*" in
 *" -oControlMaster=yes "*)
 	for arg; do case "$arg" in -oControlPath=*) socket=${arg#*=} ;; esac; done
-	: >"$socket"; echo shared >>"$here/calls"
+	echo shared >>"$here/calls"
+	: >"$socket"
 	exec cat >/dev/null
 	;;
 esac
