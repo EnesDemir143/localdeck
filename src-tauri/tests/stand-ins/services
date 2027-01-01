@@ -1,0 +1,318 @@
+#!/bin/sh
+# Stands in for the tools of this machine in tests/local_services.rs. Linked into the test's own
+# bin folder as systemctl, journalctl, docker, podman, ss, uname and loginctl, next to:
+#   unit.<scope>.<name>       state=up|down|fail, run=N, code=N (one per line)
+#   fragment.<scope>.<name>   the unit's file, when not the default
+#   stubborn.<name>           a unit or container that ignores being asked to stop
+#   container.<engine>.<id>   name, image, ports, project, service, folder, unit, needs; and
+#                             state, run, code until an action writes state.<engine>.<id>
+#   state.<engine>.<id>       state, run and code after an action
+#   fails.<name>              the status an action ends with
+#   driver.<id>               the log driver podman reports; json-file otherwise
+#   log.<name>                plain lines journalctl -o cat, podman logs and docker logs print
+#   journal.<name>            JSON lines journalctl -o json prints
+#   ss.out                    the lines ss prints
+#   linger                    what loginctl prints; Linger=yes otherwise
+#   calls                     every call of any of the tools
+here=$(cd "$(dirname "$0")" && pwd)
+tool=${0##*/}
+printf '%s %s\n' "$tool" "$*" >>"$here/calls"
+
+value() { # file, key, default
+  found=
+  if [ -r "$1" ]; then
+    found=$(sed -n "s/^$2=//p" "$1" | tail -n 1)
+  fi
+  printf '%s' "${found:-$3}"
+}
+
+# What a unit is now.
+unit_value() { value "$here/unit.$1.$2" "$3" "$4"; }
+
+unit_show() {
+  scope=$1 name=$2
+  file="$here/unit.$scope.$name"
+  if [ ! -f "$file" ]; then
+    printf 'Id=%s\nLoadState=not-found\nActiveState=inactive\nSubState=dead\n\n' "$name"
+    return
+  fi
+  state=$(value "$file" state down)
+  run=$(value "$file" run 0)
+  code=$(value "$file" code 0)
+  fragment=
+  [ ! -f "$here/fragment.$scope.$name" ] || fragment=$(cat "$here/fragment.$scope.$name")
+  if [ -z "$fragment" ]; then
+    case "$scope" in
+      user) fragment="$HOME/.config/systemd/user/$name" ;;
+      *) fragment="/usr/lib/systemd/system/$name" ;;
+    esac
+  fi
+  case "$state" in
+    up) active=active; sub=running; result=success ;;
+    fail) active=failed; sub=failed; result=exit-code ;;
+    *) active=inactive; sub=dead; result=success ;;
+  esac
+  cat <<EOF
+Id=$name
+LoadState=loaded
+ActiveState=$active
+SubState=$sub
+Description=Test service $name
+Type=simple
+RemainAfterExit=no
+TriggeredBy=
+CanStart=yes
+CanStop=yes
+WorkingDirectory=
+MainPID=0
+MemoryCurrent=[not set]
+CPUUsageNSec=[not set]
+FragmentPath=$fragment
+SourcePath=
+Result=$result
+ExecMainStatus=$code
+InvocationID=$run
+
+EOF
+}
+
+unit_put() { # scope name state run code
+  printf 'state=%s\nrun=%s\ncode=%s\n' "$3" "$4" "$5" >"$here/unit.$1.$2"
+}
+
+unit_start() {
+  run=$(unit_value "$1" "$2" run 0)
+  code=0
+  state=up
+  if [ -f "$here/fails.$2" ]; then
+    state=down
+    code=$(cat "$here/fails.$2")
+  fi
+  unit_put "$1" "$2" "$state" "$((run + 1))" "$code"
+}
+
+unit_stop() {
+  [ -f "$here/unit.$1.$2" ] || { echo "Unit $2 not loaded." >&2; return 5; }
+  [ ! -f "$here/stubborn.$2" ] || return 0
+  unit_put "$1" "$2" down "$(unit_value "$1" "$2" run 0)" 0
+}
+
+unit_kill() {
+  [ -f "$here/unit.$1.$2" ] || { echo "Unit $2 not loaded." >&2; return 5; }
+  unit_put "$1" "$2" down "$(unit_value "$1" "$2" run 0)" 0
+}
+
+# What a container is now.
+container_value() { # engine id key default
+  if [ -f "$here/state.$1.$2" ]; then
+    value "$here/state.$1.$2" "$3" "$4"
+  else
+    value "$here/container.$1.$2" "$3" "$4"
+  fi
+}
+
+container_put() { # engine id state run code
+  printf 'state=%s\nrun=%s\ncode=%s\n' "$3" "$4" "$5" >"$here/state.$1.$2"
+}
+
+container_start() {
+  run=$(container_value "$1" "$2" run 0)
+  code=0
+  state=up
+  if [ -f "$here/fails.$2" ]; then
+    state=down
+    code=$(cat "$here/fails.$2")
+  fi
+  container_put "$1" "$2" "$state" "$((run + 1))" "$code"
+}
+
+container_stop() {
+  [ -f "$here/container.$1.$2" ] || { echo "Error: no such container $2" >&2; return 1; }
+  [ ! -f "$here/stubborn.$2" ] || return 0
+  container_put "$1" "$2" down "$(container_value "$1" "$2" run 0)" 0
+}
+
+container_kill() {
+  [ -f "$here/container.$1.$2" ] || { echo "Error: no such container $2" >&2; return 1; }
+  container_put "$1" "$2" down "$(container_value "$1" "$2" run 0)" 0
+}
+
+list_containers() {
+  engine=$1
+  for file in "$here"/container."$engine".*; do
+    [ -f "$file" ] || continue
+    id=${file#"$here/container.$engine."}
+    name=$(value "$file" name "$id")
+    image=$(value "$file" image "")
+    ports=$(value "$file" ports "")
+    project=$(value "$file" project "")
+    service=$(value "$file" service "")
+    folder=$(value "$file" folder "")
+    unit=$(value "$file" unit "")
+    state=$(container_value "$engine" "$id" state down)
+    code=$(container_value "$engine" "$id" code 0)
+    case "$state" in
+      up) word=running; status="Up 1 minute" ;;
+      *) word=exited; status="Exited ($code) 1 minute ago" ;;
+    esac
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t"%s"\t"%s"\t"%s"\t"%s"\n' \
+      "$id" "$name" "$image" "$word" "$status" "$ports" "$project" "$service" "$folder" "$unit"
+  done
+}
+
+inspect_containers() {
+  engine=$1
+  shift
+  format=
+  ids=
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --type) shift 2 ;;
+      --format) format=${2-}; shift 2 ;;
+      --format=*) format=${1#*=}; shift ;;
+      -*) shift ;;
+      *) ids="$ids $1"; shift ;;
+    esac
+  done
+  case "$format" in
+    *LogConfig*)
+      for id in $ids; do
+        driver=json-file
+        [ ! -f "$here/driver.$id" ] || driver=$(cat "$here/driver.$id")
+        echo "$driver"
+      done ;;
+    *)
+      for id in $ids; do
+        file="$here/container.$engine.$id"
+        if [ ! -f "$file" ]; then
+          echo "Error: no such container $id"
+          continue
+        fi
+        state=$(container_value "$engine" "$id" state down)
+        code=$(container_value "$engine" "$id" code 0)
+        run=$(container_value "$engine" "$id" run 0)
+        project=$(value "$file" project "")
+        service=$(value "$file" service "")
+        needs=$(value "$file" needs "")
+        case "$state" in up) word=running ;; *) word=exited ;; esac
+        printf '%s "%s" %s "%s" "%s" "%s" "%s"\n' \
+          "$id" "$word" "$code" "$run" "$project" "$service" "$needs"
+      done ;;
+  esac
+}
+
+container_logs() {
+  engine=$1
+  shift
+  lines=
+  ids=
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --tail) lines=${2-}; shift 2 ;;
+      --tail=*) lines=${1#*=}; shift ;;
+      -*) shift ;;
+      *) ids="$ids $1"; shift ;;
+    esac
+  done
+  for id in $ids; do
+    file="$here/log.$id"
+    [ -f "$file" ] || continue
+    if [ -n "$lines" ]; then tail -n "$lines" "$file"; else cat "$file"; fi
+  done
+}
+
+case "$tool" in
+systemctl)
+  if [ "${1-}" = "is-system-running" ]; then echo running; exit 0; fi
+  scope=system verb= prop= value_only=no
+  while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
+    case "$1" in
+      --user) scope=user; shift ;;
+      --system) scope=system; shift ;;
+      --value) value_only=yes; shift ;;
+      -p | --property) prop=${2-}; shift 2 ;;
+      -*) shift ;;
+      *) verb=$1; shift ;;
+    esac
+  done
+  [ "${1-}" = "--" ] && shift
+  case "$verb" in
+    show)
+      all=no
+      for arg; do
+        case "$arg" in *'*'* | */*) all=yes ;; esac
+      done
+      if [ "$all" = yes ]; then
+        for file in "$here"/unit."$scope".*.service; do
+          [ -f "$file" ] || continue
+          name=${file#"$here/unit.$scope."}
+          if [ "$value_only" = yes ]; then
+            [ "$prop" = "MainPID" ] && echo 0 || unit_value "$scope" "$name" run 0
+          else
+            unit_show "$scope" "$name"
+          fi
+        done
+      fi
+      for arg; do
+        case "$arg" in *'*'* | */*) continue ;; esac
+        [ -n "$arg" ] || continue
+        if [ "$value_only" = yes ]; then
+          [ "$prop" = "MainPID" ] && echo 0 || unit_value "$scope" "$arg" run 0
+        else
+          unit_show "$scope" "$arg"
+        fi
+      done ;;
+    start | restart) for name; do unit_start "$scope" "$name"; done ;;
+    stop) for name; do unit_stop "$scope" "$name" || exit $?; done ;;
+    kill) for name; do unit_kill "$scope" "$name" || exit $?; done ;;
+    reset-failed) ;;
+  esac ;;
+journalctl)
+  format=short name= lines=0
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      -o | --output) format=${2-}; shift 2 ;;
+      --output=*) format=${1#*=}; shift ;;
+      -n | --lines) lines=${2-0}; shift 2 ;;
+      -n*) lines=${1#-n}; shift ;;
+      --user-unit=*) name=${1#*=}; shift ;;
+      --unit=*) name=${1#*=}; shift ;;
+      CONTAINER_ID_FULL=*) name=${1#*=}; shift ;;
+      _SYSTEMD_USER_UNIT=*) name=${1#*=}; shift ;;
+      _SYSTEMD_UNIT=*) name=${1#*=}; shift ;;
+      *) shift ;;
+    esac
+  done
+  [ -n "$name" ] || exit 0
+  if [ "$format" = json ]; then file="$here/journal.$name"; else file="$here/log.$name"; fi
+  [ -f "$file" ] || exit 0
+  if [ "$lines" -gt 0 ] 2>/dev/null; then tail -n "$lines" "$file"; else cat "$file"; fi ;;
+docker | podman)
+  verb=${1-}
+  [ "$#" -eq 0 ] || shift
+  case "$verb" in
+    --version | version)
+      if [ "$tool" = docker ]; then echo "Docker version 27.0.0"; else echo "podman version 5.0.0"; fi ;;
+    container)
+      verb=${1-}
+      [ "$#" -eq 0 ] || shift
+      case "$verb" in inspect) inspect_containers "$tool" "$@" ;; esac ;;
+    ps) list_containers "$tool" ;;
+    inspect) inspect_containers "$tool" "$@" ;;
+    logs) container_logs "$tool" "$@" ;;
+    start | restart) for id; do container_start "$tool" "$id"; done ;;
+    stop) for id; do container_stop "$tool" "$id" || exit $?; done ;;
+    kill) for id; do container_kill "$tool" "$id" || exit $?; done ;;
+  esac ;;
+ss)
+  [ ! -f "$here/ss.out" ] || cat "$here/ss.out" ;;
+uname)
+  case "${1-}" in
+    -n)
+      if [ -f "$here/hostname" ]; then cat "$here/hostname"; else echo testbox; fi ;;
+    *) echo Linux ;;
+  esac ;;
+loginctl)
+  if [ -f "$here/linger" ]; then cat "$here/linger"; else echo "Linger=yes"; fi ;;
+esac
+exit 0

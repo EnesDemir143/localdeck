@@ -12,7 +12,7 @@ use crate::platform::{self, ToolOutput};
 use crate::services::runtime::{lock, Runtime};
 use crate::services::tunnels::types::ToolCommand;
 use std::collections::HashMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -20,10 +20,21 @@ use std::time::Duration;
 
 /// Before every script. `$mark` begins each line that names a section.
 const PRELUDE: &str = r#"export LC_ALL=C PATH="$PATH:/usr/sbin:/sbin:/usr/local/bin:/snap/bin:$HOME/.local/bin"
-[ -n "$XDG_RUNTIME_DIR" ] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+"#;
+const PRELUDE_REST: &str = r#"[ -n "$XDG_RUNTIME_DIR" ] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"
 mark="@@ld-$1"
 identity() { { cat /etc/machine-id 2>/dev/null || uname -n; } | sha256sum | cut -c1-32; }
 "#;
+
+/// A `PATH` chosen for this machine replaces the usual additions.
+fn prelude(exact_path: bool) -> String {
+    let path = if exact_path {
+        "export LC_ALL=C\n"
+    } else {
+        PRELUDE
+    };
+    [path, PRELUDE_REST].concat()
+}
 
 /// Before a script that changes something: an address may lead to another machine by now.
 const SAME_MACHINE: &str = r#"IFS= read -r expected
@@ -36,7 +47,6 @@ const END: &str = "\necho \"$mark end\"\n";
 /// Where a script runs.
 #[derive(Debug, Clone, Copy)]
 pub enum Host<'a> {
-    #[allow(dead_code)] // `local_services` is its first user.
     Here,
     Remote(&'a Remote),
 }
@@ -193,18 +203,26 @@ impl Runtime {
         input: &[&str],
         timeout: Duration,
     ) -> AppResult<Sections> {
-        let text = [PRELUDE, BEGIN, script, END].concat();
         let never = AtomicBool::new(false);
+        let path = self.remotes.local_path();
         let answer = match host {
-            Host::Here => here(&text, &encode(input)?, timeout, &never)?,
-            Host::Remote(remote) => self.remotes.run(
-                Some(remote.id),
-                &remote.target,
-                &text,
-                &encode(input)?,
-                timeout,
-                &never,
-            )?,
+            Host::Here => {
+                let head = prelude(path.is_some());
+                let text = [head.as_str(), BEGIN, script, END].concat();
+                here(path.as_deref(), &text, &encode(input)?, timeout, &never)?
+            }
+            Host::Remote(remote) => {
+                let head = prelude(false);
+                let text = [head.as_str(), BEGIN, script, END].concat();
+                self.remotes.run(
+                    Some(remote.id),
+                    &remote.target,
+                    &text,
+                    &encode(input)?,
+                    timeout,
+                    &never,
+                )?
+            }
         };
         match (answer, host) {
             (Answer::Complete(sections), _) => Ok(sections),
@@ -226,12 +244,15 @@ impl Runtime {
         cancelled: &AtomicBool,
     ) -> AppResult<Answer> {
         let Host::Remote(remote) = host else {
-            let text = [PRELUDE, BEGIN, script, END].concat();
-            return here(&text, &encode(input)?, timeout, cancelled);
+            let path = self.remotes.local_path();
+            let head = prelude(path.is_some());
+            let text = [head.as_str(), BEGIN, script, END].concat();
+            return here(path.as_deref(), &text, &encode(input)?, timeout, cancelled);
         };
         let identity = self.known_identity(remote.id)?;
         let input = [&[identity.as_str()], input].concat();
-        let text = [PRELUDE, SAME_MACHINE, BEGIN, script, END].concat();
+        let head = prelude(false);
+        let text = [head.as_str(), SAME_MACHINE, BEGIN, script, END].concat();
         let answer = self.remotes.run(
             Some(remote.id),
             &remote.target,
@@ -267,7 +288,8 @@ if [ "$(identity)" != "$expected" ]; then echo "Another machine answers at this 
 "#;
         let identity = self.known_identity(remote.id)?;
         let (read, run) = script.split_once("\n---\n").unwrap_or(("", script));
-        let text = [PRELUDE, REFUSE, read, "\n", KEEP_INPUT, run, HOLD].concat();
+        let head = prelude(false);
+        let text = [head.as_str(), REFUSE, read, "\n", KEEP_INPUT, run, HOLD].concat();
         Ok(ToolCommand {
             program: self.remotes.ssh()?,
             args: ssh::arguments(&remote.target, Via::Own, &shell_command(&text, &new_mark())),
@@ -294,6 +316,7 @@ if [ "$(identity)" != "$expected" ]; then echo "Another machine answers at this 
 }
 
 fn here(
+    path: Option<&OsStr>,
     script: &str,
     input: &[u8],
     timeout: Duration,
@@ -307,7 +330,7 @@ fn here(
         (&mark).into(),
     ];
     let sh = Path::new("/bin/sh");
-    match platform::tool_output_with_input(sh, &args, input, timeout, cancelled) {
+    match platform::tool_output_with_input_in(sh, &args, path, input, timeout, cancelled) {
         Ok(output) => Ok(answer(&output, &mark).unwrap_or(Answer::Lost(Sections::default()))),
         Err(AppError::ToolUnavailable(_)) => Ok(Answer::Lost(Sections::default())),
         Err(err) => Err(err),
@@ -316,7 +339,8 @@ fn here(
 
 /// The reading script for a server that isn't a remote yet.
 pub(super) fn read_only(script: &str) -> String {
-    [PRELUDE, BEGIN, script, END].concat()
+    let head = prelude(false);
+    [head.as_str(), BEGIN, script, END].concat()
 }
 
 #[cfg(test)]
@@ -488,7 +512,7 @@ exec sh -c "$last"
     fn the_real_probe_ends_and_can_be_read() {
         let script = read_only(super::super::PROBE);
         let never = AtomicBool::new(false);
-        let answer = here(&script, b"", Duration::from_secs(20), &never).unwrap();
+        let answer = here(None, &script, b"", Duration::from_secs(20), &never).unwrap();
         let Answer::Complete(sections) = answer else {
             panic!("lost");
         };

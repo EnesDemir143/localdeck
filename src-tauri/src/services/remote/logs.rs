@@ -481,9 +481,33 @@ impl Runtime {
         let known = lock(&self.remotes.visit(id).state).snapshot.clone();
         let parts = match known {
             Some(snapshot) => parts(&snapshot, target)?,
-            None => parts(&self.refresh_remote(id)?, target)?,
+            None => {
+                let snapshot = self.refresh_remote(id)?;
+                self.allow_on_remote(actor, id, Permission::ReadLogs)?;
+                parts(&snapshot, target)?
+            }
         };
         self.service_log(Host::Remote(&remote), parts, lines)
+    }
+
+    /// The end of what a unit of this machine said.
+    pub(crate) fn log_of_unit_here(
+        &self,
+        unit: &ServiceUnit,
+        lines: usize,
+    ) -> AppResult<ServiceLog> {
+        let part = unit_part(unit);
+        self.service_log(Host::Here, vec![(String::new(), part)], lines)
+    }
+
+    /// The end of what a container of this machine said.
+    pub(crate) fn log_of_container_here(
+        &self,
+        container: &ContainerInfo,
+        lines: usize,
+    ) -> AppResult<ServiceLog> {
+        let part = container_part(container);
+        self.service_log(Host::Here, vec![(String::new(), part)], lines)
     }
 
     fn service_log(&self, host: Host, parts: Vec<Named>, lines: usize) -> AppResult<ServiceLog> {

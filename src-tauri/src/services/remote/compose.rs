@@ -724,8 +724,8 @@ impl<'a> Scene<'a> {
         project
     }
 
-    /// Those worth showing by themselves: of a project, set up by someone, or holding a port.
-    fn shown_units(&self) -> Vec<ServiceUnit> {
+    /// The units of a project, set up by someone, or holding a port.
+    fn serving(&self) -> HashSet<&str> {
         let mut serving: HashSet<&str> = HashSet::new();
         for socket in self.facts.sockets.iter().flatten() {
             let of_owner =
@@ -733,6 +733,12 @@ impl<'a> Scene<'a> {
             serving.extend(socket.owners.iter().filter_map(of_owner));
             serving.extend(socket.home.unit.as_deref());
         }
+        serving
+    }
+
+    /// Those worth showing by themselves: of a project, set up by someone, or holding a port.
+    fn shown_units(&self) -> Vec<ServiceUnit> {
+        let serving = self.serving();
         let home = &self.facts.account.home;
         let mut units: Vec<ServiceUnit> = self
             .facts
@@ -750,6 +756,33 @@ impl<'a> Scene<'a> {
         units.sort_by(|a, b| a.id.cmp(&b.id));
         units
     }
+}
+
+/// The units and containers of this machine, with their controls. No projects are remembered here.
+pub(super) fn local(facts: &Facts, usage: &Usage) -> (Vec<ServiceUnit>, Vec<ContainerInfo>) {
+    let groups = groups(facts, &[]);
+    let scene = Scene::new(facts, usage, &groups);
+    let serving = scene.serving();
+    let home = &facts.account.home;
+    let mut units: Vec<ServiceUnit> = facts
+        .units
+        .iter()
+        .zip(&scene.units)
+        .filter(|(unit, shown)| {
+            unit.is_set_up_by_hand(home)
+                || (serving.contains(shown.id.as_str()) && !ENGINES.contains(&unit.name.as_str()))
+        })
+        .map(|(_, shown)| ServiceUnit {
+            project_id: None,
+            ..shown.clone()
+        })
+        .collect();
+    units.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut containers: Vec<ContainerInfo> = (0..facts.containers.len())
+        .map(|index| scene.container(index))
+        .collect();
+    containers.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
+    (units, containers)
 }
 
 /// `known` are the projects that were seen on this remote before.

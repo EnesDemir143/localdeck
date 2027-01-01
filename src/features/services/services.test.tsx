@@ -1,10 +1,22 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { backend } from "@/test/backend";
-import { makeLocalServices, makeScanner, makeServiceUnit, makeSnapshot } from "@/test/fixtures";
+import {
+  makeAvailability,
+  makeCapabilities,
+  makeLocalServices,
+  makeScanner,
+  makeServiceUnit,
+  makeSnapshot,
+} from "@/test/fixtures";
 import { heading, location, nav, renderApp, rows, useRemoteApp } from "@/test/remote-app";
 
 useRemoteApp();
+
+afterEach(() => {
+  jest.useRealTimers();
+  Reflect.deleteProperty(document, "visibilityState");
+});
 
 const on = (platform: "linux" | "macos") =>
   backend.reply("get_snapshot", makeSnapshot({ scanner: makeScanner({ platform }) }));
@@ -53,6 +65,63 @@ describe("services of this machine", () => {
     await user.click(screen.getByRole("button", { name: "Log of db" }));
     expect(await screen.findByText("Nothing logged yet")).toBeInTheDocument();
     expect(backend.callsTo("read_local_service_log")).toEqual([{ target: { kind: "container", id: "podman:3f2a" } }]);
+  });
+
+  test("shows an empty state and what is limited without systemd or engines", async () => {
+    const none = makeAvailability({ available: false, reason: "This machine doesn't use systemd." });
+    backend.reply(
+      "get_local_services",
+      makeLocalServices({
+        capabilities: makeCapabilities({
+          userUnits: none,
+          systemUnits: none,
+          journal: makeAvailability({ available: false, reason: "This machine has no systemd journal." }),
+          docker: makeAvailability({ available: false, reason: "Docker isn't installed." }),
+          podman: makeAvailability({ available: false, reason: "Podman isn't installed." }),
+          startCommands: none,
+        }),
+        units: [],
+        containers: [],
+      }),
+    );
+    renderApp("/services");
+    await heading("Services");
+    expect(await screen.findByText("No services found")).toBeInTheDocument();
+    expect(screen.getAllByText(/This machine doesn't use systemd/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Docker isn't installed/)).toBeInTheDocument();
+    expect(screen.getByText(/Podman isn't installed/)).toBeInTheDocument();
+  });
+
+  test("reads only while the page can be seen", async () => {
+    jest.useFakeTimers();
+    const pass = async (ms = 0) => {
+      await act(async () => {
+        jest.advanceTimersByTime(ms);
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+      });
+    };
+    const show = (state: DocumentVisibilityState) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    renderApp("/services");
+    await pass();
+    await pass();
+    expect(backend.callsTo("get_local_services")).toHaveLength(1);
+    await pass(10_000);
+    expect(backend.callsTo("get_local_services")).toHaveLength(2);
+
+    show("hidden");
+    await pass(60_000);
+    expect(backend.callsTo("get_local_services")).toHaveLength(2);
+    show("visible");
+    await pass();
+    await pass();
+    expect(backend.callsTo("get_local_services")).toHaveLength(3);
+    await pass(9_000);
+    expect(backend.callsTo("get_local_services")).toHaveLength(3);
+    await pass(1_000);
+    expect(backend.callsTo("get_local_services")).toHaveLength(4);
   });
 
   test("a failed refresh keeps the list, and a first failure offers to try again", async () => {

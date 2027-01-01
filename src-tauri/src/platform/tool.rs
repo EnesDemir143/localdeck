@@ -1,6 +1,7 @@
 //! Running the user's own command-line tools (`cloudflared`, `tailscale`) and reading their output.
 
-use std::ffi::OsString;
+use std::env;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -40,7 +41,7 @@ fn bundled_program(os: Os, name: &str) -> Option<PathBuf> {
 /// Starts a tool that keeps running, with its output piped. The caller reads both pipes and waits
 /// for the child. It gets its own process group, so a signal to LocalDeck's doesn't reach it.
 pub fn spawn_tool(program: &Path, args: &[OsString], env: &[(&str, &str)]) -> AppResult<Child> {
-    spawn(program, args, env, Stdio::null())
+    spawn(program, args, env, Stdio::null(), None)
 }
 
 /// Like [`spawn_tool`], with an open input that gets `input` first. It closes when the child is
@@ -52,7 +53,7 @@ pub fn spawn_tool_with_input(
     env: &[(&str, &str)],
     input: &[u8],
 ) -> AppResult<Child> {
-    let mut child = spawn(program, args, env, Stdio::piped())?;
+    let mut child = spawn(program, args, env, Stdio::piped(), None)?;
     if let Some(pipe) = &mut child.stdin {
         // One that has ended already says why on its other outputs.
         let _ = pipe.write_all(input);
@@ -65,11 +66,14 @@ fn spawn(
     args: &[OsString],
     env: &[(&str, &str)],
     stdin: Stdio,
+    path: Option<&OsStr>,
 ) -> AppResult<Child> {
-    Command::new(program)
-        .args(args)
-        .envs(env.iter().copied())
-        .env("PATH", user_path())
+    let mut command = Command::new(program);
+    command.args(args).envs(env.iter().copied());
+    // A tool of the system must not load or run what LocalDeck's own AppImage brought with it.
+    clean_appimage(&mut command);
+    command
+        .env("PATH", path.map_or_else(tool_path, OsStr::to_os_string))
         // Belongs to no project.
         .current_dir("/")
         .stdin(stdin)
@@ -81,6 +85,52 @@ fn spawn(
             let name = program.file_name().unwrap_or(program.as_os_str());
             AppError::CommandSpawnFailed(format!("`{}`: {err}", name.to_string_lossy()))
         })
+}
+
+/// An AppImage brings its own libraries and programs with it. `APPDIR` marks a process that was
+/// started from one. A tool of the system must not take them for its own.
+pub(super) fn clean_appimage(command: &mut Command) {
+    let Some(appdir) = env::var_os("APPDIR") else {
+        return;
+    };
+    let appdir = PathBuf::from(appdir);
+    for (key, value) in env::vars_os() {
+        let own = matches!(key.to_str(), Some("APPIMAGE" | "APPDIR" | "OWD" | "ARGV0"));
+        if own || mentions(&value, &appdir) {
+            command.env_remove(&key);
+        }
+    }
+    for key in ["PATH", "XDG_DATA_DIRS", "XDG_CONFIG_DIRS"] {
+        if let Some(value) = env::var_os(key) {
+            command.env(key, without(&value, &appdir));
+        }
+    }
+}
+
+/// Whether `value` names `folder`, as one path or one of several.
+fn mentions(value: &OsStr, folder: &Path) -> bool {
+    let folder = folder.as_os_str().as_encoded_bytes();
+    !folder.is_empty()
+        && value
+            .as_encoded_bytes()
+            .windows(folder.len())
+            .any(|part| part == folder)
+}
+
+/// The user's `PATH`, without the folders of an AppImage.
+fn tool_path() -> OsString {
+    let path = user_path();
+    match env::var_os("APPDIR") {
+        Some(appdir) => without(path, Path::new(&appdir)),
+        None => path.to_os_string(),
+    }
+}
+
+fn without(path: &OsStr, folder: &Path) -> OsString {
+    let kept: Vec<PathBuf> = env::split_paths(path)
+        .filter(|entry| !entry.starts_with(folder))
+        .collect();
+    env::join_paths(kept).unwrap_or_default()
 }
 
 /// Signals a tool started with [`spawn_tool`] and everything it started: an installed `tailscale`
@@ -130,7 +180,19 @@ pub fn tool_output_with_input(
     timeout: Duration,
     cancelled: &AtomicBool,
 ) -> AppResult<ToolOutput> {
-    let mut child = spawn(program, args, &[], Stdio::piped())?;
+    tool_output_with_input_in(program, args, None, input, timeout, cancelled)
+}
+
+/// Like [`tool_output_with_input`], with `PATH` replaced by `path` when one is given.
+pub fn tool_output_with_input_in(
+    program: &Path,
+    args: &[OsString],
+    path: Option<&OsStr>,
+    input: &[u8],
+    timeout: Duration,
+    cancelled: &AtomicBool,
+) -> AppResult<ToolOutput> {
+    let mut child = spawn(program, args, &[], Stdio::piped(), path)?;
     if let Some(mut pipe) = child.stdin.take() {
         let input = input.to_vec();
         // A tool that doesn't read would block this thread and not the caller.
@@ -288,5 +350,27 @@ mod tests {
         let err = sh("exec sleep 30", Duration::from_millis(200)).unwrap_err();
         assert!(matches!(err, AppError::ToolUnavailable(_)), "{err:?}");
         assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn folders_of_an_appimage_are_left_out_of_paths() {
+        let mount = Path::new("/tmp/.mount_LocalDeckAb12");
+        let path = OsStr::new(
+            "/tmp/.mount_LocalDeckAb12/usr/bin:/usr/bin:/tmp/.mount_LocalDeckAb12/bin:/bin",
+        );
+        assert_eq!(without(path, mount), OsString::from("/usr/bin:/bin"));
+        assert_eq!(
+            without(OsStr::new("/usr/bin"), mount),
+            OsString::from("/usr/bin")
+        );
+        assert!(mentions(
+            OsStr::new("/usr/lib:/tmp/.mount_LocalDeckAb12/usr/lib"),
+            mount
+        ));
+        assert!(!mentions(OsStr::new("/usr/lib:/opt/lib"), mount));
+        assert!(!mentions(
+            OsStr::new("/tmp/.mount_LocalDeckAb12"),
+            Path::new("")
+        ));
     }
 }

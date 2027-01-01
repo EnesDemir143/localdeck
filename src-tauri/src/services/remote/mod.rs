@@ -29,15 +29,17 @@ mod usage;
 
 pub use access::{Actor, Permission};
 pub use actions::Waits;
+pub(crate) use actions::{allowed, control, Job, Part, Turn};
 pub use activity::NewRemoteActivity;
 pub(crate) use script::{Answer, Host, Sections};
 
 use super::runtime::{lock, unix_ms, Runtime};
 use crate::error::{AppError, AppResult};
-use crate::models::{Remote, RemoteCandidate, RemoteId, RemoteSnapshot};
+use crate::models::{LocalServices, Remote, RemoteCandidate, RemoteId, RemoteSnapshot};
 use crate::platform;
 use ssh::{checked_target, Failure};
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Condvar, Mutex};
@@ -50,13 +52,17 @@ pub struct SshPaths {
     pub config: Option<PathBuf>,
 }
 
-const PROBE: &str = include_str!("probe.sh");
+const PROBE: &str = concat!(include_str!("probe_shared.sh"), include_str!("probe.sh"));
 const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
 
 #[derive(Default)]
 pub(super) struct Remotes {
     paths: Mutex<Option<SshPaths>>,
+    /// `PATH` for scripts that run on this machine. `None` uses the user's own. Set in tests.
+    local_path: Mutex<Option<OsString>>,
     visits: Mutex<HashMap<RemoteId, Arc<Visit>>>,
+    /// How busy this machine was between two looks, only in memory.
+    samples_here: Mutex<usage::Samples>,
     connections: connection::Connections,
     actions: actions::Actions,
 }
@@ -140,6 +146,10 @@ impl Remotes {
         lock(&self.visits).entry(id).or_default().clone()
     }
 
+    fn local_path(&self) -> Option<OsString> {
+        lock(&self.local_path).clone()
+    }
+
     /// Over the shared connection if `id` names a remote.
     /// `folders` are asked about.
     fn read(
@@ -165,6 +175,37 @@ impl Runtime {
     /// Use these instead of the user's own (tests).
     pub fn set_ssh_paths(&self, paths: SshPaths) {
         *lock(&self.remotes.paths) = Some(paths);
+    }
+
+    /// Use this `PATH` for scripts that run on this machine instead of the user's (tests).
+    pub fn set_local_script_path(&self, path: impl Into<OsString>) {
+        *lock(&self.remotes.local_path) = Some(path.into());
+    }
+
+    /// What the shared probe sections say about this machine, as `local_services` shows it.
+    pub(super) fn local_look(&self, script: &'static str) -> AppResult<LocalServices> {
+        let sections = self.ask_host(Host::Here, script, &[], PROBE_TIMEOUT)?;
+        let facts = probe::parse(&sections).map_err(|failure| {
+            if failure.message.contains("Linux") {
+                super::local_services::only_linux()
+            } else {
+                AppError::ToolUnavailable(failure.message)
+            }
+        })?;
+        let usage = lock(&self.remotes.samples_here).add(&facts);
+        let (units, containers) = compose::local(&facts, &usage);
+        let notes = facts
+            .notes
+            .into_iter()
+            .map(|note| note.replace("The server needs", "This computer needs"))
+            .collect();
+        Ok(LocalServices {
+            checked_at: unix_ms(),
+            capabilities: facts.capabilities,
+            units,
+            containers,
+            notes,
+        })
     }
 
     /// In the user's order.

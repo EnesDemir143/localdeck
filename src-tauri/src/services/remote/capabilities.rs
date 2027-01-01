@@ -49,7 +49,7 @@ pub struct Capabilities {
 
 pub fn parse(sections: &Sections, account: &Account) -> Capabilities {
     let exit = |name: &str| sections.first(name);
-    let no_systemd = || Availability::no("This server doesn't use systemd.");
+    let no_systemd = || Availability::no("This machine doesn't use systemd.");
 
     let (mut user_units, mut system_units, mut start_commands) =
         (no_systemd(), no_systemd(), no_systemd());
@@ -79,7 +79,7 @@ pub fn parse(sections: &Sections, account: &Account) -> Capabilities {
     let readable = |what: &str| sections.lines("journal").iter().any(|line| line == what);
     let join = || account.as_root(&format!("usermod -aG systemd-journal {}", account.name));
     let journal = if !sections.has("journal") {
-        Availability::no("This server has no systemd journal.")
+        Availability::no("This machine has no systemd journal.")
     } else if readable("user") || readable("system") {
         Availability::yes()
     } else {

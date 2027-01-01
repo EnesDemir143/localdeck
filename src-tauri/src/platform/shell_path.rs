@@ -137,6 +137,7 @@ fn login_shell_path() -> Option<OsString> {
 /// Kills the whole session if it does not finish within `timeout`.
 fn probe_path(program: &OsStr, args: &[&OsStr], timeout: Duration) -> Option<OsString> {
     let mut command = Command::new(program);
+    super::tool::clean_appimage(&mut command);
     command
         .args(args)
         .stdin(Stdio::null())

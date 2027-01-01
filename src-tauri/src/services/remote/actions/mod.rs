@@ -31,18 +31,23 @@ use crate::services::free_port::first_free;
 use crate::services::managed::checked_profiles;
 use crate::services::runtime::{lock, unix_ms, Runtime};
 use files::Commands;
-use parts::Part;
 use start::{foreign_parts, plan, unit_names, Plan};
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
-use turns::{Turn, Turns};
-use wait::{done, Job};
+use turns::Turns;
+use wait::done;
+
+pub(crate) use parts::Part;
+pub(crate) use turns::Turn;
+pub(crate) use wait::Job;
 
 const PORTS_TIMEOUT: Duration = Duration::from_secs(10);
 /// How often another port is looked for when somebody has just taken the one found.
 const PORT_ATTEMPTS: usize = 3;
+/// The id local actions are kept under, apart from any remote's.
+const HERE: RemoteId = 0;
 
 #[derive(Default)]
 pub struct Actions {
@@ -65,7 +70,7 @@ struct Entry<'a> {
     project_id: Option<&'a str>,
 }
 
-fn allowed(availability: &Availability) -> AppResult<()> {
+pub(crate) fn allowed(availability: &Availability) -> AppResult<()> {
     if availability.available {
         return Ok(());
     }
@@ -75,7 +80,7 @@ fn allowed(availability: &Availability) -> AppResult<()> {
     })))
 }
 
-fn control(controls: &Controls, action: ControlAction) -> &Availability {
+pub(crate) fn control(controls: &Controls, action: ControlAction) -> &Availability {
     match action {
         ControlAction::Start => &controls.start,
         ControlAction::Stop => &controls.stop,
@@ -189,6 +194,21 @@ impl Runtime {
     pub fn cancel_remote_action(&self, id: RemoteId, target: &ControlTarget) -> AppResult<()> {
         self.remotes.actions.turns.cancel(id, target);
         Ok(())
+    }
+
+    /// Alone on `target` among the actions on this machine, and apart from a remote's.
+    pub(crate) fn begin_here_action(&self, target: &ControlTarget) -> AppResult<Turn<'_>> {
+        self.remotes.actions.turns.begin(HERE, target)
+    }
+
+    /// Stops waiting for a local action on `target`.
+    pub(crate) fn cancel_here_action(&self, target: &ControlTarget) {
+        self.remotes.actions.turns.cancel(HERE, target);
+    }
+
+    /// How long local actions wait for something to happen.
+    pub(crate) fn here_waits(&self) -> Waits {
+        *lock(&self.remotes.actions.waits)
     }
 
     /// Runs `act` if `actor` may, with what the server looks like now, and alone on `target`.

@@ -187,7 +187,11 @@ impl Runtime {
         match self.act_on_host(job.host, LOOK, &input, LOOK_TIMEOUT, job.cancelled)? {
             Answer::Complete(sections) => Looks::parse(&sections, parts),
             Answer::Lost(_) => Err(AppError::ToolUnavailable(
-                "The server did not answer in time.".into(),
+                match job.host {
+                    Host::Here => "This machine did not answer in time.",
+                    Host::Remote(_) => "The server did not answer in time.",
+                }
+                .into(),
             )),
         }
     }
@@ -306,7 +310,7 @@ fn refusal(sections: &Sections) -> Option<String> {
     let mut said = sections.lines("said").iter().map(|line| clean(line));
     let said = said.rfind(|line| !line.is_empty());
     Some(said.map_or_else(
-        || "The server refused this without a reason.".into(),
+        || "It refused this without a reason.".into(),
         |said| redact(&said),
     ))
 }
@@ -319,9 +323,7 @@ fn still_waiting(wanted: &Wanted, looks: Option<&Looks>, waits: &Waits) -> Strin
             ControlAction::Start => "is running",
             ControlAction::Restart => "was restarted",
         };
-        return format!(
-            "The connection to the server was lost, so nobody knows whether {name} {question}."
-        );
+        return format!("The connection was lost, so nobody knows whether {name} {question}.");
     };
     let mut all = wanted
         .parts
