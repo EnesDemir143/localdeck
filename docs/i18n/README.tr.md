@@ -45,6 +45,8 @@
 
 Bir geliştirme sunucusu başlat, LocalDeck onu bulsun. Birbirine ait süreçleri ve portları tek bir proje altında toplar, ne kadar kaynak harcadıklarını gösterir ve proje durduktan sonra da onu hatırlar. Doğru terminal sekmesini aramadan projeyi açabilir, başlatabilir, yeniden başlatabilir ya da durdurabilirsin.
 
+Birine göstermen mi gerekiyor? Porta bir bağlantı ver: yalnızca kendi Tailscale ağına açık ya da Cloudflare üzerinden herkese açık. Açık olan bütün tünelleri tek yerde görürsün.
+
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="../images/how-it-works-dark.svg"><img src="../images/how-it-works-light.svg" width="840" alt="Birbirinden kopuk yedi süreç, web, API ve worker bileşenleri olan tek bir projeye dönüşüyor; PostgreSQL sahipsiz kalıyor"></picture>
 </p>

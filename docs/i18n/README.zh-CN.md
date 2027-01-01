@@ -45,6 +45,8 @@
 
 启动一个开发服务器，LocalDeck 就会找到它。它把属于同一项目的进程和端口归到一起，显示资源占用，并在项目停止后继续记住它。你可以直接打开、启动、重启或停止项目，不用再去找对应的终端标签页。
 
+想给别人看？为端口生成一个链接：仅限你的 Tailscale 网络访问，或通过 Cloudflare 公开，并在一处查看所有打开的隧道。
+
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="../images/how-it-works-dark.svg"><img src="../images/how-it-works-light.svg" width="840" alt="七个看似无关的进程变成一个包含 Web、API 和 Worker 组件的项目，PostgreSQL 则保持未归属"></picture>
 </p>

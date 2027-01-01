@@ -45,6 +45,8 @@
 
 開発サーバーを起動すると、LocalDeck が見つけます。関連するプロセスとポートを 1 つのプロジェクトにまとめ、使っているリソースを表示し、停止したあともプロジェクトを覚えておきます。目的のターミナルタブを探さなくても、開く、起動する、再起動する、停止するといった操作ができます。
 
+誰かに見せたいときは、ポートにリンクを付けられます。自分の Tailscale ネットワーク内だけの非公開リンクか、Cloudflare 経由の公開リンクです。開いているトンネルは一か所で確認できます。
+
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="../images/how-it-works-dark.svg"><img src="../images/how-it-works-light.svg" width="840" alt="関係のわからない 7 つのプロセスが、Web、API、Worker のコンポーネントを持つ 1 つのプロジェクトになり、PostgreSQL は未割り当てのまま残る"></picture>
 </p>

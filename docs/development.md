@@ -110,7 +110,7 @@ Releases are for macOS only. Linux users build from source, so the tests must ke
 
 1. Set the version in `src-tauri/tauri.conf.json`, `package.json` and `src-tauri/Cargo.toml`, and describe it in `CHANGELOG.md`.
 2. Start the **Release** workflow by hand on `master`. It runs the tests and builds the disk image without releasing.
-3. Push the tag, for example `v0.2.0`. The workflow creates a draft release with the disk image and `SHA256SUMS.txt`.
+3. Push the tag, for example `v0.2.0`. The workflow creates a draft release with the disk image and `SHA256SUMS.txt`. If the push doesn't start it, as happened with `v0.2.0` in this fork, start it by hand on the tag.
 4. Read the draft and publish it.
 
 The app has an ad-hoc signature and is not notarized. `LICENSE` and `THIRD_PARTY_NOTICES.md` are shipped in its `Contents/Resources` folder.

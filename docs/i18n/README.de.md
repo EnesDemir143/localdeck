@@ -45,6 +45,8 @@
 
 Starte einen Dev-Server, und LocalDeck findet ihn. Es fasst zusammengehörige Prozesse und Ports zu einem Projekt zusammen, zeigt ihren Verbrauch und merkt sich das Projekt auch nach dem Stoppen. Du kannst es öffnen, starten, neu starten oder stoppen, ohne den richtigen Terminal-Tab zu suchen.
 
+Willst du es jemandem zeigen? Gib einem Port einen Link, privat in deinem Tailscale-Netz oder öffentlich über Cloudflare, und sieh alle offenen Tunnel an einem Ort.
+
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="../images/how-it-works-dark.svg"><img src="../images/how-it-works-light.svg" width="840" alt="Aus sieben einzelnen Prozessen wird ein Projekt mit Web-, API- und Worker-Komponente, PostgreSQL bleibt ohne Zuordnung"></picture>
 </p>

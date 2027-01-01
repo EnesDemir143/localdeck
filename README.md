@@ -45,6 +45,8 @@
 
 Start a dev server and LocalDeck finds it. It puts the processes and ports that belong together under one project, shows what they cost, and remembers the project after it stops. You can open, start, restart or stop it without looking for the right terminal tab.
 
+Need to show it to someone? Give a port a link, private on your Tailscale network or public through Cloudflare, and see every open tunnel in one place.
+
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg"><img src="docs/images/how-it-works-light.svg" width="840" alt="Seven unrelated processes become one project with a web, an API and a worker component, while PostgreSQL stays unassigned"></picture>
 </p>

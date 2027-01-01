@@ -45,6 +45,8 @@
 
 개발 서버를 시작하면 LocalDeck이 찾아냅니다. 함께 움직이는 프로세스와 포트를 프로젝트 하나로 묶고, 사용 중인 자원을 보여 주며, 중지된 뒤에도 프로젝트를 기억합니다. 알맞은 터미널 탭을 찾지 않아도 프로젝트를 열고, 시작하고, 다시 시작하고, 중지할 수 있습니다.
 
+다른 사람에게 보여 줘야 하나요? 포트에 링크를 만드세요. 내 Tailscale 네트워크에서만 열리는 비공개 링크나 Cloudflare를 통한 공개 링크를 쓸 수 있고, 열린 터널은 한곳에서 볼 수 있습니다.
+
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="../images/how-it-works-dark.svg"><img src="../images/how-it-works-light.svg" width="840" alt="서로 관련 없어 보이는 프로세스 일곱 개가 웹, API, 워커 구성 요소를 가진 프로젝트 하나로 묶이고, PostgreSQL은 미지정으로 남음"></picture>
 </p>

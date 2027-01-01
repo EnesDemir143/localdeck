@@ -45,6 +45,8 @@
 
 Inicia un servidor de desarrollo y LocalDeck lo encuentra. Reúne en un solo proyecto los procesos y puertos que van juntos, muestra lo que consumen y recuerda el proyecto cuando se detiene. Puedes abrirlo, iniciarlo, reiniciarlo o detenerlo sin buscar la pestaña correcta del terminal.
 
+¿Quieres enseñárselo a alguien? Dale a un puerto un enlace, privado en tu red de Tailscale o público a través de Cloudflare, y ve todos los túneles abiertos en un solo sitio.
+
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="../images/how-it-works-dark.svg"><img src="../images/how-it-works-light.svg" width="840" alt="Siete procesos sin relación aparente se convierten en un proyecto con componentes web, API y worker, mientras PostgreSQL queda sin asignar"></picture>
 </p>
