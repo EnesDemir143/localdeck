@@ -2,7 +2,9 @@
 
 use std::env;
 use std::ffi::{OsStr, OsString};
+use std::fs::File;
 use std::io::{self, Read, Write};
+use std::os::fd::AsFd;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -46,7 +48,8 @@ pub fn spawn_tool(program: &Path, args: &[OsString], env: &[(&str, &str)]) -> Ap
 
 /// Like [`spawn_tool`], with an open input that gets `input` first. It closes when the child is
 /// dropped or LocalDeck ends, however that happens, so what runs at the other end of an SSH
-/// connection can tell.
+/// connection can tell. The input is written on a thread of its own, so a tool that doesn't read
+/// it cannot hold up the caller.
 pub fn spawn_tool_with_input(
     program: &Path,
     args: &[OsString],
@@ -54,10 +57,33 @@ pub fn spawn_tool_with_input(
     input: &[u8],
 ) -> AppResult<Child> {
     let mut child = spawn(program, args, env, Stdio::piped(), None)?;
-    if let Some(pipe) = &mut child.stdin {
-        // One that has ended already says why on its other outputs.
-        let _ = pipe.write_all(input);
+    if input.is_empty() {
+        return Ok(child);
     }
+    let writer = match child
+        .stdin
+        .as_ref()
+        .map(|pipe| pipe.as_fd().try_clone_to_owned())
+    {
+        Some(Ok(fd)) => File::from(fd),
+        Some(Err(err)) => {
+            signal_tool(child.id(), Signal::Kill);
+            let _ = child.wait();
+            let name = program.file_name().unwrap_or(program.as_os_str());
+            return Err(AppError::CommandSpawnFailed(format!(
+                "`{}`: could not send its input: {err}",
+                name.to_string_lossy()
+            )));
+        }
+        None => return Ok(child),
+    };
+    let input = input.to_vec();
+    // The original pipe stays in `child.stdin`, so SSH still sees an open input until the child
+    // ends or is dropped.
+    thread::spawn(move || {
+        let mut writer = writer;
+        let _ = writer.write_all(&input);
+    });
     Ok(child)
 }
 
@@ -324,6 +350,22 @@ mod tests {
         pipe.read_to_string(&mut rest).unwrap();
         assert_eq!(rest, "end\n");
         child.wait().unwrap();
+    }
+
+    #[test]
+    fn input_that_the_tool_does_not_read_yet_does_not_hold_up_returning() {
+        let input = vec![b'x'; 1 << 20];
+        let args: [OsString; 2] = ["-c".into(), "sleep 1; head -c 1048576 >/dev/null".into()];
+        let started = Instant::now();
+        let mut child = spawn_tool_with_input(Path::new("/bin/sh"), &args, &[], &input).unwrap();
+        assert!(
+            started.elapsed() < Duration::from_millis(500),
+            "returning waited for the input"
+        );
+        assert!(child.stdin.is_some(), "the input stays open");
+        signal_tool(child.id(), Signal::Kill);
+        await_exit(&child);
+        assert_eq!(child.wait().unwrap().code(), None);
     }
 
     #[test]

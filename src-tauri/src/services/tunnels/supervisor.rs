@@ -339,6 +339,37 @@ mod tests {
     }
 
     #[test]
+    fn input_the_tool_does_not_read_yet_does_not_hold_up_starting_or_quitting() {
+        let tunnels = Arc::new(Tunnels::new(ScanTrigger::default()));
+        let mut state = lock(&tunnels.state);
+        let serial = state.next_serial();
+        let provider = TunnelProvider::CloudflareQuick;
+        state
+            .add(Run::new(serial, "share:1".into(), provider, 1))
+            .unwrap();
+        drop(state);
+
+        let command = ToolCommand {
+            program: "/bin/sh".into(),
+            args: vec!["-c".into(), "sleep 1; head -c 1048576 >/dev/null".into()],
+            env: Vec::new(),
+            input: Some(vec![b'x'; 1 << 20]),
+        };
+        let started = std::time::Instant::now();
+        tunnels.start(serial, &command).unwrap();
+        assert!(
+            started.elapsed() < Duration::from_millis(500),
+            "starting waited for the input"
+        );
+        let started = std::time::Instant::now();
+        tunnels.end_all();
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "quitting waited for the input"
+        );
+    }
+
+    #[test]
     fn a_tool_that_cannot_be_started_leaves_nothing_behind() {
         let tunnels = Arc::new(Tunnels::new(ScanTrigger::default()));
         let run = Run::new(1, "share:1".into(), TunnelProvider::CloudflareQuick, 1);

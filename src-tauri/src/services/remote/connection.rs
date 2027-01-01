@@ -172,13 +172,14 @@ pub fn await_socket(mut child: Child, socket: &Path, target: &str) -> Result<Chi
     // Kept flowing, so that a server that talks a lot doesn't fill the pipe.
     thread::spawn(move || stdout.map(|mut pipe| std::io::copy(&mut pipe, &mut std::io::sink())));
     let stderr = child.stderr.take();
-    let said = thread::spawn(move || {
+    let (send, said) = std::sync::mpsc::channel();
+    thread::spawn(move || {
         let mut text = Vec::new();
         if let Some(mut pipe) = stderr {
             let _ = pipe.by_ref().take(64 * 1024).read_to_end(&mut text);
             let _ = std::io::copy(&mut pipe, &mut std::io::sink());
         }
-        String::from_utf8_lossy(&text).into_owned()
+        let _ = send.send(String::from_utf8_lossy(&text).into_owned());
     });
     let deadline = Instant::now() + OPEN_TIMEOUT;
     loop {
@@ -195,7 +196,10 @@ pub fn await_socket(mut child: Child, socket: &Path, target: &str) -> Result<Chi
             let output = ToolOutput {
                 success: false,
                 stdout: String::new(),
-                stderr: said.join().unwrap_or_default(),
+                // A proxy process can inherit stderr and outlive ssh.
+                stderr: said
+                    .recv_timeout(Duration::from_millis(250))
+                    .unwrap_or_default(),
             };
             return Err(ssh::failure(&output, target));
         }
