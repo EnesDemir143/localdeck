@@ -21,6 +21,8 @@ mod shell_path;
 mod signals;
 #[cfg(unix)]
 mod terminal;
+#[cfg(unix)]
+mod tool;
 #[cfg(not(unix))]
 mod unsupported;
 
@@ -28,6 +30,8 @@ mod unsupported;
 pub use api::*;
 pub use panel::*;
 pub use process_ids::*;
+#[cfg(unix)]
+pub use tool::*;
 #[cfg(not(unix))]
 pub use unsupported::*;
 

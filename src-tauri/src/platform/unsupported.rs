@@ -57,3 +57,35 @@ pub fn user_path() -> &'static OsStr {
         LazyLock::new(|| std::env::var_os("PATH").unwrap_or_default());
     PATH.as_os_str()
 }
+
+pub fn find_program(_name: &str) -> Option<std::path::PathBuf> {
+    None
+}
+
+pub fn spawn_tool(
+    _program: &Path,
+    _args: &[std::ffi::OsString],
+    _env: &[(&str, &str)],
+) -> AppResult<Child> {
+    unsupported()
+}
+
+pub fn signal_tool(_child_pid: u32, _signal: Signal) {}
+
+pub fn await_exit(_child: &Child) {}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolOutput {
+    pub success: bool,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+pub fn tool_output(
+    _program: &Path,
+    _args: &[std::ffi::OsString],
+    _env: &[(&str, &str)],
+    _timeout: std::time::Duration,
+) -> AppResult<ToolOutput> {
+    unsupported()
+}

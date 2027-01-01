@@ -1,0 +1,193 @@
+//! Running the user's own command-line tools (`cloudflared`, `tailscale`) and reading their output.
+
+use std::ffi::OsString;
+use std::io::{self, Read};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use super::command::Os;
+use super::shell_path::{is_executable, resolve_program, user_path};
+use super::Signal;
+use crate::error::{AppError, AppResult};
+
+const POLL: Duration = Duration::from_millis(20);
+/// More than any answer these tools give; the rest is dropped.
+const MAX_OUTPUT: u64 = 4 << 20;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolOutput {
+    pub success: bool,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+/// Where the user's shell would find `name`. May block on first use, like [`user_path`].
+pub fn find_program(name: &str) -> Option<PathBuf> {
+    resolve_program(name, user_path()).or_else(|| bundled_program(Os::current().ok()?, name))
+}
+
+/// Tailscale's Mac app contains the command-line tool but doesn't put it in the `PATH`.
+fn bundled_program(os: Os, name: &str) -> Option<PathBuf> {
+    let program = Path::new("/Applications/Tailscale.app/Contents/MacOS/Tailscale");
+    let found = os == Os::MacOs && name == "tailscale" && is_executable(program);
+    found.then(|| program.to_path_buf())
+}
+
+/// Starts a tool that keeps running, with its output piped. The caller reads both pipes and waits
+/// for the child. It gets its own process group, so a signal to LocalDeck's doesn't reach it.
+pub fn spawn_tool(program: &Path, args: &[OsString], env: &[(&str, &str)]) -> AppResult<Child> {
+    Command::new(program)
+        .args(args)
+        .envs(env.iter().copied())
+        .env("PATH", user_path())
+        // Belongs to no project.
+        .current_dir("/")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .spawn()
+        .map_err(|err| {
+            let name = program.file_name().unwrap_or(program.as_os_str());
+            AppError::CommandSpawnFailed(format!("`{}`: {err}", name.to_string_lossy()))
+        })
+}
+
+/// Signals a tool started with [`spawn_tool`] and everything it started: an installed `tailscale`
+/// is often a script around the real program. The child must not have been waited for yet, so that
+/// its number can't belong to something else. One that has already ended is fine.
+pub fn signal_tool(child_pid: u32, signal: Signal) {
+    let raw = match signal {
+        Signal::Terminate => libc::SIGTERM,
+        Signal::Kill => libc::SIGKILL,
+    };
+    if let Some(group) = libc::pid_t::try_from(child_pid).ok().filter(|pid| *pid > 1) {
+        // SAFETY: `killpg(2)` takes plain integers; `group > 1` is the group made by `spawn_tool`.
+        unsafe { libc::killpg(group, raw) };
+    }
+}
+
+/// Blocks until `child` has ended, and leaves it to be waited for: until then its process id, and
+/// that of its group, stays reserved.
+pub fn await_exit(child: &Child) {
+    // SAFETY: an all-zero `siginfo_t` is valid, and the call only writes to it. The caller's
+    // `Child` keeps the id from being reaped elsewhere.
+    unsafe {
+        let mut info: libc::siginfo_t = std::mem::zeroed();
+        let options = libc::WEXITED | libc::WNOWAIT;
+        while libc::waitid(libc::P_PID, child.id(), &mut info, options) == -1
+            && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted
+        {}
+    }
+}
+
+/// Runs a tool to its end and returns what it printed. Ends it after `timeout`.
+pub fn tool_output(
+    program: &Path,
+    args: &[OsString],
+    env: &[(&str, &str)],
+    timeout: Duration,
+) -> AppResult<ToolOutput> {
+    let mut child = spawn_tool(program, args, env)?;
+    let stdout = collect(child.stdout.take());
+    let stderr = collect(child.stderr.take());
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) if Instant::now() < deadline => thread::sleep(POLL),
+            Ok(None) | Err(_) => break None,
+        }
+    };
+    let Some(status) = status else {
+        let _ = child.kill();
+        let _ = child.wait();
+        let name = program.file_name().unwrap_or(program.as_os_str());
+        return Err(AppError::ToolUnavailable(format!(
+            "`{}` did not answer in time",
+            name.to_string_lossy()
+        )));
+    };
+    Ok(ToolOutput {
+        success: status.success(),
+        stdout: stdout.join().unwrap_or_default(),
+        stderr: stderr.join().unwrap_or_default(),
+    })
+}
+
+/// Reads on a thread of its own, so that a full pipe never blocks the tool.
+fn collect(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<String> {
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(pipe) = pipe {
+            let _ = pipe.take(MAX_OUTPUT).read_to_end(&mut bytes);
+        }
+        String::from_utf8_lossy(&bytes).into_owned()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sh(script: &str, timeout: Duration) -> AppResult<ToolOutput> {
+        tool_output(
+            Path::new("/bin/sh"),
+            &["-c".into(), script.into()],
+            &[("LOCALDECK_TEST", "ü")],
+            timeout,
+        )
+    }
+
+    #[test]
+    fn returns_both_outputs_and_whether_the_tool_succeeded() {
+        let output = sh(
+            "echo \"$LOCALDECK_TEST\"; echo no >&2; exit 3",
+            Duration::from_secs(10),
+        )
+        .unwrap();
+        assert_eq!(
+            output,
+            ToolOutput {
+                success: false,
+                stdout: "ü\n".into(),
+                stderr: "no\n".into()
+            }
+        );
+    }
+
+    #[test]
+    fn output_larger_than_a_pipe_does_not_block() {
+        let output = sh(
+            "head -c 300000 /dev/zero | tr '\\0' x",
+            Duration::from_secs(10),
+        )
+        .unwrap();
+        assert_eq!(output.stdout.len(), 300_000);
+    }
+
+    #[test]
+    fn a_signal_reaches_the_program_behind_a_wrapper_script() {
+        let script = "sleep 30 & echo started; wait";
+        let mut child =
+            spawn_tool(Path::new("/bin/sh"), &["-c".into(), script.into()], &[]).unwrap();
+        let mut pipe = child.stdout.take().unwrap();
+        pipe.read_exact(&mut [0; 8]).unwrap();
+        signal_tool(child.id(), Signal::Terminate);
+        await_exit(&child);
+        // Both had the pipe open, so this only returns once both have ended.
+        pipe.read_to_end(&mut Vec::new()).unwrap();
+        assert_eq!(child.wait().unwrap().code(), None, "ended by the signal");
+    }
+
+    #[test]
+    fn a_tool_that_hangs_is_ended() {
+        let started = Instant::now();
+        let err = sh("exec sleep 30", Duration::from_millis(200)).unwrap_err();
+        assert!(matches!(err, AppError::ToolUnavailable(_)), "{err:?}");
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+}
