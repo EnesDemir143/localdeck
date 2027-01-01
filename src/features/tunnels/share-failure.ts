@@ -3,9 +3,10 @@ import { selectTunnels, useRuntimeStore, type RuntimeState } from "@/stores/runt
 
 /**
  * Follows a share that was just started until it is connected or gone, and reports it when it fails.
+ * `title` says what didn't work.
  * Works on the store and not in a component, so leaving the page doesn't hide the failure.
  */
-export function reportShareFailure(tunnelId: string, port: number, showTunnels: () => void): void {
+export function reportShareFailure(tunnelId: string, title: string, showTunnels: () => void): void {
   let seen = false;
   /** True once there is nothing left to wait for. */
   const settled = (state: RuntimeState): boolean => {
@@ -14,7 +15,7 @@ export function reportShareFailure(tunnelId: string, port: number, showTunnels: 
     if (!tunnel) return seen;
     seen = true;
     if (tunnel.status === "failed") {
-      toast.error(`Couldn't share :${port}`, {
+      toast.error(title, {
         id: tunnelId,
         description: tunnel.error ?? "The tunnel ended unexpectedly.",
         action: { label: "Show tunnels", onClick: showTunnels },

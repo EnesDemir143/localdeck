@@ -1,4 +1,5 @@
-import type { Tunnel, TunnelProvider, TunnelReach, TunnelRoute, TunnelStatus } from "@/types";
+import { thisDevice } from "@/features/remotes/remote-model";
+import type { Platform, Tunnel, TunnelProvider, TunnelReach, TunnelRoute, TunnelStatus } from "@/types";
 
 export const PROVIDER_LABEL: Record<TunnelProvider, string> = {
   cloudflareQuick: "Cloudflare Quick Tunnel",
@@ -17,6 +18,10 @@ export const REACH: Record<TunnelReach, { label: string; className: string }> = 
   thisDevice: { label: "This device only", className: "text-muted-foreground" },
 };
 
+/** `This Mac only` for what stays on this machine, where the platform is known. */
+export const reachLabel = (reach: TunnelReach, platform: Platform): string =>
+  reach === "thisDevice" ? `${thisDevice(platform)} only` : REACH[reach].label;
+
 export const STATUS: Record<TunnelStatus, { label: string; dot: string; className: string }> = {
   connecting: { label: "Connecting…", dot: "bg-partial animate-pulse", className: "text-muted-foreground" },
   active: { label: "Active", dot: "bg-live", className: "text-success" },
@@ -32,6 +37,10 @@ export const STATUS: Record<TunnelStatus, { label: string; dot: string; classNam
 /** Something of it is running, or about to. */
 export const isLive = (tunnel: Tunnel): boolean => tunnel.status !== "stopped" && tunnel.status !== "failed";
 
+/** Belongs on this machine's pages: it runs here, or opens a port here. What runs on a remote is listed there. */
+export const isListedHere = ({ remoteId, provider }: Tunnel): boolean =>
+  remoteId === null || provider === "sshForward";
+
 /** What lists call a tunnel: its own name, or else the port it shares. */
 export function tunnelTitle(tunnel: Tunnel): string {
   if (tunnel.name !== null) return tunnel.name;
@@ -39,6 +48,14 @@ export function tunnelTitle(tunnel: Tunnel): string {
 }
 
 export const stripScheme = (url: string): string => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+
+/** Addresses on the user's own domain that LocalDeck has set up: their tunnel is called like the address. */
+export const ownAddresses = (tunnels: readonly Tunnel[]): string[] =>
+  tunnels.flatMap(({ provider, remoteId, name, routes }) =>
+    provider === "cloudflareNamed" && remoteId === null && routes.length === 1 && stripScheme(routes[0].url) === name
+      ? [name]
+      : [],
+  );
 
 /** A live tunnel's address for a local port, and where it is in `tunnel.routes`. */
 export interface PortShare {
@@ -48,9 +65,10 @@ export interface PortShare {
   routeIndex: number;
 }
 
-/** Every address under which `port` can be reached, or soon will be. */
-export function sharesOfPort(tunnels: readonly Tunnel[], port: number): PortShare[] {
-  return tunnels.filter(isLive).flatMap((tunnel): PortShare[] => {
+/** Every address under which `port` of a remote, or of this machine, can be reached or soon will be. */
+export function sharesOfPort(tunnels: readonly Tunnel[], port: number, remoteId: number | null = null): PortShare[] {
+  return tunnels.flatMap((tunnel): PortShare[] => {
+    if (!isLive(tunnel) || tunnel.remoteId !== remoteId) return [];
     const shares = tunnel.routes.flatMap((route, routeIndex) =>
       route.localPort === port ? [{ tunnel, route, routeIndex }] : [],
     );
@@ -59,7 +77,7 @@ export function sharesOfPort(tunnels: readonly Tunnel[], port: number): PortShar
   });
 }
 
-/** The ports on this machine that a tunnel leads to. */
+/** The ports of its own machine that a tunnel leads to. */
 function localPorts(tunnel: Tunnel): number[] {
   const ports = tunnel.routes.length > 0 ? tunnel.routes.map((route) => route.localPort) : [tunnel.localPort];
   return [...new Set(ports.filter((port) => port !== null))];

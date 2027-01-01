@@ -1,7 +1,8 @@
-import { expect, test } from "bun:test";
-import { screen } from "@testing-library/react";
+import { describe, expect, test } from "bun:test";
+import { cleanup, screen } from "@testing-library/react";
 import { backend } from "@/test/backend";
-import { makeSnapshot, makeTunnel, makeTunnels } from "@/test/fixtures";
+import { makeRemoteSnapshot, makeSnapshot, makeTunnel, makeTunnels } from "@/test/fixtures";
+import { useRemoteStore } from "@/stores/remote-store";
 import { renderWithProviders } from "@/test/render";
 import type { Tunnel } from "@/types";
 import { PortShares } from "./port-shares";
@@ -58,4 +59,38 @@ test("one started outside LocalDeck shows its address and reach, and can't be st
   expect(screen.getByRole("button", { name: "quick-fox.trycloudflare.com" })).toBeInTheDocument();
   expect(screen.getByText("Public")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Stop|Copy/ })).not.toBeInTheDocument();
+});
+
+describe("the same port number on a remote", () => {
+  const here = makeTunnel();
+  const there = makeTunnel({
+    id: "share:2",
+    remoteId: 1,
+    routes: [{ url: "https://box-fox.trycloudflare.com", service: "http://localhost:3000", localPort: 3000 }],
+  });
+  const snapshot = makeSnapshot({ tunnels: makeTunnels({ tunnels: [here, there] }) });
+
+  test("isn't mixed up with the one of this machine, and stops on the remote", async () => {
+    backend.reply("stop_remote_tunnel", undefined);
+    renderWithProviders(<PortShares port={3000} />, { snapshot });
+    expect(screen.getByText("quick-fox.trycloudflare.com")).toBeInTheDocument();
+    expect(screen.queryByText("box-fox.trycloudflare.com")).not.toBeInTheDocument();
+    cleanup();
+
+    const { user } = renderWithProviders(<PortShares port={3000} remoteId={1} />, { snapshot });
+    expect(screen.queryByText("quick-fox.trycloudflare.com")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Stop sharing https://box-fox.trycloudflare.com" }));
+    expect(backend.callsTo("stop_remote_tunnel")).toEqual([{ remoteId: 1, tunnelId: "share:2" }]);
+    expect(backend.callsTo("stop_tunnel")).toEqual([]);
+  });
+
+  test("one only the server told about can't be opened from here, and is listed once when LocalDeck runs it", () => {
+    const found = makeTunnel({ ...there, id: "named:a", name: "web", provider: "cloudflareNamed" });
+    useRemoteStore.setState({
+      views: { 1: { snapshot: makeRemoteSnapshot({ tunnels: [found, there] }), error: null, asked: false, reading: null } },
+    });
+    renderWithProviders(<PortShares port={3000} remoteId={1} />, { snapshot });
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "box-fox.trycloudflare.com" })).toHaveLength(1);
+  });
 });

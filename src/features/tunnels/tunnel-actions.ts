@@ -1,8 +1,29 @@
 import { copyToClipboard, runAction } from "@/lib/actions";
 import type { ProjectActionConfirmation } from "@/lib/project-actions";
-import { openTunnelSetup, openTunnelUrl, runNamedTunnel, stopTunnel } from "@/lib/tauri";
+import {
+  openTunnelSetup,
+  openTunnelUrl,
+  runNamedTunnel,
+  runRemoteTunnel,
+  stopRemoteTunnel,
+  stopTunnel,
+} from "@/lib/tauri";
+import { useRemoteStore } from "@/stores/remote-store";
 import type { Tunnel } from "@/types";
 import { tunnelTitle } from "./tunnel-model";
+
+/** Stops a tunnel where it runs; a failed one is taken off the list. */
+async function end({ id, remoteId }: Tunnel): Promise<void> {
+  if (remoteId === null) return stopTunnel(id);
+  await stopRemoteTunnel(remoteId, id);
+  useRemoteStore.getState().askRefresh(remoteId);
+}
+
+async function start({ id, remoteId, runsElsewhere }: Tunnel): Promise<void> {
+  if (remoteId === null) return runNamedTunnel(id, runsElsewhere);
+  await runRemoteTunnel(remoteId, id);
+  useRemoteStore.getState().askRefresh(remoteId);
+}
 
 /* Every action reports its outcome itself and never rejects. */
 
@@ -18,20 +39,23 @@ export async function copyAddress(url: string): Promise<void> {
 /** Ask with `stopConfirmation` first. */
 export async function stop(tunnel: Tunnel): Promise<void> {
   const title = tunnelTitle(tunnel);
-  await runAction(`Stop ${title}`, () => stopTunnel(tunnel.id), { success: `Stopping ${title}` });
+  await runAction(`Stop ${title}`, () => end(tunnel), { success: `Stopping ${title}` });
+}
+
+/** For a row that shows the progress itself. */
+export async function stopSharing(tunnel: Tunnel): Promise<void> {
+  await runAction("Stop sharing", () => end(tunnel), { success: false });
 }
 
 /** Takes a failed tunnel off the list. */
 export async function dismiss(tunnel: Tunnel): Promise<void> {
-  await runAction(`Dismiss ${tunnelTitle(tunnel)}`, () => stopTunnel(tunnel.id), { success: false });
+  await runAction(`Dismiss ${tunnelTitle(tunnel)}`, () => end(tunnel), { success: false });
 }
 
 /** Ask with `runConfirmation` first: this runs it even if another machine does too. */
 export async function run(tunnel: Tunnel): Promise<void> {
   const title = tunnelTitle(tunnel);
-  await runAction(`Run ${title}`, () => runNamedTunnel(tunnel.id, tunnel.runsElsewhere), {
-    success: `Starting ${title}`,
-  });
+  await runAction(`Run ${title}`, () => start(tunnel), { success: `Starting ${title}` });
 }
 
 export async function openSetup(tunnel: Tunnel): Promise<void> {
@@ -54,9 +78,10 @@ export function stopConfirmation(tunnel: Tunnel): ProjectActionConfirmation | un
 /** What to ask before running a tunnel; nothing unless another machine runs it. */
 export function runConfirmation(tunnel: Tunnel): ProjectActionConfirmation | undefined {
   if (!tunnel.runsElsewhere) return undefined;
+  const where = tunnel.remoteId === null ? "here" : "there";
   return {
-    title: `Run ${tunnelTitle(tunnel)} here too?`,
+    title: `Run ${tunnelTitle(tunnel)} ${where} too?`,
     description: "Another machine already runs this tunnel. Its visitors would be split between both machines.",
-    confirmLabel: "Run here too",
+    confirmLabel: `Run ${where} too`,
   };
 }

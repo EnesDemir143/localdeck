@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { backend } from "@/test/backend";
-import { makePort, makeProject, makeScanner, makeSnapshot, makeTool, makeTunnel, makeTunnels } from "@/test/fixtures";
+import { makePort, makeProject, makeRemote, makeRemotePort, makeRemoteSnapshot, makeScanner, makeSnapshot, makeTool, makeTunnel, makeTunnels } from "@/test/fixtures";
+import { useRemoteStore } from "@/stores/remote-store";
 import { renderWithProviders, seedRuntime } from "@/test/render";
-import type { AppSnapshot, Tunnel, TunnelLogLine, TunnelOverview } from "@/types";
+import type { AppSnapshot, Tunnel, TunnelLogLine, TunnelOverview, TunnelTool } from "@/types";
 import { TunnelsPage } from "./TunnelsPage";
 
 const plane = makeTunnel({
@@ -176,6 +177,47 @@ describe("rows", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     await user.click(toggle);
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+});
+
+describe("tunnels of remotes", () => {
+  const forward = makeTunnel({
+    id: "share:7",
+    remoteId: 1,
+    provider: "sshForward",
+    reach: "thisDevice",
+    routes: [{ url: "http://localhost:8080", service: "http://localhost:8080", localPort: 8080 }],
+    localPort: 8080,
+  });
+  const see = (ports: number[]) =>
+    useRemoteStore.setState({
+      remotes: [makeRemote()],
+      views: {
+        1: {
+          snapshot: makeRemoteSnapshot({ ports: ports.map((port) => makeRemotePort({ port })) }),
+          error: null,
+          asked: false,
+          reading: null,
+        },
+      },
+    });
+
+  test("a forward is listed under its remote's name and judged by that machine's ports", async () => {
+    see([8080]);
+    backend.reply("stop_remote_tunnel", null);
+    const elsewhere = makeTunnel({ id: "share:8", remoteId: 1, localPort: 9000, routes: [] });
+    const { user } = await setup(withTunnels([forward, elsewhere]));
+    const list = within(screen.getByRole("list", { name: "From your remotes" }));
+    expect(list.getByText("Active")).toBeInTheDocument();
+    expect(list.getByText("This Mac only")).toBeInTheDocument();
+    expect(list.queryByRole("button", { name: /QR code/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("listitem", { name: /9000/ })).not.toBeInTheDocument();
+    expect(screen.getByText("1 tunnel")).toBeInTheDocument();
+    await user.click(button("Stop :8080 on box"));
+    expect(backend.callsTo("stop_remote_tunnel")).toEqual([{ remoteId: 1, tunnelId: "share:7" }]);
+
+    act(() => see([22]));
+    expect(list.getByText("Nothing is listening on :8080")).toBeInTheDocument();
   });
 });
 
@@ -355,6 +397,28 @@ describe("tools and the empty page", () => {
     expect(notices[0]).toHaveTextContent("Sign in to see your named tunnels.");
     expect(notices[0]).toHaveTextContent("cloudflared tunnel login");
     expect(within(notices[0]).getByRole("button", { name: "Copy command for Cloudflare" })).toBeInTheDocument();
+  });
+
+  test("a signed-out tool can be signed in to, and the login waited for or cancelled", async () => {
+    backend.reply("sign_in_tool", null);
+    backend.reply("cancel_sign_in", null);
+    const withSignIn = (signIn: TunnelTool["signIn"], signInError: string | null = null) =>
+      withTunnels([], { cloudflared: { ...tool, signIn, signInError } });
+    const { user } = await setup(withSignIn("possible"));
+    expect(screen.getByText("An address on your own domain needs your Cloudflare account.")).toBeInTheDocument();
+    await user.click(button("Sign in to Cloudflare…"));
+    expect(backend.callsTo("sign_in_tool")).toEqual([{ tool: "cloudflared" }]);
+
+    act(() => seedRuntime(withSignIn("waiting")));
+    expect(screen.getByText("Waiting for Cloudflare in your browser…")).toBeInTheDocument();
+    expect(button("Cancel signing in to Cloudflare")).toHaveFocus();
+    await user.click(button("Cancel signing in to Cloudflare"));
+    expect(backend.callsTo("cancel_sign_in")).toEqual([{ tool: "cloudflared" }]);
+
+    act(() => seedRuntime(withSignIn("possible", "The page was closed.")));
+    expect(screen.getByText("Signing in didn't work: The page was closed.")).toBeInTheDocument();
+    act(() => seedRuntime(withSignIn("notNeeded")));
+    expect(screen.queryByRole("list", { name: "Tunnel tools" })).not.toBeInTheDocument();
   });
 
   test("nothing is said about tools that work, and the empty page waits for the first look", async () => {

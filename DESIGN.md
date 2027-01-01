@@ -187,7 +187,8 @@ How a new version follows the rules above. What it does is in Part 1 of
 ## Tunnels
 
 How sharing a port follows the rules above. What it does is in
-`docs/superpowers/specs/2027-01-01-tunnels-design.md`.
+`docs/superpowers/specs/2027-01-01-tunnels-design.md`, and under "Sharing" in
+`docs/superpowers/specs/2027-01-01-remote-control-and-updates-design.md`.
 
 ### Reach is the first thing to show
 
@@ -199,11 +200,13 @@ to the address. The provider is secondary text.
 | Tailscale Serve | Tailnet only | neutral (`muted-foreground`) |
 | Cloudflare Quick Tunnel | Public | `warning` |
 | Cloudflare Quick Tunnel with allowed emails | Invited emails only | neutral |
-| Cloudflare Named Tunnel | Public | `warning` |
+| Own domain, protected by Cloudflare Access | Allowed people only | neutral |
+| Own domain for anyone, any other Named Tunnel | Public | `warning` |
 | Tailscale Funnel | Public | `warning` |
+| Port of a remote through SSH | This Mac only, or This computer only | neutral |
 
-A named tunnel may sit behind Cloudflare Access. LocalDeck cannot see that locally, so it still says
-Public and does not claim the address is protected.
+A named tunnel that was set up elsewhere may sit behind Cloudflare Access too. LocalDeck has not checked
+that, so it still says Public and does not claim the address is protected.
 
 ### Where it appears
 
@@ -215,7 +218,9 @@ Public and does not claim the address is protected.
 - **Sidebar:** a `Tunnels` place between Ports and Activity. Project rows keep their single fact and
   get no tunnel badge.
 - **Tunnels page:** `PageHeader`, then one panel. A row shows status, address, reach, project and
-  port, then Copy, Open and Stop. QR code and log expand in place, like a port's details.
+  port, then Copy, Open and Stop. QR code and log expand in place, like a port's details. Ports of remotes
+  that are open here follow under "From your remotes", as `:8080 on box` and without a QR code. What a remote
+  shares itself is listed on that remote's pages only.
 
 ### Status
 
@@ -234,9 +239,20 @@ is labelled "Started outside LocalDeck".
 
 - The Share dialog is the confirmation. It says who will be able to reach the server, and its button
   repeats that: `Share publicly`, `Share with invited emails`, `Share on tailnet`. Not destructive styling.
+- The most private way that is ready is chosen first. What was chosen stays when a tool comes or goes.
+- **An own domain** is for allowed people unless the user says otherwise. Its button is `Continue` then,
+  because nothing is shared yet: the same dialog goes on to `Protect shop.example.com`, a list of steps with an
+  icon and a word each, the result of the last check, and `Share with allowed people`, which stays disabled
+  until the address is protected. The check repeats quietly while the window has the focus; only a changed
+  result is announced. Closing or `Back` shares nothing.
+- **On a remote** the dialog is called `Share :8080 on box`. `Open on this Mac` comes first and is chosen. What
+  stays on after LocalDeck quits says so. A way that doesn't work for this port is disabled with its reason.
 - Stopping a tunnel LocalDeck started needs no confirmation. Stopping one it did not start does.
 - A missing or signed-out CLI is a normal state: say what is missing, offer the command with a
   `CopyButton`, and keep the other providers usable. Never install or sign in silently.
+- Where the browser can sign a tool in, `Sign in…` stands beside the reason. Then it says "Waiting for Cloudflare
+  in your browser…" with `Cancel`. A login that failed is a quiet sentence. A tool on a remote is never signed in
+  from here; its command says on which server to run it.
 - The QR code is black on white in both themes, with a quiet zone, so cameras can read it.
 - The log is `font-mono text-xs`, selectable, bounded, and follows the end until the user scrolls up.
   Tokens and credentials never appear in it.

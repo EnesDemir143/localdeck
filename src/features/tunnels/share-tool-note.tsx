@@ -1,22 +1,35 @@
-import { CopyButton } from "@/components/shared/copy-button";
-import { Mono } from "@/components/shared/mono";
-import type { TunnelTool } from "@/types";
+import type { TunnelTool, TunnelToolId } from "@/types";
+import { CommandLine } from "./command-line";
+import { TOOL_NAME } from "./share-options";
+import { SignIn } from "./sign-in";
 
-/** Why a tool can't be used right now, and the command that fixes it. Empty when it is ready. */
-export function ShareToolNote({ id, name, tool }: { id: string; name: string; tool: TunnelTool | undefined }) {
+/** Why a tool can't be used right now, or not for everything, and what fixes it. Empty when all is well. */
+export function ShareToolNote({
+  id,
+  toolId,
+  tool,
+  server,
+}: {
+  id: string;
+  toolId: TunnelToolId;
+  tool: TunnelTool | undefined;
+  /** The remote the tool is on, where nobody can be signed in from here; `null` for this machine. */
+  server: string | null;
+}) {
   const state = tool?.state ?? "unknown";
+  const name = TOOL_NAME[toolId];
+  const canSignIn = server === null && tool !== undefined && tool.signIn !== "notNeeded";
+  const problem = tool?.message ?? (state === "missing" ? `${name} isn't installed.` : `${name} isn't ready.`);
   return (
-    <div aria-live="polite" className="px-2 text-xs text-muted-foreground not-empty:py-1.5">
+    <div aria-live="polite" className="space-y-0.5 pr-2 pl-7.5 text-xs text-muted-foreground not-empty:py-1.5">
       {state === "unknown" && <p id={id}>Looking for {name}…</p>}
+      {state === "ready" && canSignIn && (
+        <SignIn id={id} toolId={toolId} tool={tool} reason="Needs your Cloudflare account." />
+      )}
       {(state === "missing" || state === "notReady") && (
         <>
-          <p id={id}>{tool?.message ?? (state === "missing" ? `${name} isn't installed.` : `${name} isn't ready.`)}</p>
-          {tool?.fixCommand && (
-            <p className="mt-0.5 flex items-center gap-1">
-              <Mono className="min-w-0 break-all text-foreground select-text">{tool.fixCommand}</Mono>
-              <CopyButton value={tool.fixCommand} label="Copy command" />
-            </p>
-          )}
+          {canSignIn ? <SignIn id={id} toolId={toolId} tool={tool} reason={problem} /> : <p id={id}>{problem}</p>}
+          {tool?.fixCommand && tool.signIn !== "waiting" && <CommandLine command={tool.fixCommand} server={server} />}
         </>
       )}
     </div>

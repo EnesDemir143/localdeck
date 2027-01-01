@@ -1,54 +1,46 @@
 import { RefreshCw, TriangleAlert, Waypoints } from "lucide-react";
-import { useMemo } from "react";
+import { useId } from "react";
 import { Link } from "react-router";
-import { EmptyState, PageHeader } from "@/components/shared";
+import { EmptyState, PageHeader, SectionHeader } from "@/components/shared";
 import { Button } from "@/components/ui/button";
-import { buildPortRows } from "@/features/ports/port-model";
 import { formatListCount } from "@/lib/format";
-import {
-  selectPorts,
-  selectProjects,
-  selectScanner,
-  selectTunnelOverview,
-  selectTunnels,
-  useRuntimeStore,
-} from "@/stores/runtime-store";
-import type { Project } from "@/types";
+import { selectRemote, useRemoteStore } from "@/stores/remote-store";
+import { selectTunnelOverview, selectTunnels, useRuntimeStore } from "@/stores/runtime-store";
+import type { Tunnel } from "@/types";
 import { ToolNotices } from "./tool-notices";
-import { TunnelRow, type LocalPorts } from "./tunnel-row";
+import { isListedHere } from "./tunnel-model";
+import { TunnelRow } from "./tunnel-row";
 import { useTunnelRefresh } from "./use-tunnel-refresh";
+import { useLocalPorts, useRemotePorts } from "./use-tunnels";
 
-/** Who listens on this machine, by port number. */
-function useLocalPorts(): LocalPorts {
-  const ports = useRuntimeStore(selectPorts);
-  const projects = useRuntimeStore(selectProjects);
-  const readable = useRuntimeStore((state) => {
-    const scanner = selectScanner(state);
-    return scanner !== null && scanner.socketsAvailable && !scanner.socketError;
-  });
-  return useMemo(() => {
-    const byPort = new Map<number, Project[]>();
-    for (const { port, project } of buildPortRows(ports, projects)) {
-      const owners = byPort.get(port.port) ?? [];
-      if (project && !owners.includes(project)) owners.push(project);
-      byPort.set(port.port, owners);
-    }
-    return { listening: readable ? new Set(byPort.keys()) : null, projects: byPort };
-  }, [ports, projects, readable]);
+/** A port of a remote that is open on this machine. */
+function ForwardRow({ tunnel, remoteId }: { tunnel: Tunnel; remoteId: number }) {
+  const remote = useRemoteStore(selectRemote(remoteId));
+  return (
+    <TunnelRow
+      tunnel={tunnel}
+      local={useRemotePorts(remoteId)}
+      remoteName={remote ? (remote.alias ?? remote.name) : "a remote"}
+    />
+  );
 }
 
 /** Every address through which this machine's ports can be reached from elsewhere, and the tunnels that could be run. */
 export function TunnelsPage() {
   const overview = useRuntimeStore(selectTunnelOverview);
-  const tunnels = useRuntimeStore(selectTunnels);
+  const listed = useRuntimeStore(selectTunnels).filter(isListedHere);
+  const tunnels = listed.filter(({ remoteId }) => remoteId === null);
+  const forwards = listed.filter(({ remoteId }) => remoteId !== null);
+  const count = listed.length;
   const local = useLocalPorts();
+  const forwardsId = useId();
   const { refreshing, looked, error, refresh } = useTunnelRefresh();
 
   return (
     <section className="flex flex-col gap-4">
       <PageHeader
         title="Tunnels"
-        count={tunnels.length > 0 ? formatListCount(tunnels.length, tunnels.length, "tunnel") : undefined}
+        count={count > 0 ? formatListCount(count, count, "tunnel") : undefined}
         actions={
           <Button type="button" variant="outline" size="sm" disabled={refreshing} onClick={refresh}>
             <RefreshCw aria-hidden />
@@ -71,12 +63,25 @@ export function TunnelsPage() {
           ))}
         </ul>
       )}
-      {tunnels.length === 0 && !looked && (
+      {forwards.length > 0 && (
+        <section aria-labelledby={forwardsId} className="space-y-2">
+          <SectionHeader id={forwardsId} title="From your remotes" />
+          <ul aria-labelledby={forwardsId} className="panel">
+            {forwards.map(
+              (tunnel) =>
+                tunnel.remoteId !== null && (
+                  <ForwardRow key={tunnel.id} tunnel={tunnel} remoteId={tunnel.remoteId} />
+                ),
+            )}
+          </ul>
+        </section>
+      )}
+      {count === 0 && !looked && (
         <p role="status" className="py-10 text-center text-muted-foreground">
           Looking for tunnels…
         </p>
       )}
-      {tunnels.length === 0 && looked && (
+      {count === 0 && looked && (
         <EmptyState
           icon={Waypoints}
           title="Nothing is shared"

@@ -6,22 +6,31 @@ import { Button } from "@/components/ui/button";
 import { ActionButton } from "@/components/shared/action-button";
 import { formatPort } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Project, Tunnel, TunnelRoute } from "@/types";
+import type { Tunnel, TunnelRoute } from "@/types";
+import { ReachLabel } from "./reach-label";
 import { dismiss, openAddress, openSetup, run, runConfirmation, stop, stopConfirmation } from "./tunnel-actions";
 import { TunnelLog } from "./tunnel-log";
-import { describeStatus, isLive, PROVIDER_LABEL, REACH, stripScheme, tunnelTitle } from "./tunnel-model";
+import { describeStatus, isLive, PROVIDER_LABEL, stripScheme, tunnelTitle } from "./tunnel-model";
 import { TunnelQr } from "./tunnel-qr";
+import { useIsOpenable } from "./use-tunnels";
 
-/** What the rest of the machine says about the ports behind tunnels. */
+/** What the rest of the tunnel's machine says about the ports behind it. See `useLocalPorts` and `useRemotePorts`. */
+interface PortProject {
+  id: number | string;
+  name: string;
+  /** Its page, when it isn't a project of this machine. */
+  path?: string;
+}
+
 export interface LocalPorts {
   /** `null` when the ports can't be read. */
   listening: ReadonlySet<number> | null;
-  projects: ReadonlyMap<number, readonly Project[]>;
+  projects: ReadonlyMap<number, readonly PortProject[]>;
 }
 
 /* ── Actions ───────────────────────────────────────────────────────────── */
 
-function StopButton({ tunnel }: { tunnel: Tunnel }) {
+function StopButton({ tunnel, title }: { tunnel: Tunnel; title: string }) {
   const [asking, setAsking] = useState(false);
   const confirmation = stopConfirmation(tunnel);
   if (tunnel.status === "stopping" || !tunnel.canStop) {
@@ -34,7 +43,7 @@ function StopButton({ tunnel }: { tunnel: Tunnel }) {
         type="button"
         variant="outline"
         size="sm"
-        aria-label={`Stop ${tunnelTitle(tunnel)}`}
+        aria-label={`Stop ${title}`}
         onClick={() => (confirmation ? setAsking(true) : void stop(tunnel))}
       >
         <CircleStop aria-hidden />
@@ -47,7 +56,7 @@ function StopButton({ tunnel }: { tunnel: Tunnel }) {
   );
 }
 
-function RunButton({ tunnel }: { tunnel: Tunnel }) {
+function RunButton({ tunnel, title }: { tunnel: Tunnel; title: string }) {
   const [asking, setAsking] = useState(false);
   const confirmation = runConfirmation(tunnel);
   return (
@@ -56,7 +65,7 @@ function RunButton({ tunnel }: { tunnel: Tunnel }) {
         type="button"
         variant="outline"
         size="sm"
-        aria-label={`Run ${tunnelTitle(tunnel)}`}
+        aria-label={`Run ${title}`}
         onClick={() => (confirmation ? setAsking(true) : void run(tunnel))}
       >
         <Play aria-hidden />
@@ -117,7 +126,7 @@ function Target({ port, service, title, projects }: {
         <Fragment key={project.id}>
           {index > 0 && ", "}
           <Link
-            to={`/projects/${project.id}`}
+            to={project.path ?? `/projects/${project.id}`}
             className="text-foreground underline-offset-2 hover:underline focus-visible:underline"
           >
             {project.name}
@@ -128,11 +137,6 @@ function Target({ port, service, title, projects }: {
       {shownPlace && <span className="tabular-nums">{shownPlace}</span>}
     </span>
   );
-}
-
-function Reach({ tunnel }: { tunnel: Tunnel }) {
-  const { label, className } = REACH[tunnel.reach];
-  return <span className={cn("shrink-0 text-xs", className)}>{label}</span>;
 }
 
 function RouteLine({
@@ -151,7 +155,8 @@ function RouteLine({
   const { url } = route;
   const address = stripScheme(url);
   // A stopped tunnel's address answers only where another machine runs it.
-  const reachable = isLive(tunnel) || tunnel.runsElsewhere;
+  const openable = useIsOpenable(tunnel);
+  const reachable = openable && (isLive(tunnel) || tunnel.runsElsewhere);
   return (
     <li className="space-y-2">
       <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
@@ -171,20 +176,22 @@ function RouteLine({
             </span>
           )}
           <CopyButton value={url} label={`Copy ${url}`} />
-          <Reach tunnel={tunnel} />
+          <ReachLabel reach={tunnel.reach} />
         </span>
         <Target port={route.localPort} service={route.service} title={tunnelTitle(tunnel)} projects={projects} />
         {reachable && (
           <span className="ml-auto flex shrink-0 items-center gap-1">
-            <Toggle
-              open={showQr}
-              controls={qrId}
-              label={`QR code for ${address}`}
-              onToggle={() => setShowQr((shown) => !shown)}
-            >
-              <QrCode aria-hidden />
-              QR code
-            </Toggle>
+            {tunnel.reach !== "thisDevice" && (
+              <Toggle
+                open={showQr}
+                controls={qrId}
+                label={`QR code for ${address}`}
+                onToggle={() => setShowQr((shown) => !shown)}
+              >
+                <QrCode aria-hidden />
+                QR code
+              </Toggle>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -216,7 +223,7 @@ function NoAddress({ tunnel, projects }: { tunnel: Tunnel; projects: LocalPorts[
           {tunnel.status === "connecting" ? "Waiting for the address…" : "Address not known"}
         </span>
       )}
-      <Reach tunnel={tunnel} />
+      <ReachLabel reach={tunnel.reach} />
       <Target port={tunnel.localPort} service={null} title={tunnelTitle(tunnel)} projects={projects} />
     </p>
   );
@@ -239,12 +246,22 @@ function Setup({ tunnel }: { tunnel: Tunnel }) {
   );
 }
 
-/** One tunnel: how it is doing, who can reach it where, and what can be done about it. */
-export function TunnelRow({ tunnel, local }: { tunnel: Tunnel; local: LocalPorts }) {
+/** One tunnel, here or on a remote: how it is doing, who can reach it where, and what can be done about it. */
+export function TunnelRow({
+  tunnel,
+  local,
+  remoteName,
+}: {
+  tunnel: Tunnel;
+  /** The ports of the machine the tunnel leads to. */
+  local: LocalPorts;
+  /** Named where the page isn't about that remote. */
+  remoteName?: string;
+}) {
   const [showLog, setShowLog] = useState(false);
   const titleId = useId();
   const logId = useId();
-  const title = tunnelTitle(tunnel);
+  const title = remoteName === undefined ? tunnelTitle(tunnel) : `${tunnelTitle(tunnel)} on ${remoteName}`;
   const live = isLive(tunnel);
   const status = describeStatus(tunnel, local.listening);
   const provider = PROVIDER_LABEL[tunnel.provider];
@@ -281,8 +298,8 @@ export function TunnelRow({ tunnel, local }: { tunnel: Tunnel; local: LocalPorts
               Log
             </Toggle>
           )}
-          {tunnel.canStart && <RunButton tunnel={tunnel} />}
-          {live && <StopButton tunnel={tunnel} />}
+          {tunnel.canStart && <RunButton tunnel={tunnel} title={title} />}
+          {live && <StopButton tunnel={tunnel} title={title} />}
           {tunnel.status === "failed" && (
             <Button
               type="button"

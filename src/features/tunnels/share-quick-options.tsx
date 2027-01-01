@@ -10,6 +10,28 @@ export interface QuickOptions {
   localHostHeader: boolean;
 }
 
+/** Cloudflare can send the local host name instead of the public one; Tailscale can't. */
+export function HostHeaderOption({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  const id = useId();
+  return (
+    <div className="grid gap-0.5">
+      <label className="flex items-baseline gap-2">
+        <input
+          type="checkbox"
+          className="translate-y-0.5 accent-primary"
+          checked={checked}
+          aria-describedby={id}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+        Use localhost as the host name
+      </label>
+      <p id={id} className="pl-5.5 text-xs text-muted-foreground">
+        Dev servers such as Vite refuse requests for a host name they don't know.
+      </p>
+    </div>
+  );
+}
+
 /** What only a Quick Tunnel can do: let in invited people, and send the local host name. */
 export function ShareQuickOptions({
   options,
@@ -74,21 +96,10 @@ export function ShareQuickOptions({
         )}
       </div>
 
-      <div className="grid gap-0.5">
-        <label className="flex items-baseline gap-2">
-          <input
-            type="checkbox"
-            className="translate-y-0.5 accent-primary"
-            checked={options.localHostHeader}
-            aria-describedby={`${id}-host`}
-            onChange={(event) => onChange({ localHostHeader: event.target.checked })}
-          />
-          Use localhost as the host name
-        </label>
-        <p id={`${id}-host`} className="pl-5.5 text-xs text-muted-foreground">
-          Dev servers such as Vite refuse requests for a host name they don't know.
-        </p>
-      </div>
+      <HostHeaderOption
+        checked={options.localHostHeader}
+        onChange={(localHostHeader) => onChange({ localHostHeader })}
+      />
     </div>
   );
 }

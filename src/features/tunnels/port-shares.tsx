@@ -1,18 +1,20 @@
 import { CircleStop, Settings2 } from "lucide-react";
-import { useMemo } from "react";
 import { CopyButton } from "@/components/shared/copy-button";
 import { Button } from "@/components/ui/button";
 import { runAction } from "@/lib/actions";
-import { openTunnelSetup, openTunnelUrl, stopTunnel } from "@/lib/tauri";
+import { openTunnelSetup, openTunnelUrl } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
-import { selectTunnels, useRuntimeStore } from "@/stores/runtime-store";
 import type { Tunnel } from "@/types";
-import { PROVIDER_LABEL, REACH, sharesOfPort, STATUS, stripScheme, type PortShare } from "./tunnel-model";
+import { ReachLabel } from "./reach-label";
+import { stopSharing } from "./tunnel-actions";
+import { PROVIDER_LABEL, STATUS, stripScheme, type PortShare } from "./tunnel-model";
+import { useIsOpenable, usePortShares } from "./use-tunnels";
 
 /** The tailnet has to allow it before it can connect. */
 const waitsForSetup = ({ needsSetup, status }: Tunnel): boolean => needsSetup && status === "connecting";
 
 function ShareStatus({ share: { tunnel, route, routeIndex } }: { share: PortShare }) {
+  const openable = useIsOpenable(tunnel);
   if (waitsForSetup(tunnel)) return <>Your tailnet has to allow {PROVIDER_LABEL[tunnel.provider]} first.</>;
   const address = route && stripScheme(route.url);
   if (tunnel.status !== "active" || !route) {
@@ -23,6 +25,7 @@ function ShareStatus({ share: { tunnel, route, routeIndex } }: { share: PortShar
       </>
     );
   }
+  if (!openable) return <span className="break-all">{address}</span>;
   return (
     <>
       <span className="sr-only">{STATUS.active.label}: </span>
@@ -42,7 +45,6 @@ function ShareStatus({ share: { tunnel, route, routeIndex } }: { share: PortShar
 
 function ShareRow({ share, port }: { share: PortShare; port: number }) {
   const { tunnel, route } = share;
-  const reach = REACH[tunnel.reach];
   const provider = PROVIDER_LABEL[tunnel.provider];
   return (
     <li className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1">
@@ -50,12 +52,10 @@ function ShareRow({ share, port }: { share: PortShare; port: number }) {
       <span aria-live="polite" className="min-w-0 flex-1 basis-40 text-muted-foreground">
         <ShareStatus share={share} />
       </span>
-      <span
+      <ReachLabel
+        reach={tunnel.reach}
         title={tunnel.managed ? provider : `${provider}, started outside LocalDeck`}
-        className={cn("shrink-0 text-xs", reach.className)}
-      >
-        {reach.label}
-      </span>
+      />
       {tunnel.managed && (
         <span className="flex shrink-0 items-center gap-1">
           {waitsForSetup(tunnel) && (
@@ -82,7 +82,7 @@ function ShareRow({ share, port }: { share: PortShare; port: number }) {
               aria-label={`Stop sharing ${route ? route.url : `:${port}`}`}
               disabled={tunnel.status === "stopping"}
               // The row itself shows the progress.
-              onClick={() => void runAction("Stop sharing", () => stopTunnel(tunnel.id), { success: false })}
+              onClick={() => void stopSharing(tunnel)}
             >
               <CircleStop aria-hidden />
               Stop
@@ -94,10 +94,17 @@ function ShareRow({ share, port }: { share: PortShare; port: number }) {
   );
 }
 
-/** Where a port can be reached from other devices. Nothing while it isn't shared. */
-export function PortShares({ port, className }: { port: number; className?: string }) {
-  const tunnels = useRuntimeStore(selectTunnels);
-  const shares = useMemo(() => sharesOfPort(tunnels, port), [tunnels, port]);
+/** Where a port of this machine, or of a remote, can be reached. Nothing while it isn't shared. */
+export function PortShares({
+  port,
+  remoteId = null,
+  className,
+}: {
+  port: number;
+  remoteId?: number | null;
+  className?: string;
+}) {
+  const shares = usePortShares(port, remoteId);
   if (shares.length === 0) return null;
   return (
     <ul aria-label={`Shares of :${port}`} className={className}>
