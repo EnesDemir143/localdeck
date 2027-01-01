@@ -178,6 +178,23 @@ impl Harness {
         self.runtime.refresh_remote(self.id).unwrap().addresses
     }
 
+    /// The run list empties once the supervisor has reaped each ended child.
+    fn expect_no_tunnels(&self) {
+        let deadline = Instant::now() + DEADLINE;
+        loop {
+            let tunnels = self.tunnels();
+            if tunnels.is_empty() {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "still listed: {:?}",
+                tunnels.iter().map(|tunnel| &tunnel.id).collect::<Vec<_>>()
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     /// Every process whose number is in `file`.
     fn expect_ended(&self, file: &str) {
         let deadline = Instant::now() + DEADLINE;
@@ -376,7 +393,7 @@ fn quitting_or_removing_the_remote_ends_what_runs() {
         }
         h.expect_ended("pids");
         h.expect_ended("ssh.pids");
-        assert!(h.tunnels().is_empty());
+        h.expect_no_tunnels();
     }
 }
 
