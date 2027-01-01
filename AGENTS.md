@@ -21,11 +21,15 @@ Before changing code, read these files in order:
 13. `docs/superpowers/specs/2027-01-01-tunnels-design.md`
 14. `DESIGN.md`
 
+For remotes and agent access, also read `docs/superpowers/specs/2027-01-01-remotes-design.md` and
+`docs/superpowers/specs/2027-01-01-mcp-design.md`.
+
 The canonical product/design source of truth is:
 `docs/superpowers/specs/2026-10-04-localdeck-design.md`.
 
 If another document conflicts with the canonical spec, follow the canonical spec. For tunnels, follow
-`docs/superpowers/specs/2027-01-01-tunnels-design.md`, which extends it.
+`docs/superpowers/specs/2027-01-01-tunnels-design.md`, which extends it. The remotes and MCP designs
+extend it in the same way.
 
 ## Existing repository
 

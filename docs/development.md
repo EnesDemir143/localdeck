@@ -43,7 +43,7 @@ The Rust tests build their own fixture projects in temporary folders (spaces, no
 
 The tunnel tests in `src-tauri/tests/tunnels.rs` run the real commands against stand-in `cloudflared` and `tailscale` scripts that print recorded output. They contact neither Cloudflare nor Tailscale.
 
-`cargo test` also regenerates the TypeScript types in `src/types/generated/` from the Rust models with `ts-rs`.
+`cargo test`, run inside `src-tauri/`, also regenerates the TypeScript types in `src/types/generated/` from the Rust models with `ts-rs`. From the repository's root it writes them to `src-tauri/bindings/` instead, because Cargo doesn't see `src-tauri/.cargo/config.toml` there.
 
 ## How it works
 
