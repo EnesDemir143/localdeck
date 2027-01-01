@@ -61,12 +61,13 @@ export function RemoteTunnelsPage() {
           <AddressRow
             key={address.id}
             remoteId={remote.id}
+            remoteName={name}
             address={address}
             projectName={projects.find(({ id }) => id === address.projectId)?.name}
           />
         ))}
       </Group>
-      <ToolNotices overview={{ tunnels: [], accountChecked: true, cloudflared, tailscale }} />
+      <ToolNotices server={name} overview={{ tunnels: [], accountChecked: true, cloudflared, tailscale }} />
     </section>
   );
 }

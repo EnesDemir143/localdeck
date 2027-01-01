@@ -1,3 +1,4 @@
+import { remoteName } from "@/features/remotes/remote-model";
 import { copyToClipboard, runAction } from "@/lib/actions";
 import type { ProjectActionConfirmation } from "@/lib/project-actions";
 import {
@@ -8,7 +9,7 @@ import {
   stopRemoteTunnel,
   stopTunnel,
 } from "@/lib/tauri";
-import { useRemoteStore } from "@/stores/remote-store";
+import { selectRemote, useRemoteStore } from "@/stores/remote-store";
 import type { Tunnel } from "@/types";
 import { tunnelTitle } from "./tunnel-model";
 
@@ -78,7 +79,8 @@ export function stopConfirmation(tunnel: Tunnel): ProjectActionConfirmation | un
 /** What to ask before running a tunnel; nothing unless another machine runs it. */
 export function runConfirmation(tunnel: Tunnel): ProjectActionConfirmation | undefined {
   if (!tunnel.runsElsewhere) return undefined;
-  const where = tunnel.remoteId === null ? "here" : "there";
+  const remote = selectRemote(tunnel.remoteId)(useRemoteStore.getState());
+  const where = tunnel.remoteId === null ? "here" : remote ? `on ${remoteName(remote)}` : "there";
   return {
     title: `Run ${tunnelTitle(tunnel)} ${where} too?`,
     description: "Another machine already runs this tunnel. Its visitors would be split between both machines.",

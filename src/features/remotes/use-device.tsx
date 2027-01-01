@@ -7,13 +7,17 @@ const REFRESH_MS = 30_000;
 /** CPU is the difference between two looks, so the first one is soon followed by another. */
 const SECOND_LOOK_MS = 3_000;
 
-/** The remote the route is about; `null` is this machine. Settings belong to no device and keep the last one. */
+const remoteIdOf = (pathname: string): number | null => {
+  const id = /^\/remotes\/(\d+)(?:\/|$)/.exec(pathname)?.[1];
+  return id === undefined ? null : Number(id);
+};
+
+/** The remote the sidebar shows; `null` is this machine. Settings keep the last one. */
 export function useDeviceId(): number | null {
   const { pathname } = useLocation();
   const shownId = useRemoteStore((state) => state.shownId);
   if (pathname === "/settings") return shownId;
-  const id = /^\/remotes\/(\d+)(?:\/|$)/.exec(pathname)?.[1];
-  return id === undefined ? null : Number(id);
+  return remoteIdOf(pathname);
 }
 
 function Poller({ remoteId }: { remoteId: number }) {
@@ -36,11 +40,16 @@ function Poller({ remoteId }: { remoteId: number }) {
 
 /** Mounted once: remembers the device on screen and keeps it up to date while the window can be seen. */
 export function DeviceWatcher() {
-  const id = useDeviceId();
+  const { pathname } = useLocation();
+  const id = remoteIdOf(pathname);
   const show = useRemoteStore((state) => state.show);
   const asks = useRemoteStore((state) => state.asks);
   const known = useRemoteStore((state) => selectRemote(id)(state) !== undefined);
-  useLayoutEffect(() => show(id), [show, id]);
+  // Settings belong to no device: they keep the one the sidebar shows, without polling it.
+  const keepShown = pathname === "/settings";
+  useLayoutEffect(() => {
+    if (!keepShown) show(id);
+  }, [show, id, keepShown]);
   // A new poller looks at once, and doesn't wait for the other remote's answer.
   return id !== null && known ? <Poller key={`${id}:${asks}`} remoteId={id} /> : null;
 }

@@ -93,7 +93,9 @@ describe("tunnels of a remote", () => {
     expect(theirs.queryByRole("button", { name: /^Stop/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: `Stop ${url}` }));
-    const question = within(await screen.findByRole("alertdialog", { name: "Stop box.tail1234.ts.net:8443?" }));
+    const question = within(
+      await screen.findByRole("alertdialog", { name: "Stop box.tail1234.ts.net:8443 on box?" }),
+    );
     expect(backend.callsTo("stop_remote_tunnel")).toEqual([]);
     server.answers[1] = makeRemoteSnapshot();
     await user.click(question.getByRole("button", { name: "Stop" }));
@@ -148,18 +150,45 @@ describe("tunnels of a remote", () => {
     expect(backend.callsTo("run_named_tunnel")).toEqual([]);
   });
 
-  test("a missing tool is explained, with what to run", async () => {
+  test("a missing tool is explained, with what to run on the server, never a sign-in here", async () => {
     server.answers[1] = makeRemoteSnapshot({
       addresses: [],
       tailscale: makeTool({
         state: "notReady",
-        message: "This account may not publish with Tailscale.",
-        fixCommand: "sudo tailscale set --operator=ada",
+        message: "Tailscale is signed out.",
+        fixCommand: "sudo tailscale login",
+        signIn: "possible",
       }),
     });
     renderApp("/remotes/1/tunnels");
     expect(await screen.findByText("Nothing is shared")).toBeInTheDocument();
-    expect(screen.getByText("sudo tailscale set --operator=ada")).toBeInTheDocument();
+    expect(screen.getByText("Tailscale is signed out.")).toBeInTheDocument();
+    expect(screen.getByText("Run this on box:")).toBeInTheDocument();
+    expect(screen.getByText("sudo tailscale login")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Sign in/ })).not.toBeInTheDocument();
+  });
+
+  test("running a tunnel that another machine runs asks with the server's name", async () => {
+    const shared = makeTunnel({
+      id: "named:2",
+      remoteId: 1,
+      provider: "cloudflareNamed",
+      name: "office",
+      status: "stopped",
+      canStart: true,
+      canStop: false,
+      runsElsewhere: true,
+      routes: [],
+    });
+    server.answers[1] = makeRemoteSnapshot({ addresses: [], tunnels: [shared] });
+    backend.reply("run_remote_tunnel", null);
+    const user = renderApp("/remotes/1/tunnels");
+    await heading("Tunnels");
+    await user.click(screen.getByRole("button", { name: "Run office" }));
+    const question = within(await screen.findByRole("alertdialog", { name: "Run office on box too?" }));
+    expect(backend.callsTo("run_remote_tunnel")).toEqual([]);
+    await user.click(question.getByRole("button", { name: "Run on box too" }));
+    expect(backend.callsTo("run_remote_tunnel")).toEqual([{ remoteId: 1, tunnelId: "named:2" }]);
   });
 });
 

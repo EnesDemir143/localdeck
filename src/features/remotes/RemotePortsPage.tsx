@@ -44,7 +44,7 @@ function PortDetail({
       {published.length > 0 && (
         <ul aria-label={`Addresses of :${port.port}`} className="divide-y">
           {published.map((address) => (
-            <AddressRow key={address.id} remoteId={remote.id} address={address} />
+            <AddressRow key={address.id} remoteId={remote.id} remoteName={remoteName(remote)} address={address} />
           ))}
         </ul>
       )}

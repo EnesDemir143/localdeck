@@ -6,6 +6,7 @@ import { usePortShares } from "@/features/tunnels/use-tunnels";
 import { formatPort } from "@/lib/format";
 import type { Remote, RemotePort, RemoteProject, RemoteSnapshot } from "@/types";
 import { AddressRow } from "./address-row";
+import { remoteName } from "./remote-model";
 
 function PortRow({
   remote,
@@ -66,13 +67,19 @@ export function ProjectAddresses({
                   published={published.length > 0}
                 />
                 {published.map((address) => (
-                  <AddressRow key={address.id} remoteId={remote.id} address={address} showPort={false} />
+                  <AddressRow
+                    key={address.id}
+                    remoteId={remote.id}
+                    remoteName={remoteName(remote)}
+                    address={address}
+                    showPort={false}
+                  />
                 ))}
               </Fragment>
             );
           })}
           {others.map((address) => (
-            <AddressRow key={address.id} remoteId={remote.id} address={address} />
+            <AddressRow key={address.id} remoteId={remote.id} remoteName={remoteName(remote)} address={address} />
           ))}
         </ul>
       )}

@@ -398,6 +398,23 @@ describe("reading a remote", () => {
     await pass(120_000);
     expect(reads()).toHaveLength(5);
   });
+
+  test("Settings keeps the remote in the sidebar, without reading it", async () => {
+    jest.useFakeTimers();
+    renderApp("/remotes/1/ports");
+    await pass();
+    await pass();
+    expect(reads()).toEqual([1]);
+    await pass(3_000);
+    expect(reads()).toEqual([1, 1]);
+
+    fireEvent.click(nav().getByRole("link", { name: "Settings" }));
+    await pass();
+    expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+    expect(rows()).toContain("Remote settings");
+    await pass(120_000);
+    expect(reads()).toEqual([1, 1]);
+  });
 });
 
 describe("adding a remote", () => {

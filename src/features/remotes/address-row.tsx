@@ -18,8 +18,16 @@ export async function openAddress(remoteId: number, { id, url }: RemoteAddress):
   await runAction("Open address", () => openRemoteAddress(remoteId, id), { success: `Opened ${url}` });
 }
 
-/** Takes back an address that LocalDeck published. It is named in the question: others may use it. */
-function StopAddress({ remoteId, address: { id, url, localPort } }: { remoteId: number; address: RemoteAddress }) {
+/** Takes back an address that LocalDeck published. It and its server are named in the question: others may use it. */
+function StopAddress({
+  remoteId,
+  remoteName,
+  address: { id, url, localPort },
+}: {
+  remoteId: number;
+  remoteName: string;
+  address: RemoteAddress;
+}) {
   const [asking, setAsking] = useState(false);
   const [stopping, setStopping] = useState(false);
   const name = stripScheme(url);
@@ -45,7 +53,7 @@ function StopAddress({ remoteId, address: { id, url, localPort } }: { remoteId: 
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}
-        title={`Stop ${name}?`}
+        title={`Stop ${name} on ${remoteName}?`}
         description={`The address stops working for everyone who uses it.${
           localPort === null ? "" : ` What listens on ${formatPort(localPort)} keeps running.`
         }`}
@@ -59,11 +67,14 @@ function StopAddress({ remoteId, address: { id, url, localPort } }: { remoteId: 
 /** One published address: who can open it, and whether something is behind it. */
 export const AddressRow = memo(function AddressRow({
   remoteId,
+  remoteName,
   address,
   projectName,
   showPort = true,
 }: {
   remoteId: number;
+  /** The server it is on, named in the question before stopping it. */
+  remoteName: string;
   address: RemoteAddress;
   /** Not where it stands under its port already. */
   showPort?: boolean;
@@ -141,7 +152,7 @@ export const AddressRow = memo(function AddressRow({
             Open
           </Button>
         )}
-        {address.managed && <StopAddress remoteId={remoteId} address={address} />}
+        {address.managed && <StopAddress remoteId={remoteId} remoteName={remoteName} address={address} />}
       </div>
       {openable && showQr && (
         <div id={qrId} className="basis-full pl-4">
