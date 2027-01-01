@@ -7,6 +7,7 @@
 mod activity;
 mod database;
 mod projects;
+mod remote_activity;
 mod remote_projects;
 mod remotes;
 mod settings;
