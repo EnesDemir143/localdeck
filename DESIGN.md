@@ -156,6 +156,34 @@ How another machine follows the rules above. What it does is in
   the page, with Retry. Where a command helps, it is shown with a `CopyButton`.
 - What could not be read stands below the lists, in `text-xs` and `muted-foreground`.
 
+## Updates
+
+How a new version follows the rules above. What it does is in Part 1 of
+`docs/superpowers/specs/2027-01-01-remote-control-and-updates-design.md`.
+
+- **The chip** is a row directly above Settings in the sidebar, on every device, filled with `secondary`. It is
+  only there for a newer version that wasn't skipped, or one being installed. It says one thing in words, with
+  the version or the percentage beside it.
+- **Its card** floats beside the sidebar (`glass-float`), so the project list keeps its room at 720 × 480. Opening
+  it focuses the card, not a button. `Esc` closes it.
+- **Settings → About** has the same details and actions, also for a skipped version, and the daily check.
+- **Release notes** are plain text with their line breaks, never HTML, and scroll when they are long.
+
+| State | Chip | Text | Actions |
+| --- | --- | --- | --- |
+| Available | Update available | Available. You have 0.4.0. | Update, Skip this version |
+| Downloading | Downloading… | Downloading… 12 of 30 MB, with a bar | none |
+| Verifying | Verifying… | Verifying… | none |
+| Ready | Update ready | Ready. It is installed when LocalDeck restarts. | Restart to update |
+| Failed | Update failed | the reason, in one sentence | Try again, Skip this version |
+| Skipped | none | You skipped this version. (Settings only) | Update |
+
+- Without a known size the bar pulses, and stands still with reduced motion. It never shows a made-up share.
+- An installation that can't replace itself gets `Open release page` instead of `Update`, and is never said to be
+  updated.
+- The restart is confirmed: tunnels and SSH connections close, MCP clients reconnect, projects keep running.
+- A check that fails is a quiet sentence in Settings: no toast, no dialog, no colour.
+
 ## Tunnels
 
 How sharing a port follows the rules above. What it does is in

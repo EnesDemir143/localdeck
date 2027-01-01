@@ -9,10 +9,12 @@ import {
   listenOpenPalette,
   listenOpenProject,
   listenRuntimeUpdates,
+  listenUpdateStatus,
 } from "@/lib/tauri";
 import { useRemoteStore } from "@/stores/remote-store";
 import { useRuntimeStore } from "@/stores/runtime-store";
 import { useUiStore } from "@/stores/ui-store";
+import { useUpdateStore } from "@/stores/update-store";
 
 /**
  * Startup sequence: subscribe to `runtime://updated`, `ui://open-project` and `ui://open-page` (tray →
@@ -42,6 +44,11 @@ export function useRuntimeBootstrap(onOpenRoute: (route: string) => void): {
     store.setLoading();
     // Nothing waits for it: without the remotes, this machine still works.
     void useRemoteStore.getState().load();
+    // Nor for updates. Listening comes first, so that nothing is missed in between.
+    const updates = useUpdateStore.getState();
+    void listenUpdateStatus(updates.setStatus)
+      .then(track, () => undefined)
+      .then(updates.load);
 
     void (async () => {
       try {

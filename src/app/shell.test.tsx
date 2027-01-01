@@ -3,7 +3,14 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { backend } from "@/test/backend";
-import { makeProject, makeRunningProject, makeScanner, makeSettings, makeSnapshot } from "@/test/fixtures";
+import {
+  makeProject,
+  makeRunningProject,
+  makeScanner,
+  makeSettings,
+  makeSnapshot,
+  makeUpdateStatus,
+} from "@/test/fixtures";
 import { useRuntimeStore } from "@/stores/runtime-store";
 import { useUiStore } from "@/stores/ui-store";
 import type { AppSnapshot, Settings } from "@/types";
@@ -74,6 +81,37 @@ describe("bootstrap states", () => {
     expect(backend.listenerCount("ui://open-page")).toBe(0);
     expect(backend.listenerCount("ui://open-palette")).toBe(0);
     expect(backend.listenerCount("ui://action-failed")).toBe(0);
+    expect(backend.listenerCount("update://changed")).toBe(0);
+  });
+});
+
+describe("updates at startup", () => {
+  test("what the backend knows already shows, and events follow it", async () => {
+    backendReturns();
+    backend.reply("get_update_status", makeUpdateStatus());
+    renderApp();
+    expect(await screen.findByRole("button", { name: "Update available 0.5.0" })).toBeInTheDocument();
+    act(() => backend.emit("update://changed", makeUpdateStatus({ phase: "ready" })));
+    expect(screen.getByRole("button", { name: "Update ready 0.5.0" })).toBeInTheDocument();
+  });
+
+  test("an event that overtakes the first answer wins", async () => {
+    backendReturns();
+    backend.handle("get_update_status", () => {
+      backend.emit("update://changed", makeUpdateStatus({ phase: "verifying" }));
+      return makeUpdateStatus({ phase: "downloading" });
+    });
+    renderApp();
+    expect(await screen.findByRole("button", { name: "Verifying…" })).toBeInTheDocument();
+  });
+
+  test("not being able to load them is no error of the app", async () => {
+    backendReturns();
+    backend.fail("get_update_status", { code: "INTERNAL", message: "no updater" });
+    renderApp();
+    expect(await screen.findByRole("heading", { name: HOME })).toBeInTheDocument();
+    expect(useRuntimeStore.getState()).toMatchObject({ status: "ready", error: null });
+    expect(screen.queryByText("no updater")).not.toBeInTheDocument();
   });
 });
 

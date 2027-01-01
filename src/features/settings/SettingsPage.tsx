@@ -14,7 +14,7 @@ import { describeError, toErrorPayload } from "@/lib/errors";
 import { forgetStoppedProjects, listEditors, updateSettings } from "@/lib/tauri";
 import { selectProjects, selectSettings, useRuntimeStore } from "@/stores/runtime-store";
 import type { EditorInfo, ErrorPayload, Settings, Theme } from "@/types";
-import { version } from "../../../package.json";
+import { AboutSection } from "./AboutSection";
 import { AgentAccessSection } from "./AgentAccessSection";
 import { BackupSection } from "./BackupSection";
 import { IgnoredProjectsSection } from "./IgnoredProjectsSection";
@@ -386,15 +386,16 @@ export function SettingsPage() {
       <SystemAccessSection />
       <KeyboardSection />
 
-      <SettingsSection title="About">
-        <div className="space-y-1">
-          <p className="font-medium">LocalDeck v{version}</p>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            No account, no telemetry. LocalDeck probes localhost ports to tell which ones speak HTTP,
-            and reaches other computers only when you share a port or use a remote.
-          </p>
-        </div>
-      </SettingsSection>
+      <AboutSection
+        automatic={settings.checkForUpdates}
+        onAutomaticChange={(checkForUpdates) =>
+          void save(
+            { checkForUpdates },
+            "Change automatic update checks",
+            checkForUpdates ? "Checking for updates once a day" : "Automatic update checks off",
+          )
+        }
+      />
 
       <ConfirmDialog
         open={confirmForget}

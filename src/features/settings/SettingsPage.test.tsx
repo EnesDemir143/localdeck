@@ -5,7 +5,6 @@ import { backend } from "@/test/backend";
 import { makeProject, makeScanner, makeSettings, makeSnapshot } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import type { AppSnapshot, EditorInfo, ImportReport, Settings, TerminalInfo } from "@/types";
-import { version } from "../../../package.json";
 import { SettingsPage } from "./SettingsPage";
 
 const EDITORS: EditorInfo[] = [
@@ -552,11 +551,11 @@ describe("system access", () => {
 });
 
 describe("about", () => {
-  test("states the version and when other computers are reached", async () => {
+  test("says when other computers are reached, GitHub included", async () => {
     await setup();
     const about = screen.getByRole("region", { name: "About" });
-    expect(about).toHaveTextContent(`LocalDeck v${version}`);
     expect(about).toHaveTextContent("no telemetry");
-    expect(about).toHaveTextContent("only when you share a port or use a remote");
+    expect(about).toHaveTextContent("only when you share a port, use a remote or update");
+    expect(about).toHaveTextContent("asks GitHub for new versions by itself only while automatic checks are on");
   });
 });

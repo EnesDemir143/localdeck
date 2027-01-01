@@ -1,5 +1,5 @@
 import { History, Plug, Search, Settings, ShieldAlert, Waypoints, X, type LucideIcon } from "lucide-react";
-import type { ComponentType, KeyboardEvent } from "react";
+import { Fragment, type ComponentType, type KeyboardEvent } from "react";
 import { Link, useLocation } from "react-router";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -7,6 +7,7 @@ import { DeviceSwitcher } from "@/features/remotes/device-switcher";
 import { remotePath } from "@/features/remotes/remote-model";
 import { useDeviceId } from "@/features/remotes/use-device";
 import { isLive } from "@/features/tunnels/tunnel-model";
+import { UpdateChip } from "@/features/updates/update-chip";
 import { usePlatform } from "@/hooks/use-platform";
 import { shortcutLabel } from "@/lib/platform";
 import { getLimitedAccessReasons } from "@/lib/scanner";
@@ -184,14 +185,17 @@ export function Sidebar() {
       <ul className="space-y-px border-t px-2.5 py-2">
         {deviceId === null && <LimitedAccess />}
         {(deviceId === null ? PLACES : remotePlaces(deviceId)).map(({ to, label, icon: Icon, Note }) => (
-          <li key={to}>
-            <Link to={to} draggable={false} aria-current={pathname === to ? "page" : undefined} className={ITEM}>
-              <Icon aria-hidden className={cn("mx-0.5 size-4 shrink-0 text-muted-foreground", ON_ACCENT)} />
-              {label}
-              {Note && " "}
-              {Note && <Note />}
-            </Link>
-          </li>
+          <Fragment key={to}>
+            {to === "/settings" && <UpdateChip className={ITEM} />}
+            <li>
+              <Link to={to} draggable={false} aria-current={pathname === to ? "page" : undefined} className={ITEM}>
+                <Icon aria-hidden className={cn("mx-0.5 size-4 shrink-0 text-muted-foreground", ON_ACCENT)} />
+                {label}
+                {Note && " "}
+                {Note && <Note />}
+              </Link>
+            </li>
+          </Fragment>
         ))}
       </ul>
     </nav>
