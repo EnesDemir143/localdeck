@@ -47,6 +47,8 @@
 
 誰かに見せたいときは、ポートにリンクを付けられます。自分の Tailscale ネットワーク内だけの非公開リンクか、Cloudflare 経由の公開リンクです。開いているトンネルは一か所で確認できます。
 
+サーバーで動いているプロジェクトもありますか。SSH でサーバーを追加すれば、別のデバイスに切り替える感覚で表示できます。許可すれば、コーディングエージェントも、どこで何が動いているかを推測せずに LocalDeck に問い合わせられます。
+
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="../images/how-it-works-dark.svg"><img src="../images/how-it-works-light.svg" width="840" alt="関係のわからない 7 つのプロセスが、Web、API、Worker のコンポーネントを持つ 1 つのプロジェクトになり、PostgreSQL は未割り当てのまま残る"></picture>
 </p>
@@ -66,6 +68,10 @@
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tunnels-dark.png"><img src="../images/tunnels-light.png" width="420" alt="Tunnels ページには、各トンネルのアドレス、開ける人、QR コード、ログが並ぶ"></picture><br><sub><b>トンネル:</b> すべてのアドレスと、開ける人</sub></td>
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/share-dark.png"><img src="../images/share-light.png" width="420" alt="共有ダイアログでは Cloudflare Quick Tunnel、Tailscale Serve、Tailscale Funnel を選べる"></picture><br><sub><b>共有:</b> ポートに非公開または公開のリンクを付ける</sub></td>
   </tr>
+  <tr>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/remotes-dark.png"><img src="../images/remotes-light.png" width="420" alt="サイドバーの上にあるデバイスの切り替えメニューに、この Mac と 2 台のサーバーが並ぶ。その横に、サーバー上のプロジェクトがアドレス、コンテナ、プロセスとともに表示されている"></picture><br><sub><b>リモート:</b> サーバー上のプロジェクトもワンクリックで表示</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/agents-dark.png"><img src="../images/agents-light.png" width="420" alt="Agent access の設定。Off、Read、Control の選択肢と、Claude Code を接続するコマンドがある"></picture><br><sub><b>エージェントのアクセス:</b> コーディングエージェントに許可する操作を決める</sub></td>
+  </tr>
 </table>
 
 <p align="center"><sub>画像は実際のアプリの画面で、表示されているプロジェクトは架空のものです。アプリの表示は英語です。</sub></p>
@@ -80,6 +86,8 @@
 - **空きポート:** ポートが使われているときは、次の空きポートでプロジェクトを起動できます
 - **ポートをリンクで共有する:** 自分の Tailscale ネットワーク内だけに、または Cloudflare か Tailscale を通して誰にでも公開できます。Cloudflare のリンクは、招待したメールアドレスだけに限ることもできます。共有ごとにアドレス、QR コード、ログがあり、LocalDeck を終了すると共有も終わります
 - **すでにあるトンネルを動かす:** Cloudflare の名前付きトンネル（named tunnel）を見つけて、起動と停止ができます。LocalDeck の外で起動したトンネルも一覧に出て、停止する前に確認します
+- **サーバーの中も見える:** SSH の設定から Linux サーバーを追加し、サイドバーの上部で切り替えます。サーバーのプロジェクト、コンテナ、ポート、Tailscale のアドレスと、どこにもつながらないアドレスがわかります。サーバーに何かをインストールしたり、変更を加えたりすることはありません
+- **コーディングエージェントに答える:** [MCP サーバー](#コーディングエージェントとの連携)が、このマシンとサーバーのどのポートをどのプロジェクトが使っているかを Claude Code などに伝えます。許可すれば、エージェントがプロジェクトを起動、再起動、停止することもできます
 - **メニューバーから使える:** macOS では、ウィンドウを開かなくても、パネルからプロジェクト、ポート、トンネルを探して操作できます
 - **必要なものを開く:** プロジェクトのアドレス、フォルダー、エディター、ターミナルを開きます。プロジェクトごとにも全体でも選べます
 - **問題が起きたら知らせる:** クラッシュ、ポートの競合、消えたコンポーネントを通知します。自動再起動も選べて、5 回失敗するとあきらめます
@@ -119,6 +127,28 @@ bun run tauri build
 | [`cloudflared`](https://developers.cloudflare.com/tunnel/downloads/) | アカウントなしで使える公開リンク（Quick Tunnel）、招待したメールアドレスだけのリンク（2026.9.2 以降）、すでにある名前付きトンネル |
 | [`tailscale`](https://tailscale.com/download) | 自分の Tailscale ネットワークからだけ開けるリンク（Serve）と公開リンク（Funnel） |
 
+### リモートに必要なもの
+
+`ssh` と鍵ですでに接続できる、Linux のサーバーが必要です。サイドバー上部のメニューで **Add remote…** を選び、SSH の設定からホストを選ぶか、`user@host` を入力します。新しいサーバーを信頼するかどうかなど、`ssh` が確認を求める場合は、先にターミナルで一度接続しておいてください。
+
+LocalDeck は、サーバーを表示している間だけ、接続に使うユーザーの権限で情報を読み取ります。ほかのユーザーのプロセスなど、そのユーザーに見えないものは表示されません。コンテナは Docker または Podman から、アドレスは Tailscale の Serve と Funnel から見つけます。
+
+## コーディングエージェントとの連携
+
+LocalDeck には [MCP](https://modelcontextprotocol.io) サーバーが組み込まれています。**Settings → Agent access** でオンにするまでは無効です。エージェントに合わせたコマンドも同じ場所にあります。macOS の Claude Code では、次のようにします。
+
+```bash
+claude mcp add localdeck -- /Applications/LocalDeck.app/Contents/MacOS/localdeck mcp
+```
+
+| アクセス | エージェントができること |
+| --- | --- |
+| Off | 何もできません |
+| Read | プロジェクト、ポート、トンネル、リモートの確認、空きポートの検索、LocalDeck から起動したプロジェクトの出力の読み取り |
+| Control | 上記に加えて、このマシンのプロジェクトの起動、再起動、停止 |
+
+エージェントがプロセスを強制終了したり、トンネルを開いたり、設定を変えたり、独自のコマンドを実行したり、サーバーに変更を加えたりすることは決してできません。接続するには LocalDeck が起動している必要があり、接続できるのは自分のユーザーアカウントのプログラムだけです。
+
 ## ショートカット
 
 | 操作 | macOS | Linux |
@@ -146,7 +176,10 @@ bun run tauri build
 - アカウントもテレメトリも LocalDeck のサーバーもありません。LocalDeck が自分からリクエストを送る先は、自分のマシンですでに開いているポートだけで、HTTP に応答するかどうかを確かめるためのものです。
 - ポートを共有すると、その通信は Cloudflare または Tailscale を通ります。自分で共有を始めたときだけです。公開リンクは、リンクを知っている人なら誰でも開けます。
 - 名前付きトンネルを Cloudflare に問い合わせるのは、Tunnels ページを開いている間だけです。
-- プロジェクト、設定、履歴は、自分のコンピューターの SQLite ファイルに保存されます。CPU、メモリ、プロセスのデータがディスクに書き込まれることはありません。
+- 追加したサーバーに接続するのは、そのサーバーを表示している間か、エージェントが問い合わせたときだけです。LocalDeck は自分の `ssh` と鍵を使い、保存するのはサーバーのアドレスと名前だけです。
+- 接続したエージェントは、アクセスレベルで許可された情報を見て、それを自身の AI サービスに渡します。プロセスのコマンドラインが含まれることはありません。
+- プロジェクト、設定、サーバー、履歴は、自分のコンピューターの SQLite ファイルに保存されます。CPU、メモリ、プロセスのデータがディスクに書き込まれることはありません。
+- LocalDeck から起動したプロジェクトの出力は、自分だけが読めるファイルに、次に起動するまで保存されます。5 MB を超えた分は切り詰められます。
 - コマンドはプロジェクト自身のファイルから取得し、シェルを通さずに実行します。読み込んだバックアップがコマンドを追加することはできません。
 
 ## 制限
@@ -155,9 +188,10 @@ bun run tauri build
 - Stop は各コンポーネントに終了を求めます。残ったものを強制終了するかどうかは、あなたが決めます。
 - LocalDeck から起動したプロジェクトは、アプリを終了しても動き続けます。共有とトンネルは終わります。LocalDeck が強制終了された場合は残ることがあり、次の起動時に、LocalDeck の外で起動したものとして一覧に出ます。
 - Cloudflare の Quick Tunnel には稼働の保証がありません。server-sent events は使えず、同時に処理できるリクエストは 200 件までです。
-- Tailscale の Serve と Funnel は、実際の Tailscale ネットワークではまだ試していません。
+- Tailscale の Serve と Funnel による共有は、実際の Tailscale ネットワークではまだ試していません。
+- リモートに対応しているのは Linux サーバーだけで、できるのは表示だけです。リモートで何かを起動したり停止したりすることはできません。
 - Linux のトレイアイコンはデスクトップ環境に左右されます。トレイがない場合、ウィンドウを閉じるとアプリが終了します。
-- LocalDeck は Docker の管理ツールでもターミナルでもありません。表示するログは、LocalDeck が起動したトンネルのものだけです。
+- LocalDeck は Docker の管理ツールでも、サーバーの管理パネルでも、ターミナルでもありません。表示するログは、LocalDeck が起動したトンネルのものだけです。
 
 ## ドキュメント
 

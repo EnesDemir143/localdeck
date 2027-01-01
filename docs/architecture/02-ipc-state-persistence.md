@@ -134,6 +134,13 @@ get_tunnel_log
 open_tunnel_url
 open_tunnel_setup
 get_tunnel_qr
+list_remotes
+list_remote_candidates
+add_remote
+remove_remote
+refresh_remote
+open_remote_address
+get_agent_setup
 ```
 
 Names may follow Rust/Tauri conventions, but keep commands narrow and intention-revealing.
@@ -141,6 +148,8 @@ Names may follow Rust/Tauri conventions, but keep commands narrow and intention-
 Never expose a generic `exec(command: string)` command to the frontend.
 
 `share_port` takes the id of a port, never an address. `open_tunnel_url` and `get_tunnel_qr` take the id of a tunnel and the number of its route. The log is the only part of a tunnel that is fetched separately, because it is long and rarely looked at.
+
+Remotes are not part of `AppSnapshot`: a server is read when its page asks (`refresh_remote`), not by the scanner. `open_remote_address` takes the id of an address from the last answer, never a URL.
 
 ### Events
 
@@ -166,7 +175,7 @@ Additional small events are acceptable for actionable one-off notifications, but
 
 ## Zustand
 
-Use two conceptual stores.
+Use two conceptual stores, and a third for remotes, which holds the last answer of each server.
 
 ### Runtime store
 
@@ -242,6 +251,17 @@ created_at
 ### settings
 
 Either explicit columns in a singleton row or typed key/value storage.
+
+### remotes
+
+```text
+id
+target UNIQUE
+name
+created_at
+```
+
+What a server answers stays in memory and has no table.
 
 ## Activity retention
 

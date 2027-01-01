@@ -16,7 +16,7 @@ changes which machine they are on.
 ## Decisions
 
 1. **The system's `ssh`.** It already knows the user's config, agent, keys and jump hosts. LocalDeck
-   stores only the target (`cx33-agent` or `user@host`) and a name.
+   stores only the target (`box-agent` or `user@host`) and a name.
 2. **Nobody is there to answer.** `BatchMode=yes`: an unknown host key or a password prompt is a
    failure that names the command to run once in a terminal. Host key checking is never weakened.
 3. **One connection per look.** A fixed script, part of LocalDeck, runs once and prints everything.

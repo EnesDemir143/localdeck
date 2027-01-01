@@ -9,7 +9,9 @@ LocalDeck is local software with unusually powerful capabilities:
 - sending termination signals;
 - spawning development commands;
 - opening local files/apps/URLs;
-- making a local port reachable from outside through a tunnel.
+- making a local port reachable from outside through a tunnel;
+- connecting to the user's servers with the user's keys;
+- answering, and if allowed obeying, coding agents.
 
 The design must minimize the authority exposed to the webview.
 
@@ -89,6 +91,24 @@ Rules:
 - Tokens and credentials are not kept with a tunnel. They are removed from its log lines before those are stored. Logs are bounded and stay in memory.
 - Only addresses that LocalDeck holds for a known tunnel are opened in the browser.
 
+## Remotes
+
+- Only the system's `ssh` connects, without prompts and with host key checking as the user configured it.
+- The script is fixed and part of LocalDeck. It only reads and never uses `sudo`. Its CPU time is limited, so that a mistake can't leave a busy process behind.
+- A target is checked before use and passed as one argument after `--`.
+- What a server prints is untrusted: bounded, parsed without trusting its shape, and never run. Only `http` and `https` addresses can be opened.
+- Remote process ids have their own type of record and can't be signalled.
+- A server is contacted only while its pages can be seen, or when an agent asks.
+
+## Agent access
+
+- Off by default, and turned on only in the app. A backup can't turn it on.
+- A Unix socket in a folder only the user can enter. No TCP port, so a web page can't reach it.
+- The level is checked at every call. The user's confirmation in the agent's application is not a boundary LocalDeck relies on.
+- Answers hold no command lines, arguments or environment. Logs are cleaned of known credentials, which can't catch every secret.
+- Names and logs come from programs and servers. An agent is told to treat them as data, which lowers the risk of injected instructions but doesn't remove it.
+- An agent can't force-kill, open a tunnel, change settings, run a free command or change a remote.
+
 ## HTTP probing
 
 Only probe endpoints already discovered as local listening sockets.
@@ -142,6 +162,14 @@ These are engineering guardrails rather than hard benchmarking promises.
 - HTTP probes only on port changes/new ports;
 - debounce/throttle last-seen persistence;
 - keep React rerenders bounded using stable store selectors/components.
+
+## Dependency review (0.3.0)
+
+Recheck by 2027-02-01 or before the next release, whichever comes first. The remaining high and
+critical Bun advisories concern the shadcn CLI dependency tree (only its static CSS is imported)
+and Happy DOM with ws (trusted test fixtures only). Neither runs in the packaged app. Do not run
+the CLI against untrusted registries or load external pages in the test environment. The outstanding
+critical cross-spawn issue concerns Windows batch files, outside both supported platforms.
 
 ## Failure behavior
 

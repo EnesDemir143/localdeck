@@ -47,6 +47,8 @@
 
 想给别人看？为端口生成一个链接：仅限你的 Tailscale 网络访问，或通过 Cloudflare 公开，并在一处查看所有打开的隧道。
 
+有些项目运行在服务器上？通过 SSH 添加这台服务器，就能像切换设备一样切换过去。如果你允许，编程智能体还可以直接向 LocalDeck 查询什么在哪里运行，不必去猜。
+
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="../images/how-it-works-dark.svg"><img src="../images/how-it-works-light.svg" width="840" alt="七个看似无关的进程变成一个包含 Web、API 和 Worker 组件的项目，PostgreSQL 则保持未归属"></picture>
 </p>
@@ -66,6 +68,10 @@
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tunnels-dark.png"><img src="../images/tunnels-light.png" width="420" alt="Tunnels 页面列出每个隧道的地址、谁可以打开、二维码和日志"></picture><br><sub><b>隧道：</b>每个地址，以及谁可以打开</sub></td>
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/share-dark.png"><img src="../images/share-light.png" width="420" alt="分享窗口提供 Cloudflare Quick Tunnel、Tailscale Serve 和 Tailscale Funnel"></picture><br><sub><b>分享：</b>为端口生成私有或公开链接</sub></td>
   </tr>
+  <tr>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/remotes-dark.png"><img src="../images/remotes-light.png" width="420" alt="侧边栏上方的设备切换菜单列出这台 Mac 和两台服务器，旁边是服务器上的一个项目及其地址、容器和进程"></picture><br><sub><b>远程服务器：</b>一键查看服务器上的项目</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/agents-dark.png"><img src="../images/agents-light.png" width="420" alt="Agent access 设置：Off、Read 或 Control，以及用于连接 Claude Code 的命令"></picture><br><sub><b>智能体访问：</b>决定编程智能体可以做什么</sub></td>
+  </tr>
 </table>
 
 <p align="center"><sub>图片展示的是应用的真实界面，其中的项目是虚构的。应用界面为英文。</sub></p>
@@ -80,6 +86,8 @@
 - **空闲端口：** 端口被占用时，在下一个空闲端口上启动项目
 - **用链接分享端口：** 仅限你自己的 Tailscale 网络访问，或通过 Cloudflare 或 Tailscale 公开。Cloudflare 链接还可以只对受邀邮箱开放。每个分享都有地址、二维码和日志，退出 LocalDeck 时分享随之结束
 - **运行你已有的隧道：** 找到你的 Cloudflare 命名隧道（named tunnel），并启动或停止它们。在 LocalDeck 之外启动的隧道也会列出，停止之前会先询问
+- **也能查看你的服务器：** 从 SSH 配置中添加一台 Linux 服务器，然后在侧边栏顶部切换过去。你可以看到它的项目、容器、端口和 Tailscale 地址，以及哪些地址背后没有任何服务。不会在服务器上安装或更改任何东西
+- **回答编程智能体的问题：** [MCP 服务器](#供编程智能体使用)会告诉 Claude Code 等智能体，这台电脑和你的服务器上哪个项目在用哪个端口。如果你允许，它们还可以启动、重启和停止项目
 - **在菜单栏中操作：** 在 macOS 上，可以通过面板查找并操作项目、端口和隧道，无需打开窗口
 - **打开你需要的东西：** 项目的地址、文件夹、编辑器或终端，可以按项目选择，也可以统一设置
 - **出问题时通知你：** 崩溃、端口冲突和组件消失时发送通知，还可以开启自动重启，尝试五次后停止
@@ -119,6 +127,28 @@ bun run tauri build
 | [`cloudflared`](https://developers.cloudflare.com/tunnel/downloads/) | 无需账号的公开链接（Quick Tunnel）、仅限受邀邮箱的链接（2026.9.2 或更高版本），以及你已有的命名隧道 |
 | [`tailscale`](https://tailscale.com/download) | 只有你的 Tailscale 网络能打开的链接（Serve），以及公开链接（Funnel） |
 
+### 远程服务器需要什么
+
+一台运行 Linux、并且你已经能用 `ssh` 和密钥登录的服务器。在侧边栏顶部的菜单中选择 **Add remote…**，然后从 SSH 配置中选一台主机，或输入 `user@host`。如果 `ssh` 会提问，例如是否信任新服务器，请先在终端中连接一次。
+
+LocalDeck 只在你查看服务器时读取它的信息，使用的是你连接时的用户身份。该用户无权查看的内容，例如其他用户的进程，不会显示。容器通过 Docker 或 Podman 查找，地址通过 Tailscale Serve 和 Funnel 查找。
+
+## 供编程智能体使用
+
+LocalDeck 内置了 [MCP](https://modelcontextprotocol.io) 服务器。它默认关闭，需要你在 **Settings → Agent access** 中开启，那里也有适用于你的智能体的命令。在 macOS 上使用 Claude Code 时：
+
+```bash
+claude mcp add localdeck -- /Applications/LocalDeck.app/Contents/MacOS/localdeck mcp
+```
+
+| 访问级别 | 智能体可以做什么 |
+| --- | --- |
+| Off | 什么都不能做 |
+| Read | 查看项目、端口、隧道和远程服务器，查找空闲端口，以及读取由 LocalDeck 启动的项目的输出 |
+| Control | 还可以启动、重启和停止这台电脑上的项目 |
+
+智能体永远不能强制结束进程、打开隧道、更改设置、运行自己的命令，也不能更改服务器上的任何内容。LocalDeck 必须处于运行状态，并且只有你自己用户账户下的程序才能连接。
+
 ## 快捷键
 
 | 操作 | macOS | Linux |
@@ -146,7 +176,10 @@ bun run tauri build
 - 没有账号，没有遥测，也没有 LocalDeck 服务器。LocalDeck 自身只向你自己电脑上已经打开的端口发送请求，用来判断对方是否使用 HTTP。
 - 分享端口时，它的流量会经过 Cloudflare 或 Tailscale。只有在你启动分享后才会这样。任何拿到公开链接的人都能打开它。
 - 只有在 Tunnels 页面打开时，才会向 Cloudflare 查询你的命名隧道。
-- 项目、设置和历史记录保存在你电脑上的一个 SQLite 文件中。CPU、内存和进程数据从不写入磁盘。
+- 只有在你查看已添加的服务器，或智能体发出请求时，LocalDeck 才会连接它。LocalDeck 使用你自己的 `ssh` 和密钥，只保存服务器的地址和名称。
+- 你连接的智能体能看到其访问级别允许的内容，并会把这些内容传给它自己的 AI 服务。其中绝不包含进程的命令行。
+- 项目、设置、服务器和历史记录保存在你电脑上的一个 SQLite 文件中。CPU、内存和进程数据从不写入磁盘。
+- 由 LocalDeck 启动的项目，其输出保存在只有你能读取的文件中，直到该项目下次启动。超过 5 MB 时会被截断。
 - 命令来自项目自身的文件，运行时不经过 shell。导入的备份无法添加命令。
 
 ## 限制
@@ -155,9 +188,10 @@ bun run tauri build
 - Stop 会请求每个组件退出。如果有组件没有退出，是否强制结束由你决定。
 - 退出 LocalDeck 后，由它启动的项目会继续运行，分享和隧道则会结束。如果 LocalDeck 是被强制结束的，它们可能仍然开着；下次启动时，会显示为在 LocalDeck 之外启动。
 - Cloudflare Quick Tunnel 不保证可用性，不支持 server-sent events，最多同时处理 200 个请求。
-- Tailscale Serve 和 Funnel 尚未在真实的 Tailscale 网络中试用过。
+- 通过 Tailscale Serve 和 Funnel 分享的功能尚未在真实的 Tailscale 网络中试用过。
+- 远程服务器仅支持 Linux，而且只能查看：无法在上面启动或停止任何东西。
 - 在 Linux 上，托盘图标取决于桌面环境。没有托盘时，关闭窗口就会退出应用。
-- LocalDeck 不是 Docker 管理器，也不是终端。它只显示由它启动的隧道的日志。
+- LocalDeck 不是 Docker 管理器、服务器面板，也不是终端。它只显示由它启动的隧道的日志。
 
 ## 文档
 

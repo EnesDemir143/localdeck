@@ -43,7 +43,12 @@ SOFTWARE.
 | --- | --- |
 | [`cloudflared`](https://github.com/cloudflare/cloudflared) | Apache-2.0 |
 | [`tailscale`](https://github.com/tailscale/tailscale) | BSD-3-Clause |
+| [`ssh`](https://www.openssh.com) (OpenSSH) | BSD and similar |
 
-LocalDeck runs these programs only if you have installed them yourself. They are not part of LocalDeck, and none of their code is copied into it. Their own licences apply to them, and the terms of Cloudflare and Tailscale apply to the services behind them.
+LocalDeck runs these programs only if they are on your computer already. On a remote it also asks `docker`, `podman` and `tailscale`, if they are there. None of them are part of LocalDeck, and none of their code is copied into it. Their own licences apply to them, and the terms of Cloudflare and Tailscale apply to the services behind them.
+
+## Libraries
+
+LocalDeck is built with open-source libraries, listed with their versions in `src-tauri/Cargo.lock` and `bun.lock`. The MCP server uses [`rmcp`](https://github.com/modelcontextprotocol/rust-sdk), the official Rust SDK of the Model Context Protocol, under the Apache License 2.0.
 
 Cloudflare, Tailscale and the other names used here are trademarks of their owners. LocalDeck is not affiliated with or endorsed by any of them.

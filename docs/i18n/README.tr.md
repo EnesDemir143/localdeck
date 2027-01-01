@@ -47,6 +47,8 @@ Bir geliştirme sunucusu başlat, LocalDeck onu bulsun. Birbirine ait süreçler
 
 Birine göstermen mi gerekiyor? Porta bir bağlantı ver: yalnızca kendi Tailscale ağına açık ya da Cloudflare üzerinden herkese açık. Açık olan bütün tünelleri tek yerde görürsün.
 
+Projelerinden bazıları bir sunucuda mı çalışıyor? SSH üzerinden ekle ve başka bir cihazmış gibi ona geç. İzin verirsen kodlama ajanın LocalDeck'e nerede ne çalıştığını sorabilir; tahmin etmek zorunda kalmaz.
+
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="../images/how-it-works-dark.svg"><img src="../images/how-it-works-light.svg" width="840" alt="Birbirinden kopuk yedi süreç, web, API ve worker bileşenleri olan tek bir projeye dönüşüyor; PostgreSQL sahipsiz kalıyor"></picture>
 </p>
@@ -66,6 +68,10 @@ Birine göstermen mi gerekiyor? Porta bir bağlantı ver: yalnızca kendi Tailsc
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/tunnels-dark.png"><img src="../images/tunnels-light.png" width="420" alt="Tunnels sayfası her tüneli adresi, kimin açabildiği, QR kodu ve günlüğüyle listeler"></picture><br><sub><b>Tünel:</b> her adres ve onu kimin açabildiği</sub></td>
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/share-dark.png"><img src="../images/share-light.png" width="420" alt="Paylaşma penceresi Cloudflare Quick Tunnel, Tailscale Serve ve Tailscale Funnel seçeneklerini sunar"></picture><br><sub><b>Paylaş:</b> bir porta özel ya da herkese açık bağlantı ver</sub></td>
   </tr>
+  <tr>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/remotes-dark.png"><img src="../images/remotes-light.png" width="420" alt="Kenar çubuğunun üstündeki cihaz değiştirici bu Mac'i ve iki sunucuyu listeler. Yanında adresi, konteynerleri ve süreçleriyle bir sunucudaki proje var"></picture><br><sub><b>Uzaklar:</b> sunucularındaki projeler, tek tık uzakta</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="../images/agents-dark.png"><img src="../images/agents-light.png" width="420" alt="Ajan erişimi ayarları: kapalı, okuma ya da kontrol ve Claude Code'u bağlayan komut"></picture><br><sub><b>Ajan erişimi:</b> kodlama ajanlarının ne yapabileceğine karar ver</sub></td>
+  </tr>
 </table>
 
 <p align="center"><sub>Görseller uygulamanın kendi arayüzünü uydurma projelerle gösterir. Arayüz İngilizcedir.</sub></p>
@@ -80,6 +86,8 @@ Birine göstermen mi gerekiyor? Porta bir bağlantı ver: yalnızca kendi Tailsc
 - **Boş port:** port doluysa projeyi sıradaki boş portta başlatır
 - **Bir portu bağlantıyla paylaşır:** yalnızca kendi Tailscale ağına açık ya da Cloudflare veya Tailscale üzerinden herkese açık. Cloudflare bağlantısını davet ettiğin e-postalarla da sınırlayabilirsin. Her paylaşımın adresi, QR kodu ve günlüğü vardır; LocalDeck'ten çıkınca paylaşım biter
 - **Var olan tünellerini çalıştırır:** Cloudflare'deki adlandırılmış tünellerini (named tunnel) bulur, başlatır ve durdurur. LocalDeck dışında başlatılan tüneller de listelenir; birini durdurmadan önce sorar
+- **Sunucularını da gösterir:** SSH ayarlarından bir Linux sunucusu ekle ve kenar çubuğunun üstünden ona geç. Projelerini, konteynerlerini, portlarını ve Tailscale adreslerini, ayrıca hiçbir yere gitmeyen adresleri görürsün. Oraya hiçbir şey kurulmaz veya değiştirilmez
+- **Kodlama ajanına cevap verir:** bir [MCP sunucusu](#kodlama-ajanları-için), Claude Code'a ve diğerlerine hangi projenin hangi portta olduğunu, hem burada hem sunucularında söyler. İzin verirsen projeleri başlatabilir, yeniden başlatabilir ve durdurabilirler
 - **Menü çubuğundan çalışır:** macOS'ta bir panel, pencereyi açmadan projeleri, portları ve tünelleri bulur ve yönetir
 - **Doğru şeyi açar:** projenin adresini, klasörünü, editörünü ya da terminalini; seçimi proje başına ya da hepsi için yapabilirsin
 - **Bir şey bozulunca haber verir:** çökme, port çakışması ve kaybolan bileşen bildirimleri, bir de istersen beş denemeden sonra bırakan otomatik yeniden başlatma
@@ -119,6 +127,28 @@ Paylaşım, kendin kurduğun komut satırı araçlarını kullanır. İkisi de i
 | [`cloudflared`](https://developers.cloudflare.com/tunnel/downloads/) | Hesap gerektirmeyen herkese açık bağlantılar (Quick Tunnel), davet edilen e-postalara özel bağlantılar (2026.9.2 ya da üstü) ve var olan adlandırılmış tünellerin |
 | [`tailscale`](https://tailscale.com/download) | Yalnızca Tailscale ağının açabildiği bağlantılar (Serve) ve herkese açık bağlantılar (Funnel) |
 
+### Uzakların ihtiyacı olanlar
+
+SSH ve bir anahtarla zaten erişebildiğin, Linux çalıştıran bir sunucu. Kenar çubuğunun üstündeki menüden **Add remote…** seçeneğini seçip SSH ayarlarından bir sunucu seç veya `user@host` yaz. `ssh` yeni bir sunucuya güvenip güvenmediğini sormak gibi bir soru soracaksa önce terminalden bir kez bağlan.
+
+LocalDeck, sunucuya bağlı olduğun kullanıcı olarak ona baktığın sürece okur. O kullanıcının göremediği, başkalarının süreçleri gibi şeyler gizli kalır. Konteynerler Docker veya Podman ile, adresler Tailscale Serve ve Funnel ile bulunur.
+
+## Kodlama ajanları için
+
+LocalDeck'in yerleşik bir [MCP](https://modelcontextprotocol.io) sunucusu vardır. **Settings → Agent access** bölümünden açana kadar kapalıdır; ajanının komutunu da burada bulursun. macOS'ta Claude Code için:
+
+```bash
+claude mcp add localdeck -- /Applications/LocalDeck.app/Contents/MacOS/localdeck mcp
+```
+
+| Erişim | Ajanın yapabilecekleri |
+| --- | --- |
+| Kapalı | Hiçbir şey |
+| Okuma | Projeleri, portları, tünelleri ve uzakları görmek; boş port bulmak ve LocalDeck'ten başlatılan projelerin çıktısını okumak |
+| Kontrol | Bunlara ek olarak bu bilgisayardaki projeleri başlatmak, yeniden başlatmak ve durdurmak |
+
+Bir ajan bir süreci asla zorla kapatamaz, tünel açamaz, ayar değiştiremez, kendi komutunu çalıştıramaz veya sunucuda hiçbir şeyi değiştiremez. LocalDeck'in çalışıyor olması gerekir; yalnızca kendi kullanıcı hesabındaki programlar bağlanabilir.
+
 ## Kısayollar
 
 | İşlem | macOS | Linux |
@@ -146,7 +176,10 @@ Proje, çalışan sürecin üstündeki en yakın Git kökü, workspace kökü ya
 - Hesap, telemetri ve LocalDeck sunucusu yok. LocalDeck kendiliğinden yalnızca bilgisayarında zaten açık olan portlara istek gönderir ve HTTP konuşup konuşmadıklarına bakar.
 - Bir portu paylaşmak, trafiğini Cloudflare ya da Tailscale üzerinden geçirir. Bu yalnızca sen başlattığında olur. Herkese açık bir bağlantıyı, elinde olan herkes açabilir.
 - Adlandırılmış tünellerin Cloudflare'de yalnızca Tunnels sayfası açıkken aranır.
-- Projeler, ayarlar ve geçmiş bilgisayarındaki bir SQLite dosyasında durur. CPU, bellek ve süreç verileri diske hiç yazılmaz.
+- Eklediğin bir sunucuyla yalnızca ona bakarken veya bir ajan istediğinde iletişim kurulur. LocalDeck kendi `ssh` aracını ve anahtarlarını kullanır; yalnızca sunucunun adresini ve adını saklar.
+- Bağladığın bir ajan, erişim düzeyinin izin verdiği şeyleri görür ve kendi yapay zekâ hizmetine gönderir. Komut satırları hiçbir zaman dahil edilmez.
+- Projeler, ayarlar, sunucular ve geçmiş bilgisayarındaki bir SQLite dosyasında durur. CPU, bellek ve süreç verileri diske hiç yazılmaz.
+- LocalDeck'ten başlatılan bir projenin çıktısı, bir sonraki başlatmaya kadar yalnızca senin okuyabileceğin bir dosyada tutulur. 5 MB'ı aşarsa kesilir.
 - Komutlar projenin kendi dosyalarından gelir ve kabuk olmadan çalışır. İçe aktarılan bir yedek yeni komut ekleyemez.
 
 ## Sınırlar
@@ -155,9 +188,10 @@ Proje, çalışan sürecin üstündeki en yakın Git kökü, workspace kökü ya
 - Stop her bileşenden kapanmasını ister. Kapanmayan olursa zorlayıp zorlamamak senin kararındır.
 - LocalDeck'ten başlattığın projeler, uygulamadan çıktıktan sonra da çalışmaya devam eder. Paylaşımlar ve tüneller ise kapanır. LocalDeck normal kapanmak yerine zorla sonlandırılırsa açık kalabilirler; sonraki açılışta LocalDeck dışında başlatılmış olarak listelenirler.
 - Cloudflare Quick Tunnel için çalışma süresi sözü verilmez; server-sent events taşımaz ve aynı anda en fazla 200 istek kabul eder.
-- Tailscale Serve ve Funnel henüz canlı bir Tailscale ağında denenmedi.
+- Tailscale Serve ve Funnel ile paylaşım henüz canlı bir Tailscale ağında denenmedi.
+- Uzaklar yalnızca Linux sunuculardır ve sadece görüntülemek içindir: oralarda hiçbir şey başlatılamaz veya durdurulamaz.
 - Linux'ta tepsi simgesi masaüstü ortamına bağlıdır. Simge yoksa pencereyi kapatmak uygulamadan çıkar.
-- LocalDeck bir Docker yöneticisi ya da terminal değildir. Gösterdiği tek günlük, kendi başlattığı tünelinkidir.
+- LocalDeck bir Docker yöneticisi, sunucu paneli ya da terminal değildir. Gösterdiği tek günlük, kendi başlattığı tünelinkidir.
 
 ## Belgeler
 

@@ -20,6 +20,10 @@ bun run tauri build    # native bundle under src-tauri/target/release/bundle/
 
 The first Rust build takes a few minutes.
 
+### Trying agent access
+
+Turn it on in Settings, then connect any MCP client to `src-tauri/target/debug/localdeck mcp`. The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) shows every tool and answer. The development app and the installed one share one data folder, so only one of them can serve agents at a time.
+
 ### Trying tunnels
 
 Tunnels use the tools on your machine. Neither is needed to build or test LocalDeck.
@@ -41,6 +45,8 @@ cargo test --manifest-path src-tauri/Cargo.toml                  # engine, persi
 
 The Rust tests build their own fixture projects in temporary folders (spaces, non-ASCII paths, Git worktrees, monorepos, Tauri layouts) and never read your real home folder. A few service tests start short-lived `sleep` and `sh` processes to exercise real signals and managed start and stop.
 
+The remote tests in `src-tauri/tests/remotes.rs` use a stand-in `ssh` in the same way, and `src-tauri/tests/mcp.rs` connects a real MCP client to a socket in a temporary folder.
+
 The tunnel tests in `src-tauri/tests/tunnels.rs` run the real commands against stand-in `cloudflared` and `tailscale` scripts that print recorded output. They contact neither Cloudflare nor Tailscale.
 
 `cargo test`, run inside `src-tauri/`, also regenerates the TypeScript types in `src/types/generated/` from the Rust models with `ts-rs`. From the repository's root it writes them to `src-tauri/bindings/` instead, because Cargo doesn't see `src-tauri/.cargo/config.toml` there.
@@ -49,13 +55,14 @@ The tunnel tests in `src-tauri/tests/tunnels.rs` run the real commands against s
 
 ```text
 React + TypeScript (presentation only)
-  Project page · Ports · Tunnels · Activity · Settings · Command palette · Tray panel
+  Device switcher · Project page · Ports · Tunnels · Activity · Settings · Command palette · Tray panel
   Zustand: runtime projection + UI state
         │  Tauri commands (explicit actions)   ▲  event `runtime://updated` (full snapshot)
 ┌───────▼──────────────────────────────────────┴─────────┐
 │ commands/    narrow, intention-revealing IPC             │
+│ mcp/         the same services for coding agents         │
 │ services/    runtime state, scanner thread, actions,     │
-│              tunnels                                     │
+│              tunnels, remotes                            │
 │ engine/      process tree → project roots → grouping →   │
 │              stack → components → ports → HTTP → URL     │
 │ persistence/ SQLite (rusqlite)                           │
@@ -68,6 +75,8 @@ React + TypeScript (presentation only)
 - **Ports need evidence.** A port belongs to a project only when its PID, working folder or process tree says so. Global services stay unassigned and sockets with several possible owners stay ambiguous.
 - **HTTP probes stay local.** Known dev servers are recognised directly. Otherwise LocalDeck sends a short `HEAD` or `GET` to loopback endpoints it has already found. It never scans port ranges and never follows redirects.
 - **Tunnels are child processes.** A share runs `cloudflared` or `tailscale` in the foreground and ends with LocalDeck. Its state is part of the snapshot; only its log is fetched separately. See the [tunnels design](superpowers/specs/2027-01-01-tunnels-design.md).
+- **Remotes are only read.** One `ssh` connection runs a fixed script and prints everything LocalDeck needs. Remote facts have their own types and never mix with local processes. See the [remotes design](superpowers/specs/2027-01-01-remotes-design.md).
+- **Agents use the same services.** `localdeck mcp` carries bytes between an agent and a socket of the running app. The access level is checked at every call. See the [MCP design](superpowers/specs/2027-01-01-mcp-design.md).
 - **One scan at a time.** A scanner thread owns the pace: about every 2 seconds while the window can be seen, every 10 seconds in the background. Project roots and stacks are cached, and the file system is never deep-scanned on a tick.
 - **Dependencies stay behind LocalDeck's own models.** `sysinfo` and `netstat2` are wrapped in `engine/providers.rs`.
 
@@ -79,6 +88,8 @@ src-tauri/src/
   engine/                deterministic discovery and classification
   services/              runtime state, scanner, activity tracker, actions
   services/tunnels/      shares and named tunnels through cloudflared and tailscale
+  services/remote/       servers over ssh: the script, its parsers and grouping
+  mcp/                   MCP server for agents: socket, bridge, tools
   persistence/           SQLite schema, migrations, bounded activity
   platform/              signals, folder/editor/terminal, managed spawn, tools (macOS and Linux)
   commands/              Tauri IPC surface
@@ -96,7 +107,11 @@ One SQLite file, `localdeck.db`:
 | macOS | `~/Library/Application Support/com.ogunbaysal.localdeck/` |
 | Linux | `~/.local/share/com.ogunbaysal.localdeck/` |
 
-It holds projects, overrides, settings and the last 500 activity events. CPU, memory, process and socket samples are never written, and neither are tunnels or their logs. An exported backup names commands by id only, and importing one rebuilds every command from the project's own files.
+It holds projects, overrides, settings, the address and name of each remote, and the last 500 activity events. CPU, memory, process and socket samples are never written, and neither are tunnels or their logs. What a server answers stays in memory.
+
+Next to it, `logs/` holds the output of projects started from LocalDeck, one file each, readable only by you and cut above 5 MB. `mcp/` holds the socket for agents while access is on.
+
+An exported backup names commands by id only, and importing one rebuilds every command from the project's own files.
 
 ## Verification status
 

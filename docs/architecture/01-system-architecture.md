@@ -48,6 +48,8 @@ src-tauri/src/
 │   ├── ports.rs
 │   ├── actions.rs
 │   ├── tunnels.rs
+│   ├── remotes.rs
+│   ├── agent.rs
 │   └── settings.rs
 ├── engine/
 │   ├── mod.rs
@@ -72,7 +74,9 @@ src-tauri/src/
 │   ├── project_service.rs
 │   ├── process_service.rs
 │   ├── action_service.rs
-│   └── tunnels/        supervisor, cloudflared, tailscale
+│   ├── tunnels/        supervisor, cloudflared, tailscale
+│   └── remote/         servers over ssh, only read
+├── mcp/                the same services for coding agents
 ├── persistence/
 │   ├── mod.rs
 │   ├── database.rs

@@ -47,6 +47,8 @@ Start a dev server and LocalDeck finds it. It puts the processes and ports that 
 
 Need to show it to someone? Give a port a link, private on your Tailscale network or public through Cloudflare, and see every open tunnel in one place.
 
+Some of your projects run on a server? Add it over SSH and switch to it like to another device. And if you let it, your coding agent can ask LocalDeck what runs where instead of guessing.
+
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg"><img src="docs/images/how-it-works-light.svg" width="840" alt="Seven unrelated processes become one project with a web, an API and a worker component, while PostgreSQL stays unassigned"></picture>
 </p>
@@ -66,6 +68,10 @@ Your system knows PIDs and sockets. LocalDeck works out which project they belon
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/tunnels-dark.png"><img src="docs/images/tunnels-light.png" width="420" alt="The Tunnels page lists every tunnel with its address, who can open it, its QR code and its log"></picture><br><sub><b>Tunnels:</b> every address, and who can open it</sub></td>
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/share-dark.png"><img src="docs/images/share-light.png" width="420" alt="The Share dialog offers a Cloudflare Quick Tunnel, Tailscale Serve and Tailscale Funnel"></picture><br><sub><b>Share:</b> give a port a link, private or public</sub></td>
   </tr>
+  <tr>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/remotes-dark.png"><img src="docs/images/remotes-light.png" width="420" alt="The device switcher above the sidebar lists this Mac and two servers. Beside it is a project on a server with its address, containers and processes"></picture><br><sub><b>Remotes:</b> the projects on your servers, a click away</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/agents-dark.png"><img src="docs/images/agents-light.png" width="420" alt="The Agent access settings: off, read or control, and the command that connects Claude Code"></picture><br><sub><b>Agent access:</b> decide what coding agents may do</sub></td>
+  </tr>
 </table>
 
 <p align="center"><sub>The pictures show the app's own interface with made-up projects.</sub></p>
@@ -80,6 +86,8 @@ Your system knows PIDs and sockets. LocalDeck works out which project they belon
 - **Free ports:** when a port is taken, start the project on the next free one
 - **Shares a port with a link:** private on your Tailscale network, or public through Cloudflare or Tailscale. A Cloudflare link can also be limited to invited emails. Every share has an address, a QR code and a log, and ends when LocalDeck quits
 - **Runs the tunnels you already have:** finds your Cloudflare named tunnels, and starts and stops them. Tunnels started outside LocalDeck are listed too, and it asks before it stops one
+- **Shows your servers too:** add a Linux server from your SSH config and switch to it at the top of the sidebar. You see its projects, containers, ports and Tailscale addresses, and which addresses lead nowhere. Nothing is installed or changed there
+- **Answers your coding agent:** an [MCP server](#for-coding-agents) tells Claude Code and others which project is on which port, here and on your servers. If you allow it, they can also start, restart and stop projects
 - **Works from the menu bar:** on macOS, a panel finds projects, ports and tunnels and acts on them without opening the window
 - **Opens the right thing:** the project's address, folder, editor or terminal, with a choice per project or for all of them
 - **Tells you when something breaks:** notifications for crashes, port conflicts and lost components, and an optional auto-restart that gives up after five attempts
@@ -119,6 +127,28 @@ Sharing uses command-line tools you install yourself. Both are optional. LocalDe
 | [`cloudflared`](https://developers.cloudflare.com/tunnel/downloads/) | Public links without an account (Quick Tunnel), links for invited emails (2026.9.2 or newer), and your existing named tunnels |
 | [`tailscale`](https://tailscale.com/download) | Links only your Tailscale network can open (Serve), and public links (Funnel) |
 
+### What remotes need
+
+A server you can already reach with `ssh` and a key, running Linux. Choose **Add remote…** in the menu at the top of the sidebar, and pick a host from your SSH config or type `user@host`. If `ssh` would ask a question, such as whether to trust a new server, connect once in a terminal first.
+
+LocalDeck reads the server while you look at it, as the user you connect with. What that user may not see, such as the processes of others, stays hidden. Containers are found through Docker or Podman, and addresses through Tailscale Serve and Funnel.
+
+## For coding agents
+
+LocalDeck has a built-in [MCP](https://modelcontextprotocol.io) server. It is off until you turn it on in **Settings → Agent access**, where you also find the command for your agent. For Claude Code on macOS:
+
+```bash
+claude mcp add localdeck -- /Applications/LocalDeck.app/Contents/MacOS/localdeck mcp
+```
+
+| Access | What an agent can do |
+| --- | --- |
+| Off | Nothing |
+| Read | See projects, ports, tunnels and remotes, find a free port, and read the output of projects started from LocalDeck |
+| Control | Also start, restart and stop projects on this machine |
+
+An agent can never force-kill a process, open a tunnel, change settings, run a command of its own or change anything on a server. LocalDeck has to be running, and only programs of your own user account can connect.
+
 ## Shortcuts
 
 | Action | macOS | Linux |
@@ -146,7 +176,10 @@ A project is the nearest Git root, workspace root or manifest above a running pr
 - There is no account, no telemetry and no LocalDeck server. On its own, LocalDeck sends requests only to ports that are already open on your own machine, to see whether they speak HTTP.
 - Sharing a port sends its traffic through Cloudflare or Tailscale. That happens only when you start it. Anyone who has a public link can open it.
 - Your named tunnels are looked up at Cloudflare only while the Tunnels page is open.
-- Projects, settings and history are kept in a SQLite file on your computer. CPU, memory and process data are never written to disk.
+- A server you added is contacted only while you look at it, or when an agent asks. LocalDeck uses your own `ssh` and keys, and stores only the server's address and name.
+- An agent you connect sees what its access level allows, and passes it to its own AI service. Command lines are never included.
+- Projects, settings, servers and history are kept in a SQLite file on your computer. CPU, memory and process data are never written to disk.
+- The output of a project started from LocalDeck is kept in a file only you can read, until its next start. Above 5 MB it is cut.
 - Commands come from your project's own files and run without a shell. An imported backup cannot add a command.
 
 ## Limits
@@ -155,9 +188,10 @@ A project is the nearest Git root, workspace root or manifest above a running pr
 - Stop asks every component to quit. If one survives, forcing it is your decision.
 - Projects started from LocalDeck keep running after you quit it. Shares and tunnels do not. If LocalDeck is killed instead of quit, they can stay open; the next launch then lists them as started outside LocalDeck.
 - A Cloudflare Quick Tunnel has no uptime promise, does not carry server-sent events and handles 200 requests at once.
-- Tailscale Serve and Funnel have not been tried on a live Tailscale network yet.
+- Sharing through Tailscale Serve and Funnel has not been tried on a live Tailscale network yet.
+- Remotes are Linux servers only, and only to look at: nothing can be started or stopped there.
 - On Linux the tray icon depends on the desktop environment. Without one, closing the window quits the app.
-- LocalDeck is not a Docker manager or a terminal. The only log it shows is that of a tunnel it started.
+- LocalDeck is not a Docker manager, a server panel or a terminal. The only log it shows is that of a tunnel it started.
 
 ## Documentation
 

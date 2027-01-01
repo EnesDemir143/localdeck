@@ -1,6 +1,6 @@
 # v0.1 MVP Scope
 
-Tunnels came after v0.1. This document describes v0.1 only; the scope of tunnels is in the [tunnels design](../superpowers/specs/2027-01-01-tunnels-design.md).
+Tunnels, remotes and agent access came after v0.1. This document describes v0.1 only; their scope is in the designs of [tunnels](../superpowers/specs/2027-01-01-tunnels-design.md), [remotes](../superpowers/specs/2027-01-01-remotes-design.md) and [agent access](../superpowers/specs/2027-01-01-mcp-design.md).
 
 ## Required
 
