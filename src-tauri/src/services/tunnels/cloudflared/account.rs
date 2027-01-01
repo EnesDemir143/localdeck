@@ -182,8 +182,10 @@ fn routed(output: &ToolOutput) -> Option<Routed> {
 fn reason(output: &ToolOutput) -> String {
     let all = format!("{}\n{}", output.stderr, output.stdout);
     let says = |texts: &[&str]| texts.iter().any(|text| all.contains(text));
-    if says(&["unauthorized", "Authentication error", "code: 9109"]) {
-        return "Cloudflare no longer accepts this sign-in. Delete `~/.cloudflared/cert.pem` and sign in again."
+    if all.to_ascii_lowercase().contains("unauthorized")
+        || says(&["Authentication error", "code: 9109"])
+    {
+        return "Cloudflare no longer accepts this sign-in. Move `~/.cloudflared/cert.pem` to a safe place, then refresh and sign in again."
             .to_string();
     }
     if says(&["REST request failed"]) {

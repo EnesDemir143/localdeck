@@ -13,8 +13,8 @@ mod route;
 pub use access::{judge, Verdict};
 pub use account::{certificate, Account, Routed};
 pub use command::{
-    clean_emails, clean_host_name, domain_command, login_command, named_command, quick_command,
-    supports_invites, tunnel_name,
+    clean_emails, clean_host_name, domain_command, login_command, named_command, protected_command,
+    quick_command, supports_invites, tunnel_name,
 };
 pub(crate) use config::parse as parse_config;
 pub use discovery::discover;

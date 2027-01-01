@@ -132,9 +132,9 @@ impl Runtime {
         let verdict = self.tunnels.check(&domain);
         Ok(DomainCheck {
             host_name: domain.host_name,
-            protected: verdict == Verdict::Protected,
+            protected: matches!(verdict, Verdict::Protected { .. }),
             message: match verdict {
-                Verdict::Protected => None,
+                Verdict::Protected { .. } => None,
                 Verdict::Open(message) | Verdict::Unknown(message) => Some(message),
             },
             checked_at: unix_ms(),
@@ -201,13 +201,30 @@ impl Runtime {
         let (tool, paths) = self.cloudflared();
         let program = program(&tool, paths.cloudflared, "cloudflared")?;
         let id = named_id(&domain.tunnel_id);
-        if domain.protected {
-            if let Verdict::Open(reason) | Verdict::Unknown(reason) = self.tunnels.check(domain) {
-                return Err(AppError::InvalidInput(reason));
-            }
-        }
         let header = domain.local_host_header;
-        let command = cloudflared::domain_command(&program, &domain.tunnel_id, origin, header);
+        let (command, ingress) = if domain.protected {
+            let (team, audience) = match self.tunnels.check(domain) {
+                Verdict::Protected { team, audience } => (team, audience),
+                Verdict::Open(reason) | Verdict::Unknown(reason) => {
+                    return Err(AppError::InvalidInput(reason));
+                }
+            };
+            let (command, path) = cloudflared::protected_command(
+                &program,
+                &domain.tunnel_id,
+                &domain.host_name,
+                origin,
+                header,
+                &team,
+                &audience,
+            )?;
+            (command, Some(path))
+        } else {
+            (
+                cloudflared::domain_command(&program, &domain.tunnel_id, origin, header),
+                None,
+            )
+        };
 
         let mut state = lock(&self.tunnels.state);
         // The check took a while.
@@ -219,6 +236,7 @@ impl Runtime {
         run.origin = Some(origin.to_string());
         run.local_port = Some(port.port);
         run.protected = domain.protected;
+        run.ingress = ingress;
         run.routes = vec![TunnelRoute {
             url: format!("https://{}", domain.host_name),
             service: origin.to_string(),
@@ -313,6 +331,7 @@ impl Tunnels {
         let tunnels = self.clone();
         let check_every = self.outside().check_every;
         thread::spawn(move || loop {
+            tunnels.check(&domain);
             let is_shared = |state: &mut State| {
                 let mut runs = state.runs.iter();
                 runs.any(|run| run.serial == serial && !run.has_failed())
@@ -325,7 +344,6 @@ impl Tunnels {
             if !waited.timed_out() {
                 return;
             }
-            tunnels.check(&domain);
         });
     }
 }

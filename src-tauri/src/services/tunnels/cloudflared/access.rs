@@ -6,7 +6,10 @@ use tauri::Url;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
-    Protected,
+    Protected {
+        team: String,
+        audience: String,
+    },
     /// It answered, and not with a sign-in page. Says so in one sentence.
     Open(String),
     /// Nothing that tells. Says why in one sentence.
@@ -41,8 +44,10 @@ pub fn judge(host_name: &str, visit: &Visit) -> Verdict {
             challenged,
         } => (*status, location.as_deref(), *challenged),
     };
-    if (300..400).contains(&status) && location.is_some_and(|url| is_sign_in(host_name, url)) {
-        return Verdict::Protected;
+    if status == 302 && !challenged {
+        if let Some(access) = location.and_then(|url| sign_in(host_name, url)) {
+            return access;
+        }
     }
     if challenged {
         return Verdict::Unknown(
@@ -61,19 +66,34 @@ pub fn judge(host_name: &str, visit: &Visit) -> Verdict {
 
 /// `https://<team>.cloudflareaccess.com/cdn-cgi/access/login/<host name>?…`, for this name only: a
 /// page may send its visitors to the sign-in page of another one.
-fn is_sign_in(host_name: &str, location: &str) -> bool {
-    let Ok(url) = Url::parse(location) else {
-        return false;
-    };
-    let team = url
-        .host_str()
-        .and_then(|host| host.strip_suffix(".cloudflareaccess.com"));
-    url.scheme() == "https"
-        && url.port().is_none()
-        && url.username().is_empty()
-        && url.password().is_none()
-        && team.is_some_and(|team| !team.is_empty() && !team.contains('.'))
-        && url.path().strip_prefix("/cdn-cgi/access/login/") == Some(host_name)
+fn sign_in(host_name: &str, location: &str) -> Option<Verdict> {
+    let url = Url::parse(location).ok()?;
+    let team = url.host_str()?.strip_suffix(".cloudflareaccess.com")?;
+    if url.scheme() != "https"
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || team.is_empty()
+        || !team.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        || url.path().strip_prefix("/cdn-cgi/access/login/") != Some(host_name)
+    {
+        return None;
+    }
+    // Cloudflare's Access login identifies the application by its audience tag.
+    // A redirect alone is not an authorization decision: the connector verifies
+    // the signed assertion for this team and audience on every origin request.
+    let mut kids = url.query_pairs().filter(|(key, _)| key == "kid");
+    let (_, audience) = kids.next()?;
+    if kids.next().is_some()
+        || audience.len() != 64
+        || !audience.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return None;
+    }
+    Some(Verdict::Protected {
+        team: team.to_owned(),
+        audience: audience.into_owned(),
+    })
 }
 
 #[cfg(test)]
@@ -91,9 +111,21 @@ mod tests {
     #[test]
     fn only_the_sign_in_page_of_this_very_address_protects_it() {
         // As recorded from a real address, with other names.
-        let real = "https://team.cloudflareaccess.com/cdn-cgi/access/login/app.example.com?kid=ab12&meta=eyJ0&redirect_url=%2F";
+        let base = "https://team.cloudflareaccess.com/cdn-cgi/access/login/app.example.com";
+        let audience = "ab12".repeat(16);
+        let login = format!("{base}?kid={audience}&meta=eyJ0&redirect_url=%2F");
+        let real = login.as_str();
         let of = |status, location| judge("app.example.com", &answered(status, Some(location)));
-        assert_eq!(of(302, real), Verdict::Protected);
+        assert_eq!(
+            of(302, real),
+            Verdict::Protected {
+                team: "team".into(),
+                audience
+            }
+        );
+        assert!(matches!(of(302, base), Verdict::Open(_)));
+        let duplicate = format!("{real}&kid=2");
+        assert!(matches!(of(302, &duplicate), Verdict::Open(_)));
         for (status, location) in [
             (200, real),
             (

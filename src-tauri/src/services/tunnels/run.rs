@@ -18,6 +18,8 @@ pub struct Run {
     pub remote_id: Option<RemoteId>,
     /// Shared only while Cloudflare Access protects it, which was checked before it was started.
     pub protected: bool,
+    /// A private ingress file for this run only, removed with the run.
+    pub ingress: Option<tempfile::TempPath>,
     pub name: Option<String>,
     /// What a share leads to, such as `http://localhost:3000`.
     pub origin: Option<String>,
@@ -49,6 +51,7 @@ impl Run {
             provider,
             remote_id: None,
             protected: false,
+            ingress: None,
             name: None,
             origin: None,
             local_port: None,

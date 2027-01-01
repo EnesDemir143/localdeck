@@ -21,6 +21,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["image-png", "macos-private-api", "tray-icon"] }
 base64 = "0.22"
+tempfile = "3"
 qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -60,6 +61,5 @@ strip = true
 
 [dev-dependencies]
 rmcp = { version = "3.17", default-features = false, features = ["client"] }
-tempfile = "3"
 ts-rs = "12"
 tauri = { version = "2", features = ["test"] }

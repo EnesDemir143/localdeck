@@ -55,6 +55,42 @@ pub fn domain_command(
     tool(program, args)
 }
 
+/// In addition to the edge policy, require cloudflared to validate each Access JWT.
+pub fn protected_command(
+    program: &Path,
+    tunnel_id: &str,
+    host_name: &str,
+    origin: &str,
+    local_host_header: bool,
+    team: &str,
+    audience: &str,
+) -> AppResult<(ToolCommand, tempfile::TempPath)> {
+    let mut options = serde_json::json!({
+        "access": { "required": true, "teamName": team, "audTag": [audience] }
+    });
+    if local_host_header {
+        if let Some((_, host)) = origin.split_once("://") {
+            options["httpHostHeader"] = host.into();
+        }
+    }
+    let config = serde_json::json!({
+        "ingress": [
+            { "hostname": host_name, "service": origin, "originRequest": options },
+            { "service": "http_status:404" }
+        ]
+    });
+    let file = tempfile::Builder::new()
+        .suffix(".yml")
+        .tempfile()
+        .map_err(|e| AppError::ToolUnavailable(format!("Cannot prepare Access rules: {e}")))?;
+    serde_json::to_writer(&file, &config)
+        .map_err(|e| AppError::ToolUnavailable(format!("Cannot write Access rules: {e}")))?;
+    let path = file.into_temp_path();
+    let mut args = configured_args(Some(&path));
+    args.extend(["run".into(), tunnel_id.into()]);
+    Ok((tool(program, args), path))
+}
+
 /// Tells the server it was asked for under its local name.
 fn host_header(origin: &str, wanted: bool) -> Vec<OsString> {
     let host = service::origin(origin).and_then(|origin| origin.split_once("://"));
@@ -65,12 +101,16 @@ fn host_header(origin: &str, wanted: bool) -> Vec<OsString> {
 }
 
 fn tunnel_args(use_local_config: bool) -> Vec<OsString> {
-    let mut args = vec!["tunnel"];
-    if !use_local_config {
-        args.extend(["--config", "/dev/null"]);
+    configured_args((!use_local_config).then_some(Path::new("/dev/null")))
+}
+
+fn configured_args(path: Option<&Path>) -> Vec<OsString> {
+    let mut args = vec![OsString::from("tunnel")];
+    if let Some(path) = path {
+        args.extend(["--config".into(), path.into()]);
     }
-    args.extend(["--no-autoupdate", "--metrics", "127.0.0.1:0"]);
-    args.into_iter().map(OsString::from).collect()
+    args.extend(["--no-autoupdate", "--metrics", "127.0.0.1:0"].map(OsString::from));
+    args
 }
 
 fn tool(program: &Path, args: Vec<OsString>) -> ToolCommand {

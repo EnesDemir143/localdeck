@@ -36,12 +36,13 @@ pub fn discover(paths: &ToolPaths, account: bool) -> CloudflaredFacts {
                 program,
                 certificate: &certificate,
             };
-            listed = account.list().ok();
-            if listed.is_none() {
-                tool.message = Some(
-                    "Cloudflare did not list your tunnels. Only those set up on this machine are shown."
-                        .to_string(),
-                );
+            match account.list() {
+                Ok(tunnels) => listed = Some(tunnels),
+                Err(err) => {
+                    tool.message = Some(format!(
+                        "{err} Only tunnels set up on this machine are shown."
+                    ));
+                }
             }
         }
     }
@@ -365,7 +366,7 @@ END"#
             .file(&format!("{LOCAL}.json"), "{}");
         let facts = discover(&machine.paths, true);
         assert_eq!(facts.tool.state, ToolState::Ready);
-        assert!(facts.tool.message.is_some());
+        assert!(facts.tool.message.unwrap().contains("cert.pem"));
         assert!(!facts.account_checked);
         assert_eq!(facts.named.len(), 1);
     }

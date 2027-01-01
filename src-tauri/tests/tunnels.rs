@@ -652,7 +652,8 @@ fn sign_in_page() -> Visit {
     Visit::Answered {
         status: 302,
         location: Some(format!(
-            "https://team.cloudflareaccess.com/cdn-cgi/access/login/{HOST}?kid=1&redirect_url=%2F"
+            "https://team.cloudflareaccess.com/cdn-cgi/access/login/{HOST}?kid={}&redirect_url=%2F",
+            "a".repeat(64)
         )),
         challenged: false,
     }
@@ -699,13 +700,24 @@ fn an_own_address_from_setting_up_to_stopping() {
     let routes = json!([{ "url": "https://app.example.com",
         "service": "http://localhost:3000", "localPort": WEB }]);
     assert_eq!(shared["routes"], routes);
-    let start = "tunnel --config /dev/null --no-autoupdate --metrics 127.0.0.1:0";
+    let args = h.started_with("cloudflared");
+    let config = args[0]
+        .strip_prefix("tunnel --config ")
+        .unwrap()
+        .strip_suffix(&format!(
+            " --no-autoupdate --metrics 127.0.0.1:0 run {NEW_TUNNEL}"
+        ))
+        .unwrap();
+    let rules: Value = serde_json::from_slice(&fs::read(config).unwrap()).unwrap();
+    let site = &rules["ingress"][0];
+    assert_eq!(site["hostname"], HOST);
+    assert_eq!(site["service"], "http://localhost:3000");
+    assert_eq!(site["originRequest"]["httpHostHeader"], "localhost:3000");
     assert_eq!(
-        h.started_with("cloudflared"),
-        [format!(
-            "{start} --http-host-header localhost:3000 --url http://localhost:3000 run {NEW_TUNNEL}"
-        )]
+        site["originRequest"]["access"],
+        json!({"required":true,"teamName":"team","audTag":["a".repeat(64)]})
     );
+    assert_eq!(rules["ingress"][1]["service"], "http_status:404");
     let again = h.share_on_domain(false).unwrap_err();
     assert_eq!(again["code"], "INVALID_INPUT", "one at a time");
     assert_eq!(h.tunnels().len(), 1);
@@ -714,6 +726,7 @@ fn an_own_address_from_setting_up_to_stopping() {
     let stopped = h.wait_for_status(&id, "stopped");
     h.expect_no_children();
     assert_eq!(stopped["routes"], routes, "the address stays");
+    assert!(!Path::new(config).exists());
     assert_eq!(stopped["canStart"], true);
     assert_eq!(stopped["reach"], "public", "nobody checks it now");
 }
@@ -875,6 +888,16 @@ fn an_own_address_runs_again_after_a_restart() {
     h.share_on_domain(true).unwrap();
     let id = format!("named:{NEW_TUNNEL}");
     h.wait_for_status(&id, "active");
+    let config = |args: &str| {
+        let path = args
+            .strip_prefix("tunnel --config ")
+            .unwrap()
+            .split_once(" --no-autoupdate")
+            .unwrap()
+            .0;
+        fs::read(path).unwrap()
+    };
+    let original = config(&h.started_with("cloudflared")[0]);
     let tmp = h.tmp.clone();
     drop(h);
 
@@ -897,7 +920,7 @@ fn an_own_address_runs_again_after_a_restart() {
     assert_eq!(h.wait_for_status(&id, "active")["reach"], "access");
     let started = h.started_with("cloudflared");
     assert_eq!(started.len(), 2);
-    assert_eq!(started[0], started[1], "as it was shared before");
+    assert_eq!(original, config(&started[1]), "as it was shared before");
 }
 
 #[test]
