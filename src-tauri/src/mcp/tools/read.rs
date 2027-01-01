@@ -1,6 +1,6 @@
 //! Tools that only look.
 
-use super::{find_project, listed, pick, same_name, Tools, FRESH};
+use super::{find_project, find_remote, Tools, FRESH};
 use crate::error::AppError;
 use crate::mcp::view::{
     FreePort, Log, Port, PortList, Project, ProjectList, Remote, RemoteList, RemoteSnapshot, Status,
@@ -171,29 +171,8 @@ impl Tools {
         Parameters(GetRemote { remote }): Parameters<GetRemote>,
     ) -> Result<Json<RemoteSnapshot>, String> {
         self.run(move |runtime| {
-            let remotes = runtime.list_remotes()?;
-            let found = pick(
-                &remotes,
-                |item| item.id.to_string() == remote,
-                |item| same_name(&item.name, &remote) || same_name(&item.target, &remote),
-            );
-            let id = found
-                .map_err(|several| {
-                    let label = |item: &models::Remote| {
-                        format!("{} (id {}, {})", item.name, item.id, item.target)
-                    };
-                    AppError::InvalidInput(if several.is_empty() {
-                        let known = listed(remotes.iter().map(label));
-                        format!("LocalDeck knows no remote \"{remote}\". Known remotes: {known}")
-                    } else {
-                        let named = listed(several.into_iter().map(label));
-                        format!(
-                            "Several remotes are called \"{remote}\". Pass the id of one: {named}"
-                        )
-                    })
-                })?
-                .id;
-            Ok(runtime.refresh_remote(id)?.into())
+            let remote = find_remote(runtime, &remote)?;
+            Ok(runtime.refresh_remote(remote.id)?.into())
         })
         .await
     }

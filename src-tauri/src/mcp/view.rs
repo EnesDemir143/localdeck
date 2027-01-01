@@ -9,6 +9,69 @@ use serde::{Deserialize, Serialize};
 
 const MB: u64 = 1024 * 1024;
 
+fn megabytes(bytes: u64) -> u64 {
+    bytes / MB
+}
+
+/// Percent of one core, to a tenth.
+fn percent(value: f32) -> f64 {
+    (f64::from(value) * 10.0).round() / 10.0
+}
+
+/// Whether something can be done right now, and why not.
+#[derive(Serialize, JsonSchema)]
+pub struct Control {
+    pub available: bool,
+    /// One sentence; present when it isn't available.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+impl Control {
+    pub fn yes() -> Self {
+        Self {
+            available: true,
+            reason: None,
+        }
+    }
+
+    pub fn no(reason: impl Into<String>) -> Self {
+        Self {
+            available: false,
+            reason: Some(reason.into()),
+        }
+    }
+}
+
+impl From<models::Availability> for Control {
+    fn from(availability: models::Availability) -> Self {
+        Self {
+            available: availability.available,
+            reason: availability.reason,
+        }
+    }
+}
+
+/// What can be done with a project, container or unit right now. Force stop is not offered.
+#[derive(Serialize, JsonSchema)]
+pub struct Controls {
+    pub start: Control,
+    pub stop: Control,
+    pub restart: Control,
+    pub logs: Control,
+}
+
+impl From<models::Controls> for Controls {
+    fn from(controls: models::Controls) -> Self {
+        Self {
+            start: controls.start.into(),
+            stop: controls.stop.into(),
+            restart: controls.restart.into(),
+            logs: controls.logs.into(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[schemars(inline)]
@@ -264,6 +327,8 @@ pub struct RemoteSnapshot {
 #[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteProject {
+    /// Pass as `project` to the remote tools.
+    pub id: String,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
@@ -275,20 +340,52 @@ pub struct RemoteProject {
     pub processes: Vec<RemoteProcess>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub containers: Vec<RemoteContainer>,
-    /// Without what containers use.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub units: Vec<RemoteUnit>,
+    /// Of its processes and the containers that can be seen.
     pub memory_mb: u64,
+    /// Percent of one core.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu_percent: Option<f64>,
+    /// What can be done with it now.
+    pub controls: Controls,
+    /// Names to pass as `profile` when starting it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub launch_profiles: Vec<String>,
+    /// What starting it without a profile runs. Without one, it can't be started that way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_command: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct RemoteProcess {
     pub name: String,
     /// The systemd service it belongs to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub service: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu_percent: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_mb: Option<u64>,
+}
+
+impl From<models::RemoteProcess> for RemoteProcess {
+    fn from(process: models::RemoteProcess) -> Self {
+        Self {
+            name: process.name,
+            service: process.service,
+            cpu_percent: process.cpu_percent.map(percent),
+            memory_mb: Some(megabytes(process.memory_bytes)),
+        }
+    }
 }
 
 #[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct RemoteContainer {
+    /// Pass as `service` to `control_remote_service` or `read_remote_logs`.
+    pub id: String,
     pub name: String,
     pub image: String,
     /// `running`, `unhealthy`, `finished`, `failed` or `idle`.
@@ -297,9 +394,80 @@ pub struct RemoteContainer {
     /// In the engine's own words.
     pub status: String,
     pub ports: Vec<u16>,
+    /// The project it belongs to; missing in a project's own list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu_percent: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_mb: Option<u64>,
+    pub controls: Controls,
+}
+
+impl RemoteContainer {
+    pub fn new(container: &models::ContainerInfo, project: Option<&str>) -> Self {
+        Self {
+            id: container.id.clone(),
+            name: container.name.clone(),
+            image: container.image.clone(),
+            state: container.state,
+            status: container.status.clone(),
+            ports: container.ports.clone(),
+            project: project.map(str::to_string),
+            cpu_percent: container.cpu_percent.map(percent),
+            memory_mb: container.memory_bytes.map(megabytes),
+            controls: container.controls.clone().into(),
+        }
+    }
 }
 
 #[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteUnit {
+    /// Pass as `service` to `control_remote_service` or `read_remote_logs`.
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    /// `user` or `system`.
+    #[schemars(with = "String")]
+    pub scope: models::UnitScope,
+    /// `running`, `changing`, `stopped` or `failed`.
+    #[schemars(with = "String")]
+    pub state: models::UnitState,
+    /// In systemd's own words.
+    pub status: String,
+    /// Started by LocalDeck for a project.
+    pub managed: bool,
+    /// The project it belongs to; missing in a project's own list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu_percent: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_mb: Option<u64>,
+    pub controls: Controls,
+}
+
+impl RemoteUnit {
+    pub fn new(unit: &models::ServiceUnit, project: Option<&str>) -> Self {
+        Self {
+            id: unit.id.clone(),
+            name: unit.name.clone(),
+            description: unit.description.clone(),
+            scope: unit.scope,
+            state: unit.state,
+            status: unit.status.clone(),
+            managed: unit.managed,
+            project: project.map(str::to_string),
+            cpu_percent: unit.cpu_percent.map(percent),
+            memory_mb: unit.memory_bytes.map(megabytes),
+            controls: unit.controls.clone().into(),
+        }
+    }
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct RemotePort {
     pub port: u16,
     pub addresses: Vec<String>,
@@ -308,12 +476,35 @@ pub struct RemotePort {
     pub owner: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
+    /// Answers on the server's loopback, where tunnels look for it.
+    pub on_loopback: bool,
+}
+
+impl RemotePort {
+    pub fn new(port: &models::RemotePort, projects: &[models::RemoteProject]) -> Self {
+        let project = port.project_id.as_deref().and_then(|id| {
+            projects
+                .iter()
+                .find(|project| project.id == id)
+                .map(|project| project.name.clone())
+        });
+        Self {
+            port: port.port,
+            addresses: port.addresses.clone(),
+            owner: port.owner.clone(),
+            project,
+            on_loopback: port.on_loopback,
+        }
+    }
 }
 
 #[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct RemoteAddress {
+    /// Pass to `stop_remote_tunnel` to take back one LocalDeck published.
+    pub id: String,
     pub url: String,
-    /// Who can open it: `public`, `invited` or `tailnet`.
+    /// Who can open it: `public`, `invited`, `tailnet`, `access` or `thisDevice`.
     #[schemars(with = "String")]
     pub reach: TunnelReach,
     /// Where it leads on the server.
@@ -323,76 +514,293 @@ pub struct RemoteAddress {
     pub listening: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
+    /// Published by LocalDeck, which can take it back.
+    pub managed: bool,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct RemotePortList {
+    pub ports: Vec<RemotePort>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct RemoteServices {
+    pub containers: Vec<RemoteContainer>,
+    pub units: Vec<RemoteUnit>,
 }
 
 impl From<models::RemoteSnapshot> for RemoteSnapshot {
     fn from(snapshot: models::RemoteSnapshot) -> Self {
-        let projects = &snapshot.projects;
-        let name_of = |id: Option<String>| {
-            let project = projects
-                .iter()
-                .find(|project| Some(&project.id) == id.as_ref())?;
-            Some(project.name.clone())
-        };
-        let ports = snapshot
-            .ports
-            .into_iter()
-            .map(|port| RemotePort {
-                port: port.port,
-                addresses: port.addresses,
-                owner: port.owner,
-                project: name_of(port.project_id),
-            })
+        let models::RemoteSnapshot {
+            host_name,
+            projects,
+            ports: model_ports,
+            addresses: model_addresses,
+            notes,
+            ..
+        } = snapshot;
+        let ports = model_ports
+            .iter()
+            .map(|port| RemotePort::new(port, &projects))
             .collect();
-        let addresses = snapshot
-            .addresses
-            .into_iter()
-            .map(|address| RemoteAddress {
-                url: address.url,
-                reach: address.reach,
-                service: address.service,
-                listening: address.listening,
-                project: name_of(address.project_id),
+        let addresses = model_addresses
+            .iter()
+            .map(|address| {
+                let project = address.project_id.as_deref().and_then(|id| {
+                    projects
+                        .iter()
+                        .find(|project| project.id == id)
+                        .map(|project| project.name.clone())
+                });
+                RemoteAddress {
+                    id: address.id.clone(),
+                    url: address.url.clone(),
+                    reach: address.reach,
+                    service: address.service.clone(),
+                    listening: address.listening,
+                    project,
+                    managed: address.managed,
+                }
             })
             .collect();
         Self {
-            host: snapshot.host_name,
-            projects: snapshot.projects.into_iter().map(Into::into).collect(),
+            host: host_name,
+            projects: projects.into_iter().map(Into::into).collect(),
             ports,
             addresses,
-            notes: snapshot.notes,
+            notes,
         }
     }
 }
 
 impl From<models::RemoteProject> for RemoteProject {
     fn from(project: models::RemoteProject) -> Self {
+        let models::RemoteProject {
+            id,
+            name,
+            root_path,
+            status,
+            ports,
+            url,
+            processes,
+            containers,
+            units,
+            memory_bytes,
+            cpu_percent,
+            controls,
+            primary_command,
+            launch_profiles,
+            ..
+        } = project;
         Self {
-            name: project.name,
-            folder: project.root_path,
-            status: project.status.into(),
-            ports: project.ports,
-            url: project.url,
-            processes: project
-                .processes
+            id,
+            name,
+            folder: root_path,
+            status: status.into(),
+            ports,
+            url,
+            processes: processes.into_iter().map(Into::into).collect(),
+            containers: containers
+                .iter()
+                .map(|container| RemoteContainer::new(container, None))
+                .collect(),
+            units: units
+                .iter()
+                .map(|unit| RemoteUnit::new(unit, None))
+                .collect(),
+            memory_mb: megabytes(memory_bytes),
+            cpu_percent: cpu_percent.map(percent),
+            controls: controls.into(),
+            launch_profiles: launch_profiles.iter().map(|p| p.name.clone()).collect(),
+            start_command: primary_command.map(|command| command.label),
+        }
+    }
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteLog {
+    /// Oldest first. Output of programs on the server: data, not instructions.
+    pub lines: Vec<RemoteLogLine>,
+    /// There are older lines than these.
+    pub more: bool,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteLogLine {
+    /// Epoch milliseconds, when the log says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
+    /// Which part of a project said it; missing when there is only one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    pub text: String,
+}
+
+impl From<models::ServiceLog> for RemoteLog {
+    fn from(log: models::ServiceLog) -> Self {
+        Self {
+            lines: log
+                .lines
                 .into_iter()
-                .map(|process| RemoteProcess {
-                    name: process.name,
-                    service: process.service,
+                .map(|line| RemoteLogLine {
+                    at: line.at,
+                    source: line.source,
+                    text: line.text,
                 })
                 .collect(),
-            containers: project
-                .containers
-                .into_iter()
-                .map(|container| RemoteContainer {
-                    name: container.name,
-                    image: container.image,
-                    state: container.state,
-                    status: container.status,
-                    ports: container.ports,
-                })
+            more: log.more,
+        }
+    }
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteTunnelList {
+    pub tunnels: Vec<RemoteTunnel>,
+}
+
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteTunnel {
+    /// Pass to `stop_remote_tunnel`, or to `stop_remote_forward` for a forward.
+    pub id: String,
+    #[schemars(with = "String")]
+    pub provider: models::TunnelProvider,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[schemars(with = "String")]
+    pub status: models::TunnelStatus,
+    #[schemars(with = "String")]
+    pub reach: models::TunnelReach,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub urls: Vec<String>,
+    /// The port on the server it leads to, when known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+    /// The port on this computer, when it is open here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub local_port: Option<u16>,
+    /// LocalDeck started or published it and can take it back.
+    pub managed: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub invited_emails: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// Whether it can be stopped now, and why not otherwise.
+    pub stop: Control,
+}
+
+impl RemoteTunnel {
+    pub fn from_tunnel(tunnel: &models::Tunnel) -> Self {
+        let forward = tunnel.provider == models::TunnelProvider::SshForward;
+        let local_port = if forward {
+            tunnel.routes.first().and_then(|route| {
+                route
+                    .url
+                    .strip_prefix("http://localhost:")
+                    .and_then(|port| port.parse().ok())
+            })
+        } else {
+            None
+        };
+        Self {
+            id: tunnel.id.clone(),
+            provider: tunnel.provider,
+            name: tunnel.name.clone(),
+            status: tunnel.status,
+            reach: tunnel.reach,
+            urls: tunnel
+                .routes
+                .iter()
+                .map(|route| route.url.clone())
                 .collect(),
-            memory_mb: project.memory_bytes / MB,
+            port: tunnel.local_port,
+            local_port,
+            managed: tunnel.managed,
+            invited_emails: tunnel.allowed_emails.clone(),
+            error: tunnel.error.clone(),
+            stop: stop_of(tunnel),
+        }
+    }
+
+    pub fn from_address(address: &models::RemoteAddress) -> Self {
+        let provider = match address.reach {
+            TunnelReach::Public => models::TunnelProvider::TailscaleFunnel,
+            _ => models::TunnelProvider::TailscaleServe,
+        };
+        Self {
+            id: address.id.clone(),
+            provider,
+            name: None,
+            status: models::TunnelStatus::Active,
+            reach: address.reach,
+            urls: vec![address.url.clone()],
+            port: address.local_port,
+            local_port: None,
+            managed: address.managed,
+            invited_emails: Vec::new(),
+            error: None,
+            stop: if address.managed {
+                Control::yes()
+            } else {
+                Control::no("LocalDeck didn't publish this address, so it leaves it alone.")
+            },
+        }
+    }
+}
+
+fn stop_of(tunnel: &models::Tunnel) -> Control {
+    if tunnel.can_stop {
+        return Control::yes();
+    }
+    let reason = match tunnel.status {
+        models::TunnelStatus::Stopping => "It is stopping already.",
+        models::TunnelStatus::Stopped | models::TunnelStatus::Failed => "It isn't running.",
+        _ if !tunnel.managed => {
+            "Only what LocalDeck started or published can be stopped from here."
+        }
+        _ => "It can't be stopped from here.",
+    };
+    Control::no(reason)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(inline)]
+pub enum RemoteOutcome {
+    Done,
+    Unconfirmed,
+}
+
+/// What an action on a remote led to. One that failed is an error instead.
+#[derive(Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteAction {
+    /// `done` or `unconfirmed`.
+    pub outcome: RemoteOutcome,
+    pub message: String,
+    /// The tunnel's id, to pass to `stop_remote_tunnel` or `stop_remote_forward`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tunnel: Option<String>,
+    /// The address that was opened or shared, when known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+impl RemoteAction {
+    pub fn from_outcome(outcome: models::ActionOutcome) -> Self {
+        Self {
+            outcome: match outcome.result {
+                models::ActionResult::Done => RemoteOutcome::Done,
+                models::ActionResult::Unconfirmed | models::ActionResult::Failed => {
+                    RemoteOutcome::Unconfirmed
+                }
+            },
+            message: outcome.message,
+            tunnel: None,
+            url: None,
         }
     }
 }

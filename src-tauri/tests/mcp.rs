@@ -25,16 +25,34 @@ use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
-const READ_TOOLS: [&str; 7] = [
+const READ_TOOLS: [&str; 12] = [
     "get_project",
     "get_remote",
+    "get_remote_project",
     "list_ports",
     "list_projects",
+    "list_remote_ports",
+    "list_remote_services",
+    "list_remote_tunnels",
     "list_remotes",
     "read_logs",
     "suggest_free_port",
+    "suggest_remote_free_port",
 ];
-const CONTROL_TOOLS: [&str; 3] = ["restart_project", "start_project", "stop_project"];
+const CONTROL_TOOLS: [&str; 12] = [
+    "control_remote_service",
+    "forward_remote_port",
+    "read_remote_logs",
+    "restart_project",
+    "restart_remote_project",
+    "share_remote_port",
+    "start_project",
+    "start_remote_project",
+    "stop_project",
+    "stop_remote_forward",
+    "stop_remote_project",
+    "stop_remote_tunnel",
+];
 /// Planted wherever a command line, a script or a program's path could leak from.
 const SECRET: &str = "hunter2";
 /// Above every real process id, so that nothing real can be meant.
@@ -254,15 +272,28 @@ async fn hints_tell_which_tools_change_something() {
     let client = app.connect().await;
     for tool in soon(client.list_all_tools()).await.unwrap() {
         let hints = tool.annotations.unwrap();
-        let reads = READ_TOOLS.contains(&tool.name.as_ref());
-        assert_eq!(hints.read_only_hint, Some(reads), "{}", tool.name);
-        let destroys = ["restart_project", "stop_project"].contains(&tool.name.as_ref());
+        let name = tool.name.as_ref();
+        // Logs on a remote only read, but need the per-server switch, which needs control.
+        let reads = READ_TOOLS.contains(&name) || name == "read_remote_logs";
+        assert_eq!(hints.read_only_hint, Some(reads), "{name}");
+        let destroys = [
+            "control_remote_service",
+            "restart_project",
+            "restart_remote_project",
+            "share_remote_port",
+            "stop_project",
+            "stop_remote_forward",
+            "stop_remote_project",
+            "stop_remote_tunnel",
+        ];
         assert_eq!(
             hints.destructive_hint == Some(true),
-            destroys,
-            "{}",
-            tool.name
+            destroys.contains(&name),
+            "{name}"
         );
+        // Everything that reaches a remote says so; list_remotes itself only reads the list here.
+        let remote = name == "get_remote" || (name.contains("remote") && name != "list_remotes");
+        assert_eq!(hints.open_world_hint == Some(true), remote, "{name}");
     }
 }
 
