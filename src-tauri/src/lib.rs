@@ -26,6 +26,7 @@ use models::Settings;
 use persistence::Database;
 use services::runtime::Runtime;
 use services::scanner::{spawn_scanner, Scanner};
+use services::updates;
 use std::sync::Arc;
 use tauri::{Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
@@ -90,6 +91,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     runtime.set_log_dir(data_dir.join("logs"));
     reconcile_autostart(&handle, &runtime);
+    let updated = updates::restarted_to_update(&runtime);
 
     // First scan before the UI asks, so `get_snapshot` is never empty-but-wrong.
     let mut scanner = Scanner::new();
@@ -136,8 +138,11 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         windows::release_unused(&emitter);
     })?;
 
+    updates::schedule(handle.clone());
+
     // Launched at login (`--hidden`) with a tray: stay out of the way, without a window at all.
-    let start_hidden = std::env::args().any(|arg| arg == "--hidden");
+    // A restart repeats the arguments, but whoever asked for an update wants to see LocalDeck again.
+    let start_hidden = !updated && std::env::args().any(|arg| arg == "--hidden");
     if start_hidden && tray_ok {
         windows::sync(&handle);
     } else {
@@ -148,7 +153,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
 /// The complete IPC surface. Every entry is a narrow, task-specific command.
 pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
-    let builder = builder.manage(windows::Windows::default());
+    let builder = builder
+        .manage(windows::Windows::default())
+        .manage(updates::Updates::default());
     builder.invoke_handler(tauri::generate_handler![
         commands::get_snapshot,
         commands::get_settings,
@@ -200,6 +207,12 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
         commands::remove_remote,
         commands::refresh_remote,
         commands::open_remote_address,
+        commands::get_update_status,
+        commands::check_for_updates,
+        commands::download_update,
+        commands::restart_to_update,
+        commands::skip_update,
+        commands::open_update_release,
         commands::show_main_window,
         commands::show_main_page,
         commands::page_visibility_changed,
@@ -221,6 +234,8 @@ pub fn run() {
         .plugin(windows::memory())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
+        // Used from Rust only: no capability lets a page call it.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(setup)
         .on_window_event(|window, event| {
             let app = window.app_handle();

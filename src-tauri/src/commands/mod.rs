@@ -11,6 +11,7 @@ mod remotes;
 mod settings;
 mod transfer;
 mod tunnels;
+mod updates;
 mod windows;
 
 pub use actions::*;
@@ -22,6 +23,7 @@ pub use remotes::*;
 pub use settings::*;
 pub use transfer::*;
 pub use tunnels::*;
+pub use updates::*;
 pub use windows::*;
 
 use crate::error::{AppError, AppResult};

@@ -9,7 +9,9 @@ mod database;
 mod projects;
 mod remotes;
 mod settings;
+mod updates;
 
 pub use activity::{NewActivity, ACTIVITY_LIMIT};
 pub use database::Database;
 pub use projects::ProjectRecord;
+pub use updates::UpdateMemory;
