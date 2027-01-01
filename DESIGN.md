@@ -58,7 +58,9 @@ System sans for the interface, system mono for machine text. No web fonts.
 
 ### Window
 
-Default 1040 × 700, minimum 720 × 480. The sidebar is 240px, the menu-bar panel 340px. Pages are one column, `max-w-4xl`,
+Default 1040 × 700, minimum 720 × 480. The sidebar is 240px, the menu-bar panel 340px.
+Below 720px of available space, Navigation switches between the sidebar and the page.
+Pages are one column, `max-w-4xl`,
 with 28px side padding. Check every screen at the minimum size.
 
 ## Utilities

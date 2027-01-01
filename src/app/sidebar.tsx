@@ -192,7 +192,7 @@ export function Sidebar() {
   return (
     <nav
       aria-label="Primary"
-      className="flex w-60 shrink-0 flex-col border-r select-none"
+      className="flex w-60 shrink-0 flex-col border-r select-none max-[720px]:hidden max-[720px]:min-h-0 max-[720px]:w-full max-[720px]:flex-1 max-[720px]:peer-aria-expanded:flex"
       onKeyDown={walk}
       // WebKit doesn't focus a link that is clicked, and the arrow keys go on from the focused row.
       onClick={(event) => (event.target as Element).closest("a")?.focus({ focusVisible: false })}
