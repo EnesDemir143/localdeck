@@ -167,11 +167,14 @@ denied tool is an explicit unsupported state, not an empty list.
     what LocalDeck added. State changed by someone else is shown as external and left alone.
   - The same HTTPS port cannot be both Serve and Funnel; conflicts are shown before acting.
   - Public exposure has its own permission and an explicit warning.
-- **SSH forwarding.** Open a remote port on loopback only with `ssh -N -L 127.0.0.1:<free>:localhost:<port>`,
-  tracked as a child process, closed on exit or crash. No `-g`, no remote listening sockets.
-  `ClearAllForwardings`, which every other call uses, would clear this forward too. Without it, the
-  forwards from the user's own config would open as well; if `ssh -G` shows any, LocalDeck says so
-  instead of opening them.
+- **SSH forwarding.** Open a remote port on loopback only, over a connection of its own: a child process
+  that LocalDeck holds and that ends with it. No `-g`, no remote listening sockets.
+  `ClearAllForwardings`, which every call uses so that the forwards from the user's own config stay
+  closed, would clear a `-L` too. So the connection is opened without any forward and shares itself
+  through a socket; then `ssh -F /dev/null -S <socket> -O forward -L 127.0.0.1:<free>:localhost:<port>`
+  adds this one and reports whether the port is open. That call reads no config, because it would ask
+  for the forwards in it as well. A port that is not on the server's loopback is reached at the address
+  it is bound to.
 - **Starting.** A project is started as a transient user unit (`systemd-run --user`), so it outlives
   the connection, its log is in the journal and stopping it is stopping the unit. Where the account
   has no user manager that stays after logout, starting is unsupported and the reason is shown.

@@ -318,7 +318,7 @@ impl Tunnels {
                 runs.any(|run| run.serial == serial && !run.has_failed())
             };
             let (state, waited) = tunnels
-                .ended
+                .changed
                 .wait_timeout_while(lock(&tunnels.state), check_every, is_shared)
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             drop(state);

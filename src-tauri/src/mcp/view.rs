@@ -140,7 +140,9 @@ fn shared_ports<'a>(
     tunnel: &'a models::Tunnel,
     ports: &'a [u16],
 ) -> impl Iterator<Item = Tunnel> + 'a {
-    let runs = !matches!(tunnel.status, TunnelStatus::Stopped | TunnelStatus::Failed);
+    // The ports of a remote are not those of this machine.
+    let runs = tunnel.remote_id.is_none()
+        && !matches!(tunnel.status, TunnelStatus::Stopped | TunnelStatus::Failed);
     let routes = tunnel.routes.iter().filter(move |_| runs);
     routes.filter_map(move |route| {
         let port = route.local_port.filter(|port| ports.contains(port))?;

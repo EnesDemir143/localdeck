@@ -10,9 +10,9 @@ use super::outside::Outside;
 use super::overview::{overview, Known, Stranger};
 use super::run::Run;
 use super::sign_in::SignIns;
-use super::types::{CloudflaredFacts, TailscaleFacts, ToolCommand, ToolPaths};
+use super::types::{CloudflaredFacts, TailscaleFacts, ToolCommand, ToolPaths, Update};
 use crate::error::{AppError, AppResult};
-use crate::models::TunnelOverview;
+use crate::models::{RemoteId, TunnelOverview};
 use crate::persistence::DomainShare;
 use crate::platform::{self, Signal};
 use crate::services::runtime::{lock, unix_ms, ScanTrigger};
@@ -106,8 +106,8 @@ impl State {
 
 pub struct Tunnels {
     pub state: Mutex<State>,
-    /// Notified with `state` whenever a run has ended.
-    pub ended: Condvar,
+    /// Notified with `state` whenever a run looks different or has ended.
+    pub changed: Condvar,
     pub lookups: Lookups,
     pub sign_ins: SignIns,
     pub outside: Mutex<Arc<Outside>>,
@@ -120,7 +120,7 @@ impl Tunnels {
     pub fn new(scans: ScanTrigger) -> Self {
         Self {
             state: Mutex::default(),
-            ended: Condvar::new(),
+            changed: Condvar::new(),
             lookups: Lookups::default(),
             sign_ins: SignIns::default(),
             outside: Mutex::default(),
@@ -146,7 +146,7 @@ impl Tunnels {
             Ok(child) => child,
             Err(err) => {
                 state.runs.retain(|run| run.serial != serial);
-                self.ended.notify_all();
+                self.changed.notify_all();
                 drop(state);
                 self.scans.request();
                 return Err(err);
@@ -188,6 +188,7 @@ impl Tunnels {
                 let changed = run.is_some_and(|run| run.hear(line, source, unix_ms()));
                 drop(state);
                 if changed {
+                    tunnels.changed.notify_all();
                     tunnels.scans.request();
                 }
             });
@@ -209,7 +210,7 @@ impl Tunnels {
         let mut state = lock(&self.state);
         let exit_code = child.wait().ok().and_then(|status| status.code());
         state.ended(serial, exit_code);
-        self.ended.notify_all();
+        self.changed.notify_all();
         drop(state);
         self.scans.request();
     }
@@ -223,7 +224,7 @@ impl Tunnels {
         let (tunnels, serial) = (self.clone(), run.serial);
         thread::spawn(move || {
             let (state, _) = tunnels
-                .ended
+                .changed
                 .wait_timeout_while(lock(&tunnels.state), STOP_GRACE, |state| {
                     state.child_of(serial).is_some()
                 })
@@ -232,6 +233,59 @@ impl Tunnels {
                 platform::signal_tool(pid, Signal::Kill);
             }
         });
+    }
+
+    /// Takes a run off the list, and ends it first if it still runs.
+    pub fn discard(self: &Arc<Self>, serial: u64) {
+        self.discard_if(|run| run.serial == serial);
+    }
+
+    /// The remote is no longer one of the user's.
+    pub fn end_remote(self: &Arc<Self>, id: RemoteId) {
+        self.discard_if(|run| run.remote_id == Some(id));
+    }
+
+    fn discard_if(self: &Arc<Self>, unwanted: impl Fn(&Run) -> bool) {
+        let mut state = lock(&self.state);
+        state
+            .runs
+            .retain(|run| !(run.has_failed() && unwanted(run)));
+        let asked = |run: &&mut Run| unwanted(run) && !run.stop_requested;
+        for run in state.runs.iter_mut().filter(asked) {
+            self.end(run);
+        }
+        self.changed.notify_all();
+        drop(state);
+        self.scans.request();
+    }
+
+    /// Takes note of what LocalDeck found out about a run by itself.
+    pub fn tell(&self, serial: u64, updates: impl IntoIterator<Item = Update>) {
+        let mut state = lock(&self.state);
+        if let Some(run) = state.run_mut(serial) {
+            for update in updates {
+                run.apply(update);
+            }
+        }
+        self.changed.notify_all();
+        drop(state);
+        self.scans.request();
+    }
+
+    /// Waits until `see` finds what it looks for in the state.
+    pub fn wait_for<T>(&self, timeout: Duration, see: impl Fn(&State) -> Option<T>) -> Option<T> {
+        let mut seen = None;
+        let waiting = |state: &mut State| {
+            seen = see(state);
+            seen.is_none()
+        };
+        let state = lock(&self.state);
+        drop(
+            self.changed
+                .wait_timeout_while(state, timeout, waiting)
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+        );
+        seen
     }
 
     /// Ends every child and refuses new ones. Returns once they are gone or had to be killed.
@@ -243,7 +297,7 @@ impl Tunnels {
         }
         state.signal_all(Signal::Terminate);
         let (state, late) = self
-            .ended
+            .changed
             .wait_timeout_while(state, QUIT_GRACE, |state| state.is_running())
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if late.timed_out() {
@@ -278,7 +332,7 @@ mod tests {
         tunnels.start(serial, &command).unwrap();
         let wait = Duration::from_secs(10);
         let (state, late) = tunnels
-            .ended
+            .changed
             .wait_timeout_while(lock(&tunnels.state), wait, |state| !state.runs.is_empty())
             .unwrap();
         assert!(!late.timed_out(), "{} left", state.runs.len());

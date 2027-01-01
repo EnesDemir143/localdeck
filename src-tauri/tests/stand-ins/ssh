@@ -1,5 +1,6 @@
 #!/bin/sh
-# Stands in for ssh in tests/remotes.rs. It is a link in the test's folder, next to what it answers.
+# Stands in for ssh in tests/remotes.rs and tests/remote_tunnels.rs. It is a link in the test's
+# folder, next to what it answers.
 here=$(dirname "$0")
 case "$*" in
 *" -G "*)
@@ -7,12 +8,18 @@ case "$*" in
 	echo "user dev"
 	echo "hostname $target.example.com"
 	;;
+*" -O forward "*)
+	# Adds a forward to a shared connection, or whatever the test wants to happen instead.
+	echo "$*" >>"$here/ssh.forwards"
+	[ ! -e "$here/forward.sh" ] || . "$here/forward.sh"
+	;;
 *" -oControlMaster=yes "*)
 	# The shared connection: there as soon as its socket is, until its input ends.
 	for arg; do
 		case "$arg" in -oControlPath=*) socket=${arg#-oControlPath=} ;; esac
 	done
 	echo "$*" >>"$here/ssh.shared"
+	echo "$$" >>"$here/ssh.pids"
 	: >"$socket"
 	cat >/dev/null
 	rm -f "$socket"

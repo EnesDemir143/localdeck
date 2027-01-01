@@ -13,8 +13,8 @@ mod domain;
 pub(super) mod log;
 pub mod outside;
 mod overview;
-mod qr;
-mod run;
+pub(super) mod qr;
+pub(super) mod run;
 pub mod service;
 mod sign_in;
 mod supervisor;
@@ -156,7 +156,7 @@ impl Runtime {
         prepare: impl FnOnce(&mut Run, &[u16]) -> AppResult<ToolCommand>,
     ) -> AppResult<String> {
         let mut state = lock(&self.tunnels.state);
-        let same = |run: &Run| run.provider == provider && run.local_port == Some(port.port);
+        let same = |run: &Run| run.is_share_of(None, provider, port.port);
         if state.runs.iter().any(|run| same(run) && !run.has_failed()) {
             return Err(AppError::InvalidInput(format!(
                 "Port {} is already shared this way",

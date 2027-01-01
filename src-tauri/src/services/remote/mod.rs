@@ -200,6 +200,7 @@ impl Runtime {
         if !lock(&self.db).delete_remote(id)? {
             return Err(AppError::RemoteNotFound { id });
         }
+        self.tunnels.end_remote(id);
         lock(&self.remotes.visits).remove(&id);
         self.remotes.connections.close(id);
         Ok(())

@@ -11,11 +11,15 @@ const MAX_REASON: usize = 200;
 /// Nobody is there to answer a question, so `ssh` must not ask one. Forwards, remote commands and
 /// shared connections from the user's config are for terminals: one left behind would keep the
 /// output open.
-const OPTIONS: [&str; 10] = [
+///
+/// With `ControlPersist` from the config, a shared connection would leave LocalDeck's child for the
+/// background. It and the ports open through it would outlive LocalDeck.
+const OPTIONS: [&str; 11] = [
     "-T",
     "-oBatchMode=yes",
     "-oConnectTimeout=10",
     "-oClearAllForwardings=yes",
+    "-oControlPersist=no",
     "-oForwardAgent=no",
     "-oForwardX11=no",
     "-oPermitLocalCommand=no",
@@ -241,7 +245,13 @@ mod tests {
             let args = arguments("web", via, "true");
             let at = args.iter().position(|arg| arg == "--").unwrap();
             assert_eq!(args[at + 1..], ["web", "true"]);
-            for option in [path, master, "-oBatchMode=yes", "-oForwardAgent=no"] {
+            for option in [
+                path,
+                master,
+                "-oBatchMode=yes",
+                "-oForwardAgent=no",
+                "-oControlPersist=no",
+            ] {
                 assert!(args[..at].iter().any(|arg| arg == option), "{option}");
             }
         }

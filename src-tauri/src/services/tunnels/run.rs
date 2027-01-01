@@ -66,6 +66,16 @@ impl Run {
         }
     }
 
+    /// Whether it shares this port of this machine or remote in the same way.
+    pub fn is_share_of(
+        &self,
+        remote_id: Option<RemoteId>,
+        provider: TunnelProvider,
+        port: u16,
+    ) -> bool {
+        self.remote_id == remote_id && self.provider == provider && self.local_port == Some(port)
+    }
+
     pub fn status(&self) -> TunnelStatus {
         if self.error.is_some() {
             TunnelStatus::Failed
@@ -90,6 +100,9 @@ impl Run {
 
     /// Takes one line of the tool's output. True when the tunnel looks different now.
     pub fn hear(&mut self, line: &str, source: Source, at: i64) -> bool {
+        // `ssh` says this when nothing answers at the port. It goes on, so it's never why it ended.
+        let harmless = self.provider == TunnelProvider::SshForward && line.starts_with("channel ");
+        let source = if harmless { Source::Stdout } else { source };
         self.log.push(line, source, at);
         let updates = match self.provider {
             TunnelProvider::CloudflareQuick | TunnelProvider::CloudflareNamed => {
@@ -108,7 +121,8 @@ impl Run {
         changed
     }
 
-    fn apply(&mut self, update: Update) -> bool {
+    /// True when the tunnel looks different now.
+    pub fn apply(&mut self, update: Update) -> bool {
         let before = self.status();
         let mut changed = false;
         match update {
@@ -146,6 +160,8 @@ impl Run {
             Some(complaint.chars().take(MAX_ERROR_CHARS).collect())
         };
         let tool = match self.provider {
+            // What runs here is `ssh`, which ends with 255 when it loses the connection.
+            _ if self.remote_id.is_some() && matches!(exit_code, None | Some(255)) => "ssh",
             TunnelProvider::CloudflareQuick | TunnelProvider::CloudflareNamed => "cloudflared",
             TunnelProvider::TailscaleServe | TunnelProvider::TailscaleFunnel => "tailscale",
             TunnelProvider::SshForward => "ssh",
@@ -160,6 +176,11 @@ impl Run {
             }),
         });
         self.connections.clear();
+    }
+
+    /// Why it has failed.
+    pub fn error(&self) -> Option<&str> {
+        self.error.as_deref()
     }
 
     pub fn tunnel(&self) -> Tunnel {
@@ -283,6 +304,34 @@ mod tests {
         assert_eq!(
             silent.tunnel().error.unwrap(),
             "`tailscale` ended with exit code 3"
+        );
+    }
+
+    #[test]
+    fn a_lost_connection_to_a_remote_is_not_blamed_on_its_tool_or_an_idle_port() {
+        let remote = |provider, lines: &[&str]| {
+            let mut run = Run {
+                remote_id: Some(1),
+                ..share(provider)
+            };
+            for line in lines {
+                run.hear(line, Source::Stderr, 1);
+            }
+            run.fail(Some(255));
+            run.tunnel().error.unwrap()
+        };
+        let refused = "channel 2: open failed: connect failed: Connection refused";
+        assert_eq!(
+            remote(TunnelProvider::SshForward, &[refused]),
+            "`ssh` ended with exit code 255"
+        );
+        let gone = "Timeout, server web not responding.";
+        for provider in [TunnelProvider::SshForward, TunnelProvider::CloudflareQuick] {
+            assert_eq!(remote(provider, &[gone, refused][..1]), gone);
+        }
+        assert_eq!(
+            remote(TunnelProvider::CloudflareQuick, &[]),
+            "`ssh` ended with exit code 255"
         );
     }
 
