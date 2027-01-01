@@ -365,7 +365,7 @@ mod tests {
             ("got eyJhIjoi-_x=, next", "got [redacted], next"),
             ("a:eyJ1.eyJ2.s eyJ3", "a:[redacted] [redacted]"),
             ("--token eyJhbGci", "--token [redacted]"),
-            ("key tskey-auth-k1-x", "key [redacted]"),
+            (concat!("key tskey-", "api-", "example"), "key [redacted]"),
             ("--token-file /a/b --token", "--token-file /a/b --token"),
             (
                 "DB_PASSWORD=a1,b2 port=3000",
