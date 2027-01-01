@@ -84,7 +84,8 @@ fn harness() -> Harness {
         symlink(stand_ins.join(tool), tmp.path().join(tool)).unwrap();
     }
     // As LocalDeck's scripts find out which machine it is.
-    let identity = "{ cat /etc/machine-id 2>/dev/null || uname -n; } | sha256sum | cut -c1-32";
+    let identity =
+        "{ [ -s /etc/machine-id ] && cat /etc/machine-id 2>/dev/null || uname -n; } | sha256sum | cut -c1-32";
     let identity = Command::new("sh").args(["-c", identity]).output().unwrap();
     let identity = String::from_utf8(identity.stdout).unwrap();
     let taken = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();

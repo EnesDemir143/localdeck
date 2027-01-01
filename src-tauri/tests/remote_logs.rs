@@ -30,7 +30,7 @@ const SERVER: &str = r#"cat <<END
 Linux
 home-server
 @@ld-$mark identity
-machine-one
+0123456789abcdef0123456789abcdef
 @@ld-$mark ports
 @@ld-$mark ports-exit 0
 @@ld-$mark end
@@ -49,7 +49,9 @@ fn harness(mut db: Database) -> Harness {
     let stand_in = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stand-ins/ssh");
     symlink(stand_in, tmp.path().join("ssh")).unwrap();
     fs::write(tmp.path().join("ssh.sh"), SERVER).unwrap();
-    let remote = db.insert_remote("box", "box", "machine-one", 1).unwrap();
+    let remote = db
+        .insert_remote("box", "box", "0123456789abcdef0123456789abcdef", 1)
+        .unwrap();
     let id = remote.unwrap().id;
     for (at, kind) in [
         (1, RemoteActivityKind::Started),

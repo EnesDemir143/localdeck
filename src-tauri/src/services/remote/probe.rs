@@ -115,6 +115,22 @@ pub fn clean(text: &str) -> String {
         .collect()
 }
 
+/// What `identity()` prints: 32 hex characters of a machine hash, never empty.
+pub fn valid_identity(text: &str) -> bool {
+    text.len() == 32 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// Reads a remote's answer, which must say which machine it is.
+pub fn parse_remote(sections: &Sections) -> Result<Facts, Failure> {
+    let facts = parse(sections)?;
+    if !valid_identity(&facts.identity) {
+        return Err(Failure::new(
+            "The server's machine identity couldn't be read.",
+        ));
+    }
+    Ok(facts)
+}
+
 pub fn parse(sections: &Sections) -> Result<Facts, Failure> {
     let lines =
         |name: &str| -> Vec<&str> { sections.lines(name).iter().map(String::as_str).collect() };
@@ -406,10 +422,12 @@ fn socket(line: &str, uid: Option<u32>) -> Option<Socket> {
 }
 
 fn serve(lines: &[&str]) -> Option<Vec<ServeEntry>> {
-    // A client and a daemon of different versions put a warning first.
-    let start = lines.iter().position(|line| line.starts_with('{'))?;
-    let config: ServeConfig = serde_json::from_str(&lines[start..].join("\n")).ok()?;
-    let mut entries = config.entries();
+    // A client and a daemon of different versions put a warning first. No configuration is `null`.
+    let start = lines
+        .iter()
+        .position(|line| line.starts_with('{') || *line == "null")?;
+    let config: Option<ServeConfig> = serde_json::from_str(&lines[start..].join("\n")).ok()?;
+    let mut entries = config.unwrap_or_default().entries();
     entries.retain(|entry| is_server_name(&entry.host) && entry.mount.starts_with('/'));
     Some(entries)
 }
@@ -717,6 +735,63 @@ user
         ))
         .unwrap_err();
         assert!(mac.message.contains("Linux"));
+    }
+
+    #[test]
+    fn a_server_without_a_serve_configuration_is_not_unreadable() {
+        let sections = Sections::parse(
+            "@@ld-1 system\nLinux\nweb\n@@ld-1 identity\n\
+             0123456789abcdef0123456789abcdef\n@@ld-1 account\n1000\ndev\n/home/dev\n\
+             @@ld-1 tailscale\n{\"Version\":\"1.80.0\",\"BackendState\":\"Running\"}\n\
+             @@ld-1 tailscale-exit 0\n\
+             @@ld-1 operator\n{\"OperatorUser\":\"dev\"}\n@@ld-1 serve\nnull\n\
+             @@ld-1 serve-exit 0\n@@ld-1 ports-exit 0\n@@ld-1 end\n",
+            "1",
+        );
+        let facts = parse(&sections).unwrap();
+        assert!(facts.serve.is_empty());
+        assert!(facts.notes.is_empty(), "{:?}", facts.notes);
+        assert_eq!(facts.tailscale.state, crate::models::ToolState::Ready);
+        assert_eq!(
+            serve(&["Warning: versions differ", "null"]),
+            Some(Vec::new())
+        );
+        assert_eq!(serve(&["not json"]), None);
+    }
+
+    #[test]
+    fn a_remote_identity_is_32_hex_characters() {
+        for good in [
+            "0123456789abcdef0123456789abcdef",
+            "ABCDEF0123456789abcdef0123456789",
+        ] {
+            assert!(valid_identity(good), "{good}");
+        }
+        for bad in [
+            "",
+            "machine-one",
+            "0123456789abcdef0123456789abcde",
+            "0123456789abcdef0123456789abcdef0",
+            "g123456789abcdef0123456789abcdef",
+        ] {
+            assert!(!valid_identity(bad), "{bad:?}");
+        }
+        let local = "@@ld-1 system\nLinux\nweb\n@@ld-1 end\n";
+        assert!(parse(&Sections::parse(local, "1")).is_ok());
+        assert!(super::parse_remote(&Sections::parse(local, "1")).is_err());
+        let bad = local.replace("@@ld-1 end", "@@ld-1 identity\nmachine-one\n@@ld-1 end");
+        assert!(parse(&Sections::parse(&bad, "1")).is_ok());
+        assert!(super::parse_remote(&Sections::parse(&bad, "1")).is_err());
+        let good = local.replace(
+            "@@ld-1 end",
+            "@@ld-1 identity\n0123456789abcdef0123456789abcdef\n@@ld-1 end",
+        );
+        assert_eq!(
+            super::parse_remote(&Sections::parse(&good, "1"))
+                .unwrap()
+                .identity,
+            "0123456789abcdef0123456789abcdef"
+        );
     }
 
     #[test]

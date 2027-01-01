@@ -31,12 +31,29 @@ case "$*" in
 		case "$arg" in
 		"sh -c "*)
 			line="$line <script>"
-			# The last word of the command, which the script begins its sections with.
-			mark=${arg##* }
+			command=$arg
 			;;
 		*) line="$line $arg" ;;
 		esac
 	done
+	# The mark comes first on stdin now. Older callers still name it after `localdeck`.
+	case "$command" in
+	*" localdeck")
+		IFS= read -r mark || mark=
+		# Hand it to the script as its first argument, as it used to be, so its input stays intact.
+		command="$command $mark"
+		left=$(($# - 1))
+		while [ "$left" -gt 0 ]; do
+			set -- "$@" "$1"
+			shift
+			left=$((left - 1))
+		done
+		shift
+		set -- "$@" "$command"
+		arg=$command
+		;;
+	*) mark=${command##* } ;;
+	esac
 	echo "$line" >>"$here/ssh.args"
 	. "$here/ssh.sh"
 	;;

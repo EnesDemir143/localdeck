@@ -4,6 +4,7 @@
 //! goes through its input, one value per line, and is only ever used in double quotes there. So no
 //! shell ever parses it, and it doesn't show in the server's list of processes.
 
+use super::probe::valid_identity;
 use super::ssh::{self, Failure, Via};
 use super::Remotes;
 use crate::error::{AppError, AppResult};
@@ -22,8 +23,10 @@ use std::time::Duration;
 const PRELUDE: &str = r#"export LC_ALL=C PATH="$PATH:/usr/sbin:/sbin:/usr/local/bin:/snap/bin:$HOME/.local/bin"
 "#;
 const PRELUDE_REST: &str = r#"[ -n "$XDG_RUNTIME_DIR" ] || export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-mark="@@ld-$1"
-identity() { { cat /etc/machine-id 2>/dev/null || uname -n; } | sha256sum | cut -c1-32; }
+nonce=$1
+[ -n "$nonce" ] || IFS= read -r nonce || exit 1
+mark="@@ld-$nonce"
+identity() { { [ -s /etc/machine-id ] && cat /etc/machine-id 2>/dev/null || uname -n; } | sha256sum | cut -c1-32; }
 "#;
 
 /// A `PATH` chosen for this machine replaces the usual additions.
@@ -107,12 +110,21 @@ fn new_mark() -> String {
     format!("{:016x}", RandomState::new().hash_one(()))
 }
 
-fn shell_command(script: &str, mark: &str) -> String {
+fn shell_command(script: &str) -> String {
     debug_assert!(!script.contains('\''), "it is sent in single quotes");
     // The login shell passes a single-quoted text on as it is. Only csh and tcsh allow no line break
     // in it. Sending the script encoded would work there too, but look like an attack in the
     // server's logs.
-    format!("sh -c '{script}' localdeck {mark}")
+    format!("sh -c '{script}' localdeck")
+}
+
+/// The nonce first, then the script's input: it never shows in the server's list of processes.
+fn with_mark(mark: &str, input: &[u8]) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(mark.len() + 1 + input.len());
+    bytes.extend_from_slice(mark.as_bytes());
+    bytes.push(b'\n');
+    bytes.extend_from_slice(input);
+    bytes
 }
 
 /// One value per line.
@@ -126,6 +138,11 @@ fn encode(input: &[&str]) -> AppResult<Vec<u8>> {
         .iter()
         .flat_map(|value| value.bytes().chain(*b"\n"))
         .collect())
+}
+
+pub(super) enum Operation<'a> {
+    Read,
+    Change(&'a AtomicBool),
 }
 
 impl Remotes {
@@ -142,12 +159,18 @@ impl Remotes {
         script: &str,
         input: &[u8],
         timeout: Duration,
-        cancelled: &AtomicBool,
+        operation: Operation<'_>,
     ) -> AppResult<Answer> {
         let ssh = self.ssh()?;
+        let never = AtomicBool::new(false);
+        let cancelled = match operation {
+            Operation::Read => &never,
+            Operation::Change(cancelled) => cancelled,
+        };
         loop {
             let mark = new_mark();
-            let command = shell_command(script, &mark);
+            let command = shell_command(script);
+            let stdin = with_mark(&mark, input);
             let call = match id {
                 Some(id) => Some(self.connections.call(&ssh, id, target)?),
                 None => None,
@@ -156,7 +179,7 @@ impl Remotes {
                 .as_ref()
                 .map_or(Via::Own, |call| Via::Shared(&call.socket));
             let args = ssh::arguments(target, via, &command);
-            let output = platform::tool_output_with_input(&ssh, &args, input, timeout, cancelled);
+            let output = platform::tool_output_with_input(&ssh, &args, &stdin, timeout, cancelled);
             let reused = call.as_ref().is_some_and(|call| call.reused);
             drop(call);
             let close = || id.into_iter().for_each(|id| self.connections.close(id));
@@ -170,7 +193,13 @@ impl Remotes {
             };
             match answer(&output, &mark) {
                 Some(answer) => return Ok(answer),
-                // The script never ran, so it can't run twice.
+                // Only a read can be asked again; a change may have happened without its begin.
+                None if matches!(operation, Operation::Change(_)) => {
+                    if reused {
+                        close();
+                    }
+                    return Ok(Answer::Lost(Sections::default()));
+                }
                 None if reused => close(),
                 None => return Err(ssh::failure(&output, target).into()),
             }
@@ -178,7 +207,7 @@ impl Remotes {
     }
 }
 
-/// `None` when the script never began.
+/// `None` when we received no start marker. The command may still have run.
 fn answer(output: &ToolOutput, mark: &str) -> Option<Answer> {
     let sections = Sections::parse(&output.stdout, mark);
     if sections.has("end") || sections.has("other-machine") {
@@ -220,7 +249,7 @@ impl Runtime {
                     &text,
                     &encode(input)?,
                     timeout,
-                    &never,
+                    Operation::Read,
                 )?
             }
         };
@@ -259,7 +288,7 @@ impl Runtime {
             &text,
             &encode(&input)?,
             timeout,
-            cancelled,
+            Operation::Change(cancelled),
         )?;
         match answer {
             Answer::Complete(sections) if sections.has("other-machine") => Err(other_machine()),
@@ -292,20 +321,29 @@ if [ "$(identity)" != "$expected" ]; then echo "Another machine answers at this 
         let text = [head.as_str(), REFUSE, read, "\n", KEEP_INPUT, run, HOLD].concat();
         Ok(ToolCommand {
             program: self.remotes.ssh()?,
-            args: ssh::arguments(&remote.target, Via::Own, &shell_command(&text, &new_mark())),
+            args: ssh::arguments(&remote.target, Via::Own, &shell_command(&text)),
             env: Vec::new(),
-            input: Some(encode(&[&[identity.as_str()], input].concat())?),
+            input: Some(encode(
+                &[&[new_mark().as_str(), identity.as_str()], input].concat(),
+            )?),
         })
     }
 
     fn known_identity(&self, id: RemoteId) -> AppResult<String> {
-        lock(&self.db).remote_identity(id)?.ok_or_else(|| {
-            AppError::InvalidInput("LocalDeck has to read this server once before".into())
-        })
+        match lock(&self.db).remote_identity(id)? {
+            Some(identity) if valid_identity(&identity) => Ok(identity),
+            Some(_) => Err(other_machine()),
+            None => Err(AppError::InvalidInput(
+                "LocalDeck has to read this server once before".into(),
+            )),
+        }
     }
 
     /// Compares what the server says it is with what it was. The first answer counts.
     pub(super) fn check_identity(&self, id: RemoteId, found: &str) -> AppResult<()> {
+        if !valid_identity(found) {
+            return Err(other_machine());
+        }
         let mut db = lock(&self.db);
         match db.remote_identity(id)? {
             Some(known) if known == found => Ok(()),
@@ -323,14 +361,10 @@ fn here(
     cancelled: &AtomicBool,
 ) -> AppResult<Answer> {
     let mark = new_mark();
-    let args: [OsString; 4] = [
-        "-c".into(),
-        script.into(),
-        "localdeck".into(),
-        (&mark).into(),
-    ];
+    let args: [OsString; 3] = ["-c".into(), script.into(), "localdeck".into()];
+    let stdin = with_mark(&mark, input);
     let sh = Path::new("/bin/sh");
-    match platform::tool_output_with_input_in(sh, &args, path, input, timeout, cancelled) {
+    match platform::tool_output_with_input_in(sh, &args, path, &stdin, timeout, cancelled) {
         Ok(output) => Ok(answer(&output, &mark).unwrap_or(Answer::Lost(Sections::default()))),
         Err(AppError::ToolUnavailable(_)) => Ok(Answer::Lost(Sections::default())),
         Err(err) => Err(err),
@@ -366,6 +400,21 @@ case "$*" in
 *) echo call >>"$(dirname "$0")/calls" ;;
 esac
 exec sh -c "$last"
+"#;
+
+    /// Runs the command, but loses all output as a cut connection does before `begin`.
+    const LOSE: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+for last; do :; done
+case "$*" in
+*" -oControlMaster=yes "*)
+	for arg; do case "$arg" in -oControlPath=*) socket=${arg#*=} ;; esac; done
+	: >"$socket"; echo shared >>"$here/calls"
+	exec cat >/dev/null
+	;;
+esac
+echo call >>"$here/calls"
+exec sh -c "$last" >/dev/null 2>&1
 "#;
 
     struct Harness {
@@ -433,6 +482,67 @@ exec sh -c "$last"
         h.runtime.close_remotes();
         h.act("true", &[]).unwrap();
         assert_eq!(h.calls(), "shared call call shared call ");
+    }
+
+    #[test]
+    fn a_change_that_never_showed_its_begin_is_lost_and_not_run_again() {
+        let h = harness();
+        let ssh = h.tmp.path().join("ssh");
+        std::fs::write(&ssh, LOSE).unwrap();
+        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let file = h.tmp.path().join("ran");
+        let script = "IFS= read -r file; echo run >>\"$file\"";
+        let input = [file.to_str().unwrap()];
+        for expected in [1, 2] {
+            let answer = h.act(script, &input).unwrap();
+            assert!(matches!(answer, Answer::Lost(_)));
+            assert_eq!(
+                std::fs::read_to_string(&file).unwrap().lines().count(),
+                expected,
+                "it must not run again"
+            );
+        }
+        assert_eq!(h.calls().matches("call").count(), 2);
+        assert_eq!(h.calls().matches("shared").count(), 1);
+    }
+
+    #[test]
+    fn a_machine_identity_must_be_a_hash_to_be_used() {
+        let h = harness();
+        let known = h.runtime.known_identity(h.remote.id).unwrap();
+        assert!(valid_identity(&known));
+        for bad in ["", "machine-one", &"a".repeat(31), &"g".repeat(32)] {
+            lock(&h.runtime.db)
+                .set_remote_identity(h.remote.id, &known)
+                .unwrap();
+            assert!(h.runtime.check_identity(h.remote.id, bad).is_err());
+            assert_eq!(
+                lock(&h.runtime.db)
+                    .remote_identity(h.remote.id)
+                    .unwrap()
+                    .as_deref(),
+                Some(known.as_str())
+            );
+            lock(&h.runtime.db)
+                .set_remote_identity(h.remote.id, bad)
+                .unwrap();
+            let file = h.tmp.path().join("done");
+            let script = r#"IFS= read -r file; : >"$file""#;
+            let err = h.act(script, &[file.to_str().unwrap()]).unwrap_err();
+            assert!(
+                err.to_string().contains("Another machine"),
+                "{bad:?}: {err}"
+            );
+            assert!(!file.exists(), "{bad:?}");
+        }
+        lock(&h.runtime.db)
+            .set_remote_identity(h.remote.id, &"0".repeat(32))
+            .unwrap();
+        let file = h.tmp.path().join("done");
+        let script = r#"IFS= read -r file; : >"$file""#;
+        let err = h.act(script, &[file.to_str().unwrap()]).unwrap_err();
+        assert!(err.to_string().contains("Another machine"), "{err}");
+        assert!(!file.exists());
     }
 
     #[test]

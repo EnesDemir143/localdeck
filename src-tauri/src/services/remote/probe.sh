@@ -7,7 +7,7 @@ echo "$mark identity"; identity
 
 # Credentials never leave the server: not a token among the arguments, not one in an address, and of
 # a credentials file only its name.
-no_password="s|//[^/@]*@|//|"
+no_password="s|//[^/@]*@|//|;s|\([?&][A-Za-z0-9_.-]*=\)[^&[:space:]]*|\1-|g"
 # Of a config only the lines that say where a tunnel leads.
 tunnel_config() {
   [ -f "$1" ] && [ -r "$1" ] || return
@@ -37,7 +37,8 @@ tools() {
   done
   for process in $(grep -l "^cloudflared" /proc/[0-9]*/comm 2>/dev/null); do
     process=${process%/comm}
-    arguments=$(tr "\0" "\n" 2>/dev/null <"$process/cmdline" | sed -e "s/^\(--*\(token\|credentials-contents\)=\).*/\1-/" -e "/^--*\(token\|credentials-contents\)$/{n;s/.*/-/;}" -e "$no_password")
+    # One argument per line; a line break inside one must not pass for another argument.
+    arguments=$(tr "\000\012" "\012\040" 2>/dev/null <"$process/cmdline" | sed -e "s/^\(--*\(token\|credentials-contents\)=\).*/\1-/" -e "/^--*\(token\|credentials-contents\)$/{n;s/.*/-/;}" -e "$no_password")
     echo "$mark tunnel-processes"
     echo "pid ${process#/proc/}"
     # Started by a LocalDeck, which names its scripts like this.

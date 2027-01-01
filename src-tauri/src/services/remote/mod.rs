@@ -42,7 +42,6 @@ use ssh::{checked_target, Failure};
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
@@ -162,12 +161,18 @@ impl Remotes {
         folders: &[&str],
     ) -> AppResult<probe::Facts> {
         let script = script::read_only(PROBE);
-        let never = AtomicBool::new(false);
         let lines = folders.iter().filter(|folder| !folder.contains('\n'));
         let input: String = lines.flat_map(|folder| [folder, "\n"]).collect();
-        match self.run(id, target, &script, input.as_bytes(), PROBE_TIMEOUT, &never)? {
+        match self.run(
+            id,
+            target,
+            &script,
+            input.as_bytes(),
+            PROBE_TIMEOUT,
+            script::Operation::Read,
+        )? {
             Answer::Complete(sections) | Answer::Lost(sections) if sections.has("system") => {
-                Ok(probe::parse(&sections)?)
+                Ok(probe::parse_remote(&sections)?)
             }
             _ => Err(ssh::no_answer(target).into()),
         }

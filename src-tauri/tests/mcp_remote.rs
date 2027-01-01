@@ -204,7 +204,8 @@ struct Harness {
 }
 
 fn identity() -> String {
-    let script = "{ cat /etc/machine-id 2>/dev/null || uname -n; } | sha256sum | cut -c1-32";
+    let script =
+        "{ [ -s /etc/machine-id ] && cat /etc/machine-id || uname -n; } | sha256sum | cut -c1-32";
     let output = Command::new("sh").args(["-c", script]).output().unwrap();
     String::from_utf8(output.stdout).unwrap().trim().to_string()
 }
@@ -448,32 +449,6 @@ impl Drop for Harness {
     fn drop(&mut self) {
         self.runtime.end_tunnels();
         self.runtime.close_remotes();
-        let mut pids: Vec<u32> = Vec::new();
-        for file in ["pids", "ssh.pids"] {
-            for line in self.lines(file) {
-                if let Ok(pid) = line.parse() {
-                    pids.push(pid);
-                }
-            }
-        }
-        if let Ok(entries) = fs::read_dir(self.tmp().join("server")) {
-            for entry in entries.flatten() {
-                let name = entry.file_name();
-                if name.to_string_lossy().starts_with("pid.") {
-                    if let Ok(text) = fs::read_to_string(entry.path()) {
-                        if let Ok(pid) = text.trim().parse() {
-                            pids.push(pid);
-                        }
-                    }
-                }
-            }
-        }
-        for pid in pids {
-            if pid > 1 {
-                // SAFETY: only processes the stand-ins wrote down.
-                let _ = unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
-            }
-        }
     }
 }
 

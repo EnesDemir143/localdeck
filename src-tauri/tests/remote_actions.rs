@@ -118,7 +118,7 @@ fn waits() -> Waits {
 /// As the scripts find out which machine this is.
 fn identity() -> String {
     let script =
-        "{ cat /etc/machine-id 2>/dev/null || uname -n; } | sha256sum | cut -c1-32 | tr -d '\\n'";
+        "{ [ -s /etc/machine-id ] && cat /etc/machine-id || uname -n; } | sha256sum | cut -c1-32 | tr -d '\\n'";
     let output = Command::new("sh").args(["-c", script]).output().unwrap();
     String::from_utf8(output.stdout).unwrap()
 }
@@ -590,7 +590,7 @@ fn a_wait_can_be_cancelled_and_leaves_the_target_free() {
 #[test]
 fn nothing_is_done_on_another_machine() {
     // The big look still names the machine that was added, the actions find this one.
-    let h = harness_of("machine-one");
+    let h = harness_of("11111111111111111111111111111111");
     h.runtime.refresh_remote(h.id).unwrap();
     h.web("state=up run=1 code=0");
     let err = h.control("unit", WEB, "stop").unwrap_err();

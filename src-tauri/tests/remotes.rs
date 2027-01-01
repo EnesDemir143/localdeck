@@ -32,7 +32,7 @@ const SERVER: &str = r#"Last login: yesterday
 Linux
 home-server
 @@ld identity
-machine-one
+0123456789abcdef0123456789abcdef
 @@ld homes
 /home/dev
 @@ld processes
@@ -227,6 +227,22 @@ fn a_server_that_cannot_be_read_is_not_added_and_says_why() {
     let err = h.add("web").unwrap_err();
     assert!(err["message"].as_str().unwrap().contains("ended before"));
     assert_eq!(h.call("list_remotes", json!({})).unwrap(), json!([]));
+}
+
+#[test]
+fn a_server_without_a_machine_identity_is_not_added() {
+    let h = harness();
+    for bad in ["", "machine-one", &"g".repeat(32)] {
+        let text = SERVER.replace("0123456789abcdef0123456789abcdef", bad);
+        fs::write(h.tmp.path().join("server.txt"), text).unwrap();
+        let err = h.add("web").unwrap_err();
+        assert_eq!(err["code"], "REMOTE_UNAVAILABLE", "{bad:?}");
+        assert!(
+            err["message"].as_str().unwrap().contains("identity"),
+            "{bad:?}: {err}"
+        );
+        assert_eq!(h.call("list_remotes", json!({})).unwrap(), json!([]));
+    }
 }
 
 #[test]
