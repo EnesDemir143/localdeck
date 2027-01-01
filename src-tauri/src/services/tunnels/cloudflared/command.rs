@@ -10,6 +10,9 @@ const INVITES_SINCE: [u32; 3] = [2026, 9, 2];
 /// cloudflared's own limits.
 const MAX_RULES: usize = 100;
 const MAX_RULE_BYTES: usize = 320;
+/// Those of DNS.
+const MAX_HOST_NAME: usize = 253;
+const MAX_LABEL: usize = 63;
 
 /// `cloudflared` arguments for a quick tunnel to `origin` (`http://localhost:3000`).
 pub fn quick_command(
@@ -20,10 +23,7 @@ pub fn quick_command(
 ) -> ToolCommand {
     // The user's config could publish another service than the chosen one.
     let mut args = tunnel_args(false);
-    let host = service::origin(origin).and_then(|origin| origin.split_once("://"));
-    if let Some((_, host)) = host.filter(|_| local_host_header) {
-        args.extend(["--http-host-header".into(), host.into()]);
-    }
+    args.extend(host_header(origin, local_host_header));
     for rule in allowed_emails {
         args.extend(["--allowed-mail".into(), rule.into()]);
     }
@@ -31,10 +31,37 @@ pub fn quick_command(
     tool(program, args)
 }
 
+/// Waits for the user in the browser, then leaves a certificate in `~/.cloudflared`.
+pub fn login_command(program: &Path) -> ToolCommand {
+    tool(program, vec!["tunnel".into(), "login".into()])
+}
+
 pub fn named_command(program: &Path, tunnel_id: &str, in_local_config: bool) -> ToolCommand {
     let mut args = tunnel_args(in_local_config);
     args.extend(["run".into(), tunnel_id.into()]);
     tool(program, args)
+}
+
+/// Runs a tunnel that has no rules of its own, with everything it gets going to `origin`.
+pub fn domain_command(
+    program: &Path,
+    tunnel_id: &str,
+    origin: &str,
+    local_host_header: bool,
+) -> ToolCommand {
+    let mut args = tunnel_args(false);
+    args.extend(host_header(origin, local_host_header));
+    args.extend(["--url", origin, "run", tunnel_id].map(OsString::from));
+    tool(program, args)
+}
+
+/// Tells the server it was asked for under its local name.
+fn host_header(origin: &str, wanted: bool) -> Vec<OsString> {
+    let host = service::origin(origin).and_then(|origin| origin.split_once("://"));
+    match host.filter(|_| wanted) {
+        Some((_, host)) => vec!["--http-host-header".into(), host.into()],
+        None => Vec::new(),
+    }
 }
 
 fn tunnel_args(use_local_config: bool) -> Vec<OsString> {
@@ -93,16 +120,42 @@ fn is_rule(rule: &str) -> bool {
                         .bytes()
                         .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'+-/=?^_`{|}~".contains(&b))
             }));
-    let domain_ok = domain.contains('.')
-        && domain.split('.').all(|label| {
+    rule.len() <= MAX_RULE_BYTES && name_ok && is_domain(domain)
+}
+
+/// At least two labels of letters, digits and inner hyphens.
+pub(super) fn is_domain(name: &str) -> bool {
+    name.contains('.')
+        && name.split('.').all(|label| {
             !label.is_empty()
                 && !label.starts_with('-')
                 && !label.ends_with('-')
                 && label
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-        });
-    rule.len() <= MAX_RULE_BYTES && name_ok && domain_ok
+        })
+}
+
+/// The address a user typed, in lower case. It becomes an argument and part of an address, so
+/// nothing but a plain host name passes.
+pub fn clean_host_name(typed: &str) -> AppResult<String> {
+    let name = typed.trim().to_lowercase();
+    let top = name.rsplit('.').next().unwrap_or_default();
+    let fits = name.len() <= MAX_HOST_NAME && name.split('.').all(|label| label.len() <= MAX_LABEL);
+    // An IP address ends in a number, a domain never does.
+    if fits && is_domain(&name) && !top.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(name);
+    }
+    Err(AppError::InvalidInput(
+        "This is not an address on a domain. Use a name such as app.example.com.".to_string(),
+    ))
+}
+
+/// What the tunnel for `host_name` is called in the user's account. A hyphen counts double, so that
+/// `a-b.example.com` and `a.b.example.com` don't share one.
+pub fn tunnel_name(host_name: &str) -> String {
+    let name = host_name.replace('-', "--").replace('.', "-");
+    format!("localdeck-{name}")
 }
 
 /// Whether this version can limit a quick tunnel to invited emails.
@@ -182,6 +235,78 @@ mod tests {
         assert_eq!(
             run(false),
             format!("tunnel --config /dev/null --no-autoupdate --metrics 127.0.0.1:0 run {id}")
+        );
+    }
+
+    #[test]
+    fn an_own_domain_leads_everything_to_the_chosen_origin() {
+        let id = "6ff42ae2-765d-4adf-8112-31c55c1551ef";
+        let run = |header| {
+            let program = Path::new("cloudflared");
+            words(&domain_command(
+                program,
+                id,
+                "http://localhost:3000",
+                header,
+            ))
+            .join(" ")
+        };
+        let start = "tunnel --config /dev/null --no-autoupdate --metrics 127.0.0.1:0";
+        assert_eq!(
+            run(false),
+            format!("{start} --url http://localhost:3000 run {id}")
+        );
+        assert_eq!(
+            run(true),
+            format!(
+                "{start} --http-host-header localhost:3000 --url http://localhost:3000 run {id}"
+            )
+        );
+    }
+
+    #[test]
+    fn only_a_plain_host_name_is_an_address() {
+        for (typed, clean) in [
+            (" App.Example.com ", "app.example.com"),
+            ("example.co.uk", "example.co.uk"),
+            ("my-app.xn--mnchen-3ya.de", "my-app.xn--mnchen-3ya.de"),
+        ] {
+            assert_eq!(clean_host_name(typed).unwrap(), clean);
+        }
+        let long_label = format!("{}.example.com", "a".repeat(64));
+        let long_name = format!("{}example.com", "a.".repeat(125));
+        for bad in [
+            "",
+            "com",
+            "localhost",
+            "*.example.com",
+            "-app.example.com",
+            "app-.example.com",
+            "--overwrite-dns",
+            "app..example.com",
+            ".example.com",
+            "app.example.com.",
+            "https://app.example.com",
+            "app.example.com/x",
+            "app.example.com:443",
+            "app_1.example.com",
+            "münchen.de",
+            "a b.example.com",
+            "a.example.com\nb",
+            "192.168.1.20",
+            &long_label,
+            &long_name,
+        ] {
+            assert!(clean_host_name(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn two_addresses_never_share_a_tunnel() {
+        assert_eq!(tunnel_name("app.example.com"), "localdeck-app-example-com");
+        assert_ne!(
+            tunnel_name("a-b.example.com"),
+            tunnel_name("a.b.example.com")
         );
     }
 

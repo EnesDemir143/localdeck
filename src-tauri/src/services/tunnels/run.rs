@@ -30,6 +30,8 @@ pub struct Run {
     /// From the spawn until the child has been collected; only then may it be signalled.
     pub pid: Option<u32>,
     pub stop_requested: bool,
+    /// Why LocalDeck itself ends it. Unlike one the user stops, it stays in the list and says so.
+    pub end_reason: Option<String>,
     pub routes: Vec<TunnelRoute>,
     /// Where the tailnet can allow this, if it has to.
     pub setup_url: Option<String>,
@@ -55,6 +57,7 @@ impl Run {
             started_at,
             pid: None,
             stop_requested: false,
+            end_reason: None,
             routes: Vec::new(),
             setup_url: None,
             log: Log::default(),
@@ -148,6 +151,7 @@ impl Run {
             TunnelProvider::SshForward => "ssh",
         };
         self.error = Some(match exit_code {
+            _ if self.end_reason.is_some() => self.end_reason.clone().unwrap_or_default(),
             _ if self.setup_url.is_some() => "Your tailnet has to allow this first".to_string(),
             None => format!("Something else ended `{tool}`"),
             Some(code) => complaint().unwrap_or_else(|| match code {

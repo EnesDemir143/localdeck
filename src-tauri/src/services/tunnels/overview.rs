@@ -9,6 +9,7 @@ use super::types::{
 use crate::models::{
     ToolState, Tunnel, TunnelOverview, TunnelProvider, TunnelReach, TunnelRoute, TunnelStatus,
 };
+use crate::persistence::DomainShare;
 
 /// A cloudflared process that LocalDeck didn't start.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,10 +25,12 @@ pub struct Known<'a> {
     pub cloudflared: &'a CloudflaredFacts,
     pub strangers: &'a [Stranger],
     pub tailscale: &'a TailscaleFacts,
+    pub domains: &'a [DomainShare],
 }
 
-pub fn named_id(tunnel: &NamedTunnel) -> String {
-    format!("named:{}", tunnel.id)
+/// `tunnel_id` is the UUID.
+pub fn named_id(tunnel_id: &str) -> String {
+    format!("named:{tunnel_id}")
 }
 
 pub fn serve_id(entry: &ServeEntry) -> String {
@@ -46,7 +49,7 @@ pub fn is_running(process: &CloudflaredProcess, tunnel: &NamedTunnel) -> bool {
 /// The id of the row a foreign process belongs to.
 pub fn process_id(process: &CloudflaredProcess, named: &[NamedTunnel]) -> String {
     match named.iter().find(|tunnel| is_running(process, tunnel)) {
-        Some(tunnel) => named_id(tunnel),
+        Some(tunnel) => named_id(&tunnel.id),
         None => format!("process:{}", process.pid),
     }
 }
@@ -66,7 +69,7 @@ pub fn is_own(entry: &ServeEntry, runs: &[Run]) -> bool {
 pub fn overview(known: &Known) -> TunnelOverview {
     let named = &known.cloudflared.named;
     let shares = known.runs.iter().filter(|run| {
-        let listed = |tunnel: &NamedTunnel| named_id(tunnel) == run.id;
+        let listed = |tunnel: &NamedTunnel| named_id(&tunnel.id) == run.id;
         !named.iter().any(listed)
     });
     let strangers = known.strangers.iter().filter(|stranger| {
@@ -100,30 +103,51 @@ pub fn overview(known: &Known) -> TunnelOverview {
 }
 
 fn named_row(known: &Known, named: &NamedTunnel) -> Tunnel {
-    let id = named_id(named);
-    let startable = known.cloudflared.tool.state == ToolState::Ready && named.has_credentials;
+    let id = named_id(&named.id);
+    let domain = known.domains.iter().find(|d| d.tunnel_id == named.id);
+    let startable = known.cloudflared.tool.state == ToolState::Ready
+        && named.has_credentials
+        // Nothing is known to lead to before the first share.
+        && domain.is_none_or(|domain| domain.local_port.is_some());
+    let (name, routes) = match domain {
+        Some(domain) => (&domain.host_name, vec![domain_route(domain)]),
+        None => (&named.name, named.routes.clone()),
+    };
     if let Some(run) = known.runs.iter().find(|run| run.id == id) {
         let mut tunnel = run.tunnel();
         tunnel.can_start = run.has_failed() && startable;
+        if run.has_failed() {
+            tunnel.reach = TunnelReach::Public;
+        }
         if tunnel.routes.is_empty() {
-            tunnel.routes = named.routes.clone();
+            tunnel.routes = routes;
         }
         return tunnel;
     }
     let mut processes = known.strangers.iter().map(|stranger| &stranger.process);
     let process = processes.find(|process| is_running(process, named));
     Tunnel {
-        name: Some(named.name.clone()),
+        name: Some(name.clone()),
         status: match process {
             Some(_) => TunnelStatus::Active,
             None => TunnelStatus::Stopped,
         },
-        routes: named.routes.clone(),
+        routes,
+        local_port: domain.and_then(|domain| domain.local_port),
         can_start: process.is_none() && startable,
         can_stop: process.is_some(),
         runs_elsewhere: process.is_none() && named.edge_connections > 0,
         started_at: process.and_then(|p| p.started_at),
         ..foreign(id, TunnelProvider::CloudflareNamed, TunnelReach::Public)
+    }
+}
+
+fn domain_route(domain: &DomainShare) -> TunnelRoute {
+    let port = domain.local_port;
+    TunnelRoute {
+        url: format!("https://{}", domain.host_name),
+        service: port.map_or_else(String::new, |port| format!("http://localhost:{port}")),
+        local_port: port,
     }
 }
 
@@ -288,6 +312,7 @@ mod tests {
             cloudflared,
             strangers,
             tailscale: &tailscale,
+            domains: &[],
         })
         .tunnels
     }
@@ -388,5 +413,47 @@ mod tests {
         run.fail(Some(1));
         let failed = &list(&[run], &facts, &[], vec![])[0];
         assert!(failed.can_start && failed.can_stop, "retry or dismiss");
+    }
+    #[test]
+    fn an_address_of_localdeck_is_listed_with_its_name_and_port() {
+        let facts = cloudflared(vec![named("u-1", "localdeck-app-example-com")]);
+        let mut domain = DomainShare {
+            host_name: "app.example.com".into(),
+            tunnel_id: "u-1".into(),
+            protected: true,
+            local_port: None,
+            local_host_header: false,
+        };
+        let row = |domain: &DomainShare, runs: &[Run], strangers: &[Stranger]| {
+            let known = Known {
+                runs,
+                cloudflared: &facts,
+                strangers,
+                tailscale: &TailscaleFacts::default(),
+                domains: std::slice::from_ref(domain),
+            };
+            overview(&known).tunnels.remove(0)
+        };
+        let unused = row(&domain, &[], &[]);
+        assert_eq!(unused.name.as_deref(), Some("app.example.com"));
+        assert_eq!(unused.routes[0].url, "https://app.example.com");
+        assert!(!unused.can_start, "there is no port to lead to");
+
+        domain.local_port = Some(3000);
+        let stopped = row(&domain, &[], &[]);
+        assert_eq!(stopped.local_port, Some(3000));
+        assert!(stopped.can_start);
+        assert_eq!(stopped.reach, TunnelReach::Public);
+        let foreign = row(&domain, &[], &[process(40, run_of(Some("u-1")))]);
+        assert_eq!(foreign.reach, TunnelReach::Public, "nobody checks it");
+
+        let mut run = Run::new(1, "named:u-1".into(), TunnelProvider::CloudflareNamed, 1);
+        run.protected = true;
+        assert_eq!(
+            row(&domain, std::slice::from_ref(&run), &[]).reach,
+            TunnelReach::Access
+        );
+        run.fail(Some(1));
+        assert_eq!(row(&domain, &[run], &[]).reach, TunnelReach::Public);
     }
 }

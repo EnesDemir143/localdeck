@@ -7,7 +7,7 @@ use super::types::{
 };
 use super::{cloudflared, tailscale};
 use crate::engine::raw::RawSocket;
-use crate::models::TunnelOverview;
+use crate::models::{SignIn, TunnelOverview, TunnelTool};
 use crate::platform;
 use crate::services::runtime::{lock, ScanResult};
 use std::collections::{HashMap, HashSet};
@@ -108,7 +108,7 @@ impl Tunnels {
         });
     }
 
-    fn look_at_cloudflared(&self, paths: &ToolPaths, account: bool) {
+    pub fn look_at_cloudflared(&self, paths: &ToolPaths, account: bool) {
         let ran_before = lock(&self.state).running_here();
         let found = cloudflared::discover(paths, account);
         let mut state = lock(&self.state);
@@ -125,6 +125,7 @@ impl Tunnels {
         let found = tailscale::discover(paths);
         let mut state = lock(&self.state);
         let mut kept = found.clone();
+        keep_sign_in(&state.tailscale.tool, &mut kept.tool);
         kept.entries.retain(|entry| {
             let was_own = entry.foreground && live_before.contains(&entry.port);
             !was_own && !is_own(entry, &state.runs)
@@ -205,7 +206,7 @@ impl State {
 
     /// Whether LocalDeck or anything else runs `tunnel` on this machine.
     pub fn runs_here(&self, tunnel: &NamedTunnel) -> bool {
-        let id = super::overview::named_id(tunnel);
+        let id = super::overview::named_id(&tunnel.id);
         self.runs
             .iter()
             .any(|run| run.id == id && !run.has_failed())
@@ -222,6 +223,15 @@ impl State {
     }
 }
 
+/// A lookup doesn't know of a sign-in that is going on, or why the last one failed.
+fn keep_sign_in(known: &TunnelTool, found: &mut TunnelTool) {
+    if known.sign_in == SignIn::Waiting {
+        found.sign_in = SignIn::Waiting;
+    } else if found.sign_in == SignIn::Possible {
+        found.sign_in_error = known.sign_in_error.clone();
+    }
+}
+
 /// Without an answer of the account, what it said last stays: names, connections and which tunnels
 /// there are. Those it didn't list have been deleted, even if their credentials are still here.
 /// The connections it reports for a tunnel in `running` are, or may be, those of this machine.
@@ -230,6 +240,7 @@ fn merge(
     mut found: CloudflaredFacts,
     running: &HashSet<String>,
 ) -> CloudflaredFacts {
+    keep_sign_in(&known.tool, &mut found.tool);
     if found.account_checked {
         for tunnel in &mut found.named {
             if running.contains(&tunnel.id) {

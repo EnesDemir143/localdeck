@@ -6,11 +6,14 @@
 
 use super::discovery::Lookups;
 use super::log::{read_lines, Source};
+use super::outside::Outside;
 use super::overview::{overview, Known, Stranger};
 use super::run::Run;
+use super::sign_in::SignIns;
 use super::types::{CloudflaredFacts, TailscaleFacts, ToolCommand, ToolPaths};
 use crate::error::{AppError, AppResult};
 use crate::models::TunnelOverview;
+use crate::persistence::DomainShare;
 use crate::platform::{self, Signal};
 use crate::services::runtime::{lock, unix_ms, ScanTrigger};
 use std::collections::HashSet;
@@ -39,6 +42,8 @@ pub struct State {
     pub cloudflared: CloudflaredFacts,
     pub tailscale: TailscaleFacts,
     pub strangers: Vec<Stranger>,
+    /// The addresses LocalDeck made, as stored.
+    pub domains: Vec<DomainShare>,
 }
 
 impl State {
@@ -53,6 +58,7 @@ impl State {
             cloudflared: &self.cloudflared,
             strangers: &self.strangers,
             tailscale: &self.tailscale,
+            domains: &self.domains,
         })
     }
 
@@ -89,7 +95,7 @@ impl State {
     fn ended(&mut self, serial: u64, exit_code: Option<i32>) {
         if let Some(run) = self.run_mut(serial) {
             run.pid = None;
-            if run.stop_requested {
+            if run.stop_requested && run.end_reason.is_none() {
                 self.runs.retain(|run| run.serial != serial);
             } else {
                 run.fail(exit_code);
@@ -101,8 +107,12 @@ impl State {
 pub struct Tunnels {
     pub state: Mutex<State>,
     /// Notified with `state` whenever a run has ended.
-    ended: Condvar,
+    pub ended: Condvar,
     pub lookups: Lookups,
+    pub sign_ins: SignIns,
+    pub outside: Mutex<Arc<Outside>>,
+    /// Held while an address is made: twice at once would make two tunnels.
+    pub preparing: Mutex<()>,
     pub scans: ScanTrigger,
 }
 
@@ -112,6 +122,9 @@ impl Tunnels {
             state: Mutex::default(),
             ended: Condvar::new(),
             lookups: Lookups::default(),
+            sign_ins: SignIns::default(),
+            outside: Mutex::default(),
+            preparing: Mutex::default(),
             scans,
         }
     }

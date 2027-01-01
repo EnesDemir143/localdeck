@@ -3,7 +3,7 @@
 use super::serve_config::ServeConfig;
 use super::ENV;
 use crate::error::AppResult;
-use crate::models::{Platform, ToolState, TunnelTool};
+use crate::models::{Platform, SignIn, ToolState, TunnelTool};
 use crate::platform::{tool_output, ToolOutput};
 use crate::services::tunnels::types::{TailscaleFacts, ToolPaths};
 use serde::Deserialize;
@@ -27,7 +27,10 @@ pub fn discover(paths: &ToolPaths) -> TailscaleFacts {
     let Some(program) = &paths.tailscale else {
         return without_entries(missing(Platform::current()));
     };
-    let tool = tool(ask(program, &["status", "--json", "--peers=false"]));
+    let mut tool = tool(ask(program, &["status", "--json", "--peers=false"]));
+    if tool.sign_in == SignIn::Possible && !may_change(program) {
+        tool.sign_in = SignIn::NotNeeded;
+    }
     if tool.state != ToolState::Ready {
         return without_entries(tool);
     }
@@ -44,6 +47,27 @@ pub fn discover(paths: &ToolPaths) -> TailscaleFacts {
         // Without them a share could end up on a port that is taken or already public.
         Err(message) => without_entries(not_ready(tool.version, message, None)),
     }
+}
+
+/// Whether `tailscale up` works without `sudo`. On Linux the daemon takes changes only from root and
+/// from one user it was told about; on macOS from whoever uses the Mac.
+fn may_change(program: &Path) -> bool {
+    if Platform::current() != Platform::Linux {
+        return true;
+    }
+    let user = std::env::var("USER").unwrap_or_default();
+    answer(ask(program, &["debug", "prefs"])).is_ok_and(|prefs| is_operator(&user, &prefs))
+}
+
+fn is_operator(user: &str, prefs: &str) -> bool {
+    /// Part of `Prefs` in Tailscale's `ipn/prefs.go`; left out when there is none.
+    #[derive(Deserialize)]
+    struct Prefs {
+        #[serde(rename = "OperatorUser", default)]
+        operator: String,
+    }
+    let operator = serde_json::from_str::<Prefs>(prefs).map(|prefs| prefs.operator);
+    user == "root" || !user.is_empty() && operator.is_ok_and(|operator| operator == user)
 }
 
 fn without_entries(tool: TunnelTool) -> TailscaleFacts {
@@ -139,7 +163,14 @@ fn tool(output: AppResult<ToolOutput>) -> TunnelTool {
             return not_ready(version, message, None);
         }
     };
-    not_ready(version, message.to_string(), fix_command)
+    TunnelTool {
+        // The states with a command are those the command ends.
+        sign_in: match fix_command {
+            Some(_) => SignIn::Possible,
+            None => SignIn::NotNeeded,
+        },
+        ..not_ready(version, message.to_string(), fix_command)
+    }
 }
 
 #[cfg(test)]
@@ -188,7 +219,20 @@ mod tests {
                 "{state}"
             );
             assert_eq!(tool.version.as_deref(), Some("1.106.7"));
+            let possible = matches!(state, "Stopped" | "NeedsLogin");
+            assert_eq!(tool.sign_in == SignIn::Possible, possible, "{state}");
         }
+    }
+
+    #[test]
+    fn on_linux_only_the_operator_can_sign_in() {
+        let prefs = r#"{"ControlURL":"x","OperatorUser":"ann","NoSNAT":true}"#;
+        assert!(is_operator("ann", prefs));
+        assert!(is_operator("root", "{}"));
+        assert!(!is_operator("bob", prefs));
+        assert!(!is_operator("bob", r#"{"ControlURL":"x"}"#));
+        assert!(!is_operator("", r#"{"OperatorUser":""}"#));
+        assert!(!is_operator("ann", "Access denied"));
     }
 
     #[test]

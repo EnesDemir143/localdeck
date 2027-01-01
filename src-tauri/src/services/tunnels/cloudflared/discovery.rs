@@ -1,12 +1,11 @@
 //! The installed `cloudflared` and the named tunnels this machine and the account know.
 
+use super::account::{self, Account, AccountTunnel};
 use super::config::{self, Config};
-use crate::models::{Platform, ToolState, TunnelTool};
+use crate::models::{Platform, SignIn, ToolState, TunnelTool};
 use crate::platform::tool_output;
 use crate::services::tunnels::types::{CloudflaredFacts, NamedTunnel, ToolPaths};
-use serde::Deserialize;
 use std::collections::BTreeMap;
-use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -26,11 +25,18 @@ pub fn discover(paths: &ToolPaths, account: bool) -> CloudflaredFacts {
         };
     };
 
+    if tool.state == ToolState::Ready && account::certificate(dir).is_none() {
+        tool.sign_in = SignIn::Possible;
+    }
     let mut listed = None;
     if let Some(program) = &paths.cloudflared {
         let certificate = dir.join("cert.pem");
         if account && tool.state == ToolState::Ready && certificate.is_file() {
-            listed = ask_account(program, &certificate);
+            let account = Account {
+                program,
+                certificate: &certificate,
+            };
+            listed = account.list().ok();
             if listed.is_none() {
                 tool.message = Some(
                     "Cloudflare did not list your tunnels. Only those set up on this machine are shown."
@@ -86,63 +92,6 @@ fn version(output: &str) -> Option<String> {
     rest.split_whitespace().next().map(str::to_string)
 }
 
-#[derive(Deserialize)]
-struct AccountTunnel {
-    id: String,
-    name: String,
-    /// The year 1 for a tunnel that exists.
-    #[serde(default)]
-    deleted_at: String,
-    connections: Option<Vec<AccountConnection>>,
-}
-
-#[derive(Deserialize)]
-struct AccountConnection {
-    /// Lost a moment ago.
-    #[serde(default)]
-    is_pending_reconnect: bool,
-}
-
-impl AccountTunnel {
-    fn is_deleted(&self) -> bool {
-        !self.deleted_at.is_empty() && !self.deleted_at.starts_with("0001-")
-    }
-}
-
-fn ask_account(program: &Path, certificate: &Path) -> Option<Vec<AccountTunnel>> {
-    let args: [OsString; 9] = [
-        "tunnel".into(),
-        "--config".into(),
-        "/dev/null".into(),
-        "--origincert".into(),
-        certificate.into(),
-        "list".into(),
-        // To tell a leftover credentials file from one of another account.
-        "--show-deleted".into(),
-        "--output".into(),
-        "json".into(),
-    ];
-    let output = tool_output(program, &args, &[], TIMEOUT).ok()?;
-    if !output.success {
-        return None;
-    }
-    parse_list(&output.stdout)
-}
-
-/// A warning may come before the list; no tunnels at all is `null`.
-fn parse_list(output: &str) -> Option<Vec<AccountTunnel>> {
-    let mut rest = output;
-    while !rest.is_empty() {
-        if rest.starts_with('[') || rest.starts_with("null") {
-            if let Ok(list) = serde_json::from_str::<Option<Vec<AccountTunnel>>>(rest) {
-                return Some(list.unwrap_or_default());
-            }
-        }
-        rest = rest.split_once('\n')?.1;
-    }
-    None
-}
-
 /// cloudflared names a credentials file after its tunnel, so the secret in it is never read.
 fn credential_ids(dir: &Path) -> Vec<String> {
     let Ok(entries) = fs::read_dir(dir) else {
@@ -164,7 +113,7 @@ fn credentials_id(path: &Path) -> Option<String> {
 }
 
 /// `text` in lower case, if it is a UUID.
-fn uuid(text: &str) -> Option<String> {
+pub(super) fn uuid(text: &str) -> Option<String> {
     let groups = text.split('-').map(str::len);
     let is_uuid =
         groups.eq([8, 4, 4, 4, 12]) && text.bytes().all(|b| b == b'-' || b.is_ascii_hexdigit());
@@ -445,13 +394,5 @@ END"#
             .file("config.yml", &format!("tunnel: {DELETED}\n"));
         let named = discover(&machine.paths, true).named;
         assert!(named.iter().all(|tunnel| tunnel.id != DELETED));
-    }
-
-    #[test]
-    fn reads_an_empty_account_and_refuses_other_output() {
-        assert_eq!(parse_list("null\n").map(|l| l.len()), Some(0));
-        assert_eq!(parse_list("warning\n[]\n").map(|l| l.len()), Some(0));
-        assert!(parse_list("No tunnels were found").is_none());
-        assert!(parse_list("").is_none());
     }
 }

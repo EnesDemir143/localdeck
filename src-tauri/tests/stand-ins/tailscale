@@ -3,7 +3,14 @@
 here=$(dirname "$0")
 case "$*" in
 "status "*)
-	echo '{"Version":"1.106.7-t6e0a772fa","BackendState":"Running"}'
+	cat "$here/status.json"
+	;;
+"debug prefs")
+	echo "{\"OperatorUser\":\"$USER\"}"
+	;;
+"up")
+	echo "$$" >>"$here/pids"
+	. "$here/up.sh"
 	;;
 "serve status --json")
 	cat "$here/serve.json"

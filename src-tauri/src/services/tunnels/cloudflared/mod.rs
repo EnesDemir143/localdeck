@@ -1,5 +1,7 @@
 //! Cloudflare Tunnel through the user's own `cloudflared`.
 
+mod access;
+mod account;
 mod command;
 mod config;
 mod discovery;
@@ -8,7 +10,12 @@ mod output;
 mod processes;
 mod route;
 
-pub use command::{clean_emails, named_command, quick_command, supports_invites};
+pub use access::{judge, Verdict};
+pub use account::{certificate, Account, Routed};
+pub use command::{
+    clean_emails, clean_host_name, domain_command, login_command, named_command, quick_command,
+    supports_invites, tunnel_name,
+};
 pub use discovery::discover;
 pub use metrics::metrics;
 pub use output::parse_line;

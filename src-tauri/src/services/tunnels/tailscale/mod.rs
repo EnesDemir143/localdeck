@@ -54,6 +54,13 @@ pub fn off_command(program: &Path, entry: &ServeEntry) -> ToolCommand {
     )
 }
 
+/// Switches Tailscale on, and prints an address first when someone has to sign in. Without flags it
+/// keeps every setting; `tailscale login` would start with an empty profile, and on Linux without the
+/// right to change it.
+pub fn up_command(program: &Path) -> ToolCommand {
+    command(program, ["up".into()])
+}
+
 fn command<const N: usize>(program: &Path, args: [OsString; N]) -> ToolCommand {
     ToolCommand {
         program: program.to_path_buf(),

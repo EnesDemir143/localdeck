@@ -3,12 +3,15 @@
 //!
 //! `supervisor` owns the state and the child processes, `run` is one of LocalDeck's own tunnels,
 //! `discovery` finds everyone else's, `overview` merges them for the snapshot. The two tools are
-//! `cloudflared` and `tailscale`: arguments in, [`types`] out. This file is what the commands call.
+//! `cloudflared` and `tailscale`: arguments in, [`types`] out. `domain` is for addresses on the
+//! user's own domain, `sign_in` for both tools' login pages, `outside` the browser and the internet.
+//! This file is what the other commands call.
 
 pub mod cloudflared;
 mod discovery;
 mod domain;
 pub(super) mod log;
+pub mod outside;
 mod overview;
 mod qr;
 mod run;
@@ -27,7 +30,7 @@ use crate::models::{
 use crate::platform::{self, Signal};
 use crate::services::process_service::signal_checked;
 use crate::services::runtime::{lock, unix_ms, Runtime};
-use overview::{named_id, process_id, serve_id};
+use overview::{process_id, serve_id};
 use run::Run;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -51,6 +54,14 @@ fn program(tool: &TunnelTool, path: Option<PathBuf>, name: &str) -> AppResult<Pa
         })
 }
 
+/// Where a port is served, if it answers web requests.
+fn origin_of(port: &PortInfo) -> AppResult<&str> {
+    let origin = port.url.as_deref().and_then(service::origin);
+    origin.ok_or_else(|| {
+        AppError::InvalidInput(format!("Port {} doesn't answer web requests", port.port))
+    })
+}
+
 impl Runtime {
     /// Use these tools instead of looking for the user's (tests).
     pub fn set_tool_paths(&self, paths: ToolPaths) {
@@ -64,10 +75,7 @@ impl Runtime {
         let port = port.ok_or_else(|| AppError::PortNotFound {
             id: request.port_id.clone(),
         })?;
-        let origin = port.url.as_deref().and_then(service::origin);
-        let origin = origin.ok_or_else(|| {
-            AppError::InvalidInput(format!("Port {} doesn't answer web requests", port.port))
-        })?;
+        let origin = origin_of(port)?;
         match request.provider {
             TunnelProvider::CloudflareQuick => self.share_with_cloudflare(port, origin, &request),
             TunnelProvider::CloudflareNamed | TunnelProvider::SshForward => {
@@ -182,24 +190,18 @@ impl Runtime {
 
     pub fn run_named_tunnel(&self, id: &str, even_if_elsewhere: bool) -> AppResult<()> {
         let (tool, paths) = self.cloudflared();
+        let domains = lock(&self.db).list_domain_shares()?;
         let mut state = lock(&self.tunnels.state);
-        let named = state.cloudflared.named.iter().find(|t| named_id(t) == id);
-        let named = named.ok_or_else(|| not_found(id))?;
-        if state.runs_here(named) {
-            return Err(AppError::InvalidInput(
-                "This tunnel already runs on this machine".to_string(),
-            ));
-        }
+        let named = state.startable(id)?;
         let program = program(&tool, paths.cloudflared, "cloudflared")?;
-        if !named.has_credentials {
-            return Err(AppError::ToolUnavailable(
-                "This machine has no credentials for this tunnel".to_string(),
-            ));
-        }
         if named.edge_connections > 0 && !even_if_elsewhere {
             return Err(AppError::InvalidInput(
                 "This tunnel already runs on another machine".to_string(),
             ));
+        }
+        if let Some(domain) = domains.iter().find(|domain| domain.tunnel_id == named.id) {
+            drop(state);
+            return self.run_domain(domain);
         }
         let command = cloudflared::named_command(&program, &named.id, named.in_local_config);
         let name = named.name.clone();
@@ -292,8 +294,9 @@ impl Runtime {
 
     /// Looks for the tools and for tunnels started elsewhere; with `account` also asks Cloudflare.
     pub fn refresh_tunnels(&self, account: bool) -> AppResult<()> {
+        let loaded = self.load_domains();
         self.tunnels.look(account);
-        Ok(())
+        loaded
     }
 
     pub fn tunnel_log(&self, id: &str) -> AppResult<Vec<TunnelLogLine>> {
@@ -338,9 +341,12 @@ impl Runtime {
         Ok(route.url.clone())
     }
 
-    /// LocalDeck is quitting: end every share it started. Blocks for about two seconds at most.
+    /// LocalDeck is quitting: end every share it started, and every sign-in that waits. Blocks for
+    /// about two seconds at most.
     pub fn end_tunnels(&self) {
+        self.tunnels.sign_ins.quit();
         self.tunnels.end_all();
+        self.tunnels.sign_ins.await_end();
     }
 }
 

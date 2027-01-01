@@ -12,7 +12,7 @@ pub fn parse_line(line: &str) -> Vec<Update> {
 }
 
 /// The text after `2027-01-01T11:11:28Z INF `.
-fn message(line: &str) -> Option<&str> {
+pub(super) fn message(line: &str) -> Option<&str> {
     let (time, rest) = line.trim().split_once(' ')?;
     let (level, message) = rest.split_once(' ')?;
     (time.ends_with('Z') && matches!(level, "DBG" | "INF" | "WRN" | "ERR")).then_some(message)

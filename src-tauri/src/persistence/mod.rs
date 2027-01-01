@@ -6,6 +6,7 @@
 
 mod activity;
 mod database;
+mod domain_shares;
 mod projects;
 mod remote_activity;
 mod remote_projects;
@@ -15,6 +16,7 @@ mod updates;
 
 pub use activity::{NewActivity, ACTIVITY_LIMIT};
 pub use database::Database;
+pub use domain_shares::DomainShare;
 pub use projects::ProjectRecord;
 pub use remote_projects::{LastStart, RememberedProject};
 pub use updates::UpdateMemory;

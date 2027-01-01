@@ -10,6 +10,7 @@ use localdeck_lib::models::AccessLevel;
 use localdeck_lib::persistence::Database;
 use localdeck_lib::register_commands;
 use localdeck_lib::services::runtime::{Runtime, ScanResult};
+use localdeck_lib::services::tunnels::outside::{Outside, Visit};
 use localdeck_lib::services::tunnels::types::ToolPaths;
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -20,8 +21,9 @@ use std::net::{SocketAddr, TcpListener};
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
+use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, INVOKE_KEY};
@@ -60,6 +62,14 @@ echo
 echo "Press Ctrl+C to exit."
 "#;
 
+/// The address as it was asked for, as `route dns <tunnel> <host name>` reports it.
+const ROUTED: &str = r#"echo "2027-01-01T10:00:00Z INF Added CNAME $4 which will route to this tunnel tunnelID=$3" >&2"#;
+const CONNECTED: &str =
+    "echo '2027-01-01T10:00:02Z INF Registered tunnel connection connIndex=0' >&2\n";
+const HOST: &str = "app.example.com";
+/// The id that the stand-in gives a new tunnel.
+const NEW_TUNNEL: &str = "3f2b8c1e-0000-4000-8000-00000000d001";
+
 struct Web;
 
 impl HttpProber for Web {
@@ -80,7 +90,12 @@ struct Harness {
     /// What the scans see.
     processes: RefCell<Vec<RawProcess>>,
     sockets: RefCell<Vec<RawSocket>>,
-    tmp: TempDir,
+    tmp: Rc<TempDir>,
+    /// What a visitor without a sign-in gets at every address, and who was visited.
+    visit: Arc<Mutex<Visit>>,
+    visited: Arc<Mutex<Vec<String>>>,
+    /// What the browser was asked to open.
+    opened: Arc<Mutex<Vec<String>>>,
 }
 
 impl Drop for Harness {
@@ -128,6 +143,13 @@ fn harness() -> Harness {
         ("serve.json", "{}"),
         ("cloudflared.sh", WAIT),
         ("tailscale.sh", WAIT),
+        ("login.sh", WAIT),
+        ("up.sh", WAIT),
+        ("route.sh", ROUTED),
+        (
+            "status.json",
+            r#"{"Version":"1.106.7-t6e0a772fa","BackendState":"Running"}"#,
+        ),
     ] {
         fs::write(tmp.path().join(file), content).unwrap();
     }
@@ -136,11 +158,40 @@ fn harness() -> Harness {
     let project = tmp.path().join("project");
     fs::create_dir(&project).unwrap();
     fs::write(project.join("package.json"), r#"{"name":"web"}"#).unwrap();
+    start(Rc::new(tmp))
+}
+
+/// LocalDeck as it starts on what is already in `tmp`.
+fn start(tmp: Rc<TempDir>) -> Harness {
+    let project = tmp.path().join("project");
     let mut server = process(60_001, Some(1), &["node", "server.js"]);
     server.cwd = Some(fs::canonicalize(project).unwrap());
 
     let engine = Engine::with_prober(None, Box::new(Web));
-    let runtime = Arc::new(Runtime::new(Database::open_in_memory().unwrap(), engine).unwrap());
+    let database = Database::open(&tmp.path().join("localdeck.db")).unwrap();
+    let runtime = Arc::new(Runtime::new(database, engine).unwrap());
+    let visit = Arc::new(Mutex::new(Visit::UnknownName));
+    let visited: Arc<Mutex<Vec<String>>> = Arc::default();
+    let opened: Arc<Mutex<Vec<String>>> = Arc::default();
+    runtime.set_outside(Outside {
+        open_url: Box::new({
+            let opened = opened.clone();
+            move |url| {
+                opened.lock().unwrap().push(url.to_string());
+                Ok(())
+            }
+        }),
+        visit: Box::new({
+            let (visit, visited) = (visit.clone(), visited.clone());
+            move |host_name| {
+                visited.lock().unwrap().push(host_name.to_string());
+                visit.lock().unwrap().clone()
+            }
+        }),
+        dns_delay: Duration::ZERO,
+        check_every: Duration::from_millis(50),
+        sign_in_within: DEADLINE,
+    });
     runtime.set_tool_paths(ToolPaths {
         cloudflared: Some(tmp.path().join("cloudflared")),
         tailscale: Some(tmp.path().join("tailscale")),
@@ -169,6 +220,9 @@ fn harness() -> Harness {
             socket(DATABASE, 60_002),
         ]),
         tmp,
+        visit,
+        visited,
+        opened,
     };
     h.scan();
     h
@@ -224,18 +278,61 @@ impl Harness {
     /// Scans like the scanner does: only when asked to. So this also fails for a change that
     /// nobody would get to see.
     fn wait_for(&self, what: &str, is_there: impl Fn(&[Value]) -> bool) -> Vec<Value> {
+        let all = self.wait_for_all(what, |all| is_there(all["tunnels"].as_array().unwrap()));
+        all["tunnels"].as_array().unwrap().clone()
+    }
+
+    fn wait_for_all(&self, what: &str, is_there: impl Fn(&Value) -> bool) -> Value {
         let deadline = Instant::now() + DEADLINE;
         loop {
             self.scan();
-            let tunnels = self.tunnels();
-            if is_there(&tunnels) {
-                return tunnels;
+            let all = self.call("get_snapshot", json!({})).unwrap()["tunnels"].clone();
+            if is_there(&all) {
+                return all;
             }
             let left = deadline.saturating_duration_since(Instant::now());
             if self.wake.recv_timeout(left).is_err() {
-                panic!("{what}: {tunnels:#?}");
+                panic!("{what}: {all:#?}");
             }
         }
+    }
+
+    fn wait_for_sign_in(&self, tool: &str, state: &str) -> Value {
+        let what = format!("sign-in of {tool} {state}");
+        self.wait_for_all(&what, |all| all[tool]["signIn"] == state)[tool].clone()
+    }
+
+    fn refresh(&self, account: bool) {
+        self.call("refresh_tunnels", json!({ "account": account }))
+            .unwrap();
+    }
+
+    fn write(&self, file: &str, content: &str) {
+        fs::write(self.tmp.path().join(file), content).unwrap();
+    }
+
+    fn answer(&self, visit: Visit) {
+        *self.visit.lock().unwrap() = visit;
+    }
+
+    fn prepare(&self) -> Result<Value, Value> {
+        self.write("config/cert.pem", "s3cret");
+        self.call("prepare_domain", json!({ "hostName": HOST }))
+    }
+
+    fn share_on_domain(&self, protected: bool) -> Result<Value, Value> {
+        let snapshot = self.call("get_snapshot", json!({})).unwrap();
+        let ports = snapshot["ports"].as_array().unwrap();
+        let port = ports.iter().find(|p| p["port"] == WEB).unwrap();
+        let request = json!({ "portId": port["id"], "hostName": HOST,
+            "protected": protected, "localHostHeader": true });
+        self.call("share_on_domain", json!({ "request": request }))
+    }
+
+    fn run_again(&self) -> Result<Value, Value> {
+        let id = format!("named:{NEW_TUNNEL}");
+        let args = json!({ "tunnelId": id, "evenIfElsewhere": false });
+        self.call("run_named_tunnel", args)
     }
 
     fn wait_for_status(&self, id: &str, status: &str) -> Value {
@@ -548,6 +645,353 @@ fn a_named_tunnel_runs_here_only_after_asking_if_it_runs_elsewhere() {
     h.stop(&id).unwrap();
     assert_eq!(h.wait_for_status(&id, "stopped")["hasLog"], false);
     h.expect_no_children();
+}
+
+/// As Cloudflare Access answers someone who isn't signed in.
+fn sign_in_page() -> Visit {
+    Visit::Answered {
+        status: 302,
+        location: Some(format!(
+            "https://team.cloudflareaccess.com/cdn-cgi/access/login/{HOST}?kid=1&redirect_url=%2F"
+        )),
+        challenged: false,
+    }
+}
+
+fn site_itself() -> Visit {
+    Visit::Answered {
+        status: 200,
+        location: None,
+        challenged: false,
+    }
+}
+
+#[test]
+fn an_own_address_from_setting_up_to_stopping() {
+    let h = harness();
+    let check = h.prepare().unwrap();
+    assert_eq!(check["hostName"], HOST);
+    assert_eq!(check["protected"], false);
+    assert!(check["message"].as_str().unwrap().contains("a minute"));
+    let id = format!("named:{NEW_TUNNEL}");
+    assert_eq!(
+        h.started_with("account"),
+        [
+            "create --output json localdeck-app-example-com".to_string(),
+            format!("route dns {NEW_TUNNEL} {HOST}"),
+        ]
+    );
+    assert!(h.started_with("cloudflared").is_empty(), "nothing runs yet");
+    let listed = h.wait_for_status(&id, "stopped");
+    assert_eq!(listed["name"], HOST);
+    assert_eq!(listed["canStart"], false, "no port yet");
+
+    // Setting it up again uses the same tunnel.
+    h.answer(sign_in_page());
+    assert_eq!(h.prepare().unwrap()["protected"], true);
+    assert_eq!(h.started_with("account").len(), 3);
+
+    h.script("cloudflared", &format!("{CONNECTED}{WAIT}"));
+    assert_eq!(h.share_on_domain(true).unwrap(), id.as_str());
+    let shared = h.wait_for_status(&id, "active");
+    assert_eq!(shared["reach"], "access");
+    assert_eq!(shared["managed"], true);
+    let routes = json!([{ "url": "https://app.example.com",
+        "service": "http://localhost:3000", "localPort": WEB }]);
+    assert_eq!(shared["routes"], routes);
+    let start = "tunnel --config /dev/null --no-autoupdate --metrics 127.0.0.1:0";
+    assert_eq!(
+        h.started_with("cloudflared"),
+        [format!(
+            "{start} --http-host-header localhost:3000 --url http://localhost:3000 run {NEW_TUNNEL}"
+        )]
+    );
+    let again = h.share_on_domain(false).unwrap_err();
+    assert_eq!(again["code"], "INVALID_INPUT", "one at a time");
+    assert_eq!(h.tunnels().len(), 1);
+
+    h.stop(&id).unwrap();
+    let stopped = h.wait_for_status(&id, "stopped");
+    h.expect_no_children();
+    assert_eq!(stopped["routes"], routes, "the address stays");
+    assert_eq!(stopped["canStart"], true);
+    assert_eq!(stopped["reach"], "public", "nobody checks it now");
+}
+
+#[test]
+fn an_address_in_another_domain_than_the_account_shares_nothing() {
+    let h = harness();
+    h.write(
+        "route.sh",
+        r#"echo "2027-01-01T10:00:00Z INF Added CNAME $4.other.dev which will route to this tunnel tunnelID=$3" >&2"#,
+    );
+    let err = h.prepare().unwrap_err();
+    assert_eq!(err["code"], "INVALID_INPUT");
+    let message = err["message"].as_str().unwrap();
+    assert!(message.contains("`app.example.com.other.dev`"), "{message}");
+    assert!(message.contains("Delete that record"), "{message}");
+    assert_eq!(
+        h.started_with("account").last().unwrap(),
+        &format!("delete {NEW_TUNNEL}")
+    );
+    assert!(h.share_on_domain(false).is_err(), "nothing was stored");
+    assert!(h.visited.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_record_of_someone_else_is_left_alone() {
+    let h = harness();
+    h.write(
+        "route.sh",
+        r#"echo "Failed to add route: code: 1003, reason: Failed to create record $4 with err An A, AAAA, or CNAME record with that host already exists." >&2; exit 1"#,
+    );
+    let err = h.prepare().unwrap_err();
+    let message = err["message"].as_str().unwrap();
+    assert!(message.contains("already has a DNS record"), "{message}");
+    let asked = h.started_with("account");
+    assert_eq!(asked.last().unwrap(), &format!("delete {NEW_TUNNEL}"));
+    assert!(asked.iter().all(|args| !args.contains("overwrite")));
+
+    // A tunnel that was there before stays there.
+    h.write("route.sh", ROUTED);
+    h.prepare().unwrap();
+    h.write(
+        "route.sh",
+        "echo 'Failed to add route: code: 1003, reason: already exists' >&2; exit 1",
+    );
+    h.prepare().unwrap_err();
+    assert!(h
+        .started_with("account")
+        .last()
+        .unwrap()
+        .starts_with("route"));
+}
+
+#[test]
+fn a_tunnel_without_credentials_here_is_neither_used_nor_deleted() {
+    let h = harness();
+    let account = json!([{ "id": TUNNEL, "name": "localdeck-app-example-com",
+        "deleted_at": "0001-01-01T00:00:00Z", "connections": [] }]);
+    h.write("account.json", &account.to_string());
+    let err = h.prepare().unwrap_err();
+    assert!(err["message"].as_str().unwrap().contains("no credentials"));
+    assert!(h.started_with("account").is_empty());
+}
+
+#[test]
+fn what_should_be_protected_is_not_shared_without_protection() {
+    let h = harness();
+    h.prepare().unwrap();
+    for visit in [
+        Visit::UnknownName,
+        Visit::NoAnswer,
+        site_itself(),
+        Visit::Answered {
+            status: 530,
+            location: None,
+            challenged: false,
+        },
+    ] {
+        h.answer(visit.clone());
+        let err = h.share_on_domain(true).unwrap_err();
+        assert_eq!(err["code"], "INVALID_INPUT", "{visit:?}");
+        let err = h.run_again().unwrap_err();
+        assert_eq!(err["code"], "INVALID_INPUT", "from the list: {visit:?}");
+    }
+    assert!(h.started_with("cloudflared").is_empty());
+
+    h.share_on_domain(false).unwrap();
+    let id = format!("named:{NEW_TUNNEL}");
+    assert_eq!(h.wait_for_status(&id, "connecting")["reach"], "public");
+}
+
+#[test]
+fn only_addresses_made_by_localdeck_are_visited() {
+    let h = harness();
+    for host_name in ["example.com", "127.0.0.1", "app.example.com/admin"] {
+        let err = h.call("check_domain", json!({ "hostName": host_name }));
+        assert_eq!(err.unwrap_err()["code"], "INVALID_INPUT", "{host_name}");
+    }
+    assert!(h.visited.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_share_that_loses_its_protection_is_ended_and_says_why() {
+    let h = harness();
+    h.script("cloudflared", &format!("{CONNECTED}{WAIT}"));
+    h.prepare().unwrap();
+    h.answer(sign_in_page());
+    let id = h.share_on_domain(true).unwrap();
+    let id = id.as_str().unwrap();
+    h.wait_for_status(id, "active");
+
+    let visits = || h.visited.lock().unwrap().len();
+    h.answer(Visit::NoAnswer);
+    let before = visits();
+    let deadline = Instant::now() + DEADLINE;
+    while visits() < before + 3 {
+        assert!(Instant::now() < deadline, "it is not checked again");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    h.scan();
+    assert_eq!(h.tunnels()[0]["status"], "active", "no answer says nothing");
+
+    h.answer(site_itself());
+    let ended = h.wait_for_status(id, "failed");
+    let why = ended["error"].as_str().unwrap();
+    assert!(why.contains("no longer protects app.example.com"), "{why}");
+    assert_eq!(ended["reach"], "public");
+    h.expect_no_children();
+    let now = visits();
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(visits(), now, "the checks end with the share");
+
+    h.answer(sign_in_page());
+    h.run_again().unwrap();
+    assert_eq!(h.wait_for_status(id, "active")["error"], Value::Null);
+}
+
+#[test]
+fn stopping_wins_over_a_lost_protection() {
+    let h = harness();
+    h.script("cloudflared", &format!("{IGNORE_TERM}{CONNECTED}{GO_ON}"));
+    h.prepare().unwrap();
+    h.answer(sign_in_page());
+    let id = h.share_on_domain(true).unwrap();
+    let id = id.as_str().unwrap();
+    h.wait_for_status(id, "active");
+    h.stop(id).unwrap();
+    h.answer(site_itself());
+    h.wait_for_status(id, "stopping");
+    assert_eq!(h.wait_for_status(id, "stopped")["error"], Value::Null);
+}
+
+#[test]
+fn an_own_address_runs_again_after_a_restart() {
+    let h = harness();
+    h.script("cloudflared", &format!("{CONNECTED}{WAIT}"));
+    h.prepare().unwrap();
+    h.answer(sign_in_page());
+    h.share_on_domain(true).unwrap();
+    let id = format!("named:{NEW_TUNNEL}");
+    h.wait_for_status(&id, "active");
+    let tmp = h.tmp.clone();
+    drop(h);
+
+    let h = start(tmp);
+    h.refresh(false);
+    let stopped = h.wait_for_status(&id, "stopped");
+    assert_eq!(stopped["name"], HOST);
+    assert_eq!(stopped["localPort"], WEB);
+
+    h.answer(site_itself());
+    assert!(h.run_again().is_err(), "it is still to be protected");
+    h.answer(sign_in_page());
+    let sockets = h.sockets.take();
+    h.scan();
+    let err = h.run_again().unwrap_err();
+    assert!(err["message"].as_str().unwrap().contains("port 3000"));
+    *h.sockets.borrow_mut() = sockets;
+    h.scan();
+    h.run_again().unwrap();
+    assert_eq!(h.wait_for_status(&id, "active")["reach"], "access");
+    let started = h.started_with("cloudflared");
+    assert_eq!(started.len(), 2);
+    assert_eq!(started[0], started[1], "as it was shared before");
+}
+
+#[test]
+fn signing_in_to_cloudflare_waits_for_the_user() {
+    let h = harness();
+    h.refresh(false);
+    assert_eq!(
+        h.wait_for_sign_in("cloudflared", "possible")["state"],
+        "ready"
+    );
+    let early = h.call("prepare_domain", json!({ "hostName": HOST }));
+    assert_eq!(early.unwrap_err()["code"], "TOOL_UNAVAILABLE");
+
+    let tool = json!({ "tool": "cloudflared" });
+    h.write(
+        "login.sh",
+        r#"while [ ! -e "$here/agreed" ]; do sleep 0.05; done; echo s3cret >"$here/config/cert.pem""#,
+    );
+    h.call("sign_in_tool", tool.clone()).unwrap();
+    h.wait_for_sign_in("cloudflared", "waiting");
+    h.refresh(false);
+    h.wait_for_sign_in("cloudflared", "waiting");
+    h.call("sign_in_tool", tool.clone())
+        .expect("asking twice is fine");
+    h.write("agreed", "");
+    let done = h.wait_for_sign_in("cloudflared", "notNeeded");
+    assert_eq!(done["signInError"], Value::Null);
+    assert!(h.opened.lock().unwrap().is_empty(), "it does that itself");
+
+    let started = || fs::read_to_string(h.tmp.path().join("pids")).unwrap();
+    let before = started();
+    h.call("sign_in_tool", tool).unwrap();
+    assert_eq!(started(), before, "signed in already");
+}
+
+#[test]
+fn a_sign_in_can_be_cancelled_and_says_when_it_failed() {
+    let h = harness();
+    h.refresh(false);
+    let tool = json!({ "tool": "cloudflared" });
+    h.call("sign_in_tool", tool.clone()).unwrap();
+    h.wait_for_sign_in("cloudflared", "waiting");
+    h.call("cancel_sign_in", tool.clone()).unwrap();
+    let cancelled = h.wait_for_sign_in("cloudflared", "possible");
+    assert_eq!(cancelled["signInError"], Value::Null);
+    h.expect_no_children();
+    h.call("cancel_sign_in", tool.clone())
+        .expect("nothing waits");
+
+    h.write("login.sh", "echo 'callback=s3cret' >&2; exit 1");
+    h.call("sign_in_tool", tool.clone()).unwrap();
+    let failed = h.wait_for_all("the error", |all| {
+        all["cloudflared"]["signInError"].is_string()
+    });
+    let error = failed["cloudflared"]["signInError"].as_str().unwrap();
+    assert!(!error.contains("s3cret"), "{error}");
+
+    h.write("login.sh", WAIT);
+    h.call("sign_in_tool", tool.clone()).unwrap();
+    h.runtime.end_tunnels();
+    h.expect_no_children();
+    assert!(h.call("sign_in_tool", tool).is_err(), "quitting");
+}
+
+#[test]
+fn signing_in_to_tailscale_opens_its_page() {
+    let h = harness();
+    h.write(
+        "status.json",
+        r#"{"Version":"1.106.7","BackendState":"NeedsLogin"}"#,
+    );
+    h.write(
+        "up.sh",
+        r#"printf '\nTo authenticate, visit:\n\n\thttps://login.tailscale.com/a/0123\n\n' >&2
+        while [ ! -e "$here/agreed" ]; do sleep 0.05; done
+        echo '{"Version":"1.106.7","BackendState":"Running"}' >"$here/status.json"
+        echo Success. >&2"#,
+    );
+    h.refresh(false);
+    let signed_out = h.wait_for_sign_in("tailscale", "possible");
+    assert_eq!(signed_out["fixCommand"], "tailscale login");
+    h.call("sign_in_tool", json!({ "tool": "tailscale" }))
+        .unwrap();
+    h.wait_for_sign_in("tailscale", "waiting");
+    let deadline = Instant::now() + DEADLINE;
+    while h.opened.lock().unwrap().is_empty() {
+        assert!(Instant::now() < deadline, "nothing was opened");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    h.write("agreed", "");
+    let done = h.wait_for_sign_in("tailscale", "notNeeded");
+    assert_eq!(done["state"], "ready");
+    let page = "https://login.tailscale.com/a/0123";
+    assert_eq!(*h.opened.lock().unwrap(), [page]);
 }
 
 /// Ends the process when the test is over, whatever happened.
