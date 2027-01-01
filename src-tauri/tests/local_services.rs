@@ -123,10 +123,16 @@ impl Harness {
         self.runtime.local_services().unwrap()
     }
 
-    fn wait_until_told(&self, needle: &str) {
+    fn wait_until_told(&self, needle: &str, after: usize) {
         let begun = Instant::now();
         loop {
-            if self.changes().iter().any(|call| call.contains(needle)) {
+            if self
+                .changes()
+                .iter()
+                .filter(|call| call.contains(needle))
+                .count()
+                > after
+            {
                 return;
             }
             assert!(
@@ -412,6 +418,11 @@ fn a_stop_that_does_not_happen_is_unconfirmed_and_a_wait_can_be_cancelled() {
         localdeck_lib::models::UnitState::Running
     );
 
+    let already = h
+        .changes()
+        .iter()
+        .filter(|call| call.contains(" stop "))
+        .count();
     h.runtime.set_remote_waits(Waits {
         stop: Duration::from_secs(30),
         ..waits()
@@ -420,7 +431,7 @@ fn a_stop_that_does_not_happen_is_unconfirmed_and_a_wait_can_be_cancelled() {
         let (runtime, target) = (h.runtime.clone(), target.clone());
         std::thread::spawn(move || runtime.control_local_service(&target, ControlAction::Stop))
     };
-    h.wait_until_told(" stop ");
+    h.wait_until_told(" stop ", already);
     let busy = h
         .runtime
         .control_local_service(&target, ControlAction::ForceStop)
