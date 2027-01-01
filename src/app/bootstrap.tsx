@@ -7,15 +7,13 @@ import { useRuntimeBootstrap } from "./use-runtime-bootstrap";
 const RetryContext = createContext<(() => void) | null>(null);
 
 /**
- * Loads runtime state from the backend, keeps it subscribed, routes tray clicks
- * (`ui://open-project`) to `/projects/:id` and mirrors the platform onto
+ * Loads runtime state from the backend, keeps it subscribed, goes to the project or page the tray
+ * asks for (`ui://open-project`, `ui://open-page`) and mirrors the platform onto
  * `<html data-platform>` for platform-specific chrome. Must live inside the Router.
  */
 export function RuntimeBootstrap({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
-  const { retry } = useRuntimeBootstrap((projectId) => {
-    void navigate(`/projects/${projectId}`);
-  });
+  const { retry } = useRuntimeBootstrap((route) => void navigate(route));
 
   const platform = usePlatform();
   useEffect(() => {

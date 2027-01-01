@@ -1,7 +1,28 @@
 import { useEffect } from "react";
 import { toErrorPayload } from "@/lib/errors";
-import { getSnapshot, listenRuntimeUpdates } from "@/lib/tauri";
+import { getSnapshot, listenRuntimeUpdates, refreshTunnels } from "@/lib/tauri";
 import { useRuntimeStore } from "@/stores/runtime-store";
+
+const fail = (error: unknown) => useRuntimeStore.getState().setError(toErrorPayload(error));
+
+async function load(): Promise<void> {
+  const { setSnapshot, setReady } = useRuntimeStore.getState();
+  try {
+    setSnapshot(await getSnapshot());
+    setReady();
+  } catch (error) {
+    fail(error);
+  }
+}
+
+/** Looks at the tunnel tools again, then loads what is known. Rejects when the tools couldn't be asked. */
+export async function refreshRuntime(): Promise<void> {
+  try {
+    await refreshTunnels(false);
+  } finally {
+    await load();
+  }
+}
 
 /**
  * Feeds the runtime store of the tray panel. The first snapshot loads while the panel is still
@@ -10,21 +31,12 @@ import { useRuntimeStore } from "@/stores/runtime-store";
  */
 export function useTrayRuntime(onHide: () => void): void {
   useEffect(() => {
-    const { setSnapshot, setReady, setError } = useRuntimeStore.getState();
-    const fail = (error: unknown) => setError(toErrorPayload(error));
-    const load = async () => {
-      try {
-        setSnapshot(await getSnapshot());
-        setReady();
-      } catch (error) {
-        fail(error);
-      }
-    };
-
     let subscription: Promise<() => void> | null = null;
     const follow = () => {
-      subscription = listenRuntimeUpdates(setSnapshot);
+      subscription = listenRuntimeUpdates(useRuntimeStore.getState().setSnapshot);
       subscription.catch(fail);
+      // Not worth a message: the last known tunnels stay listed, and news arrives as an update.
+      refreshTunnels(false).catch(() => undefined);
     };
     const unfollow = () => {
       subscription?.then(

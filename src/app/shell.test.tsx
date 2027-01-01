@@ -71,21 +71,24 @@ describe("bootstrap states", () => {
     unmount();
     expect(backend.listenerCount("runtime://updated")).toBe(0);
     expect(backend.listenerCount("ui://open-project")).toBe(0);
+    expect(backend.listenerCount("ui://open-page")).toBe(0);
     expect(backend.listenerCount("ui://open-palette")).toBe(0);
     expect(backend.listenerCount("ui://action-failed")).toBe(0);
   });
 });
 
 describe("routing", () => {
-  test("besides projects the sidebar leads to Ports, Activity and Settings: no Processes page", async () => {
+  test("besides projects the sidebar leads to Ports, Tunnels, Activity and Settings: no Processes page", async () => {
     backendReturns();
     backend.reply("list_activity", []);
+    backend.reply("refresh_tunnels", null);
     const { user } = renderApp();
     await screen.findByRole("heading", { name: HOME });
 
     const nav = within(screen.getByRole("navigation", { name: "Primary" }));
-    expect(nav.getAllByRole("link").map((link) => link.textContent)).toEqual(["Ports", "Activity", "Settings"]);
-    for (const name of ["Ports", "Activity", "Settings"]) {
+    const places = ["Ports", "Tunnels", "Activity", "Settings"];
+    expect(nav.getAllByRole("link").map((link) => link.textContent?.trim())).toEqual(places);
+    for (const name of places) {
       await user.click(nav.getByRole("link", { name }));
       expect(await screen.findByRole("heading", { name })).toBeInTheDocument();
       expect(nav.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
@@ -119,6 +122,15 @@ describe("routing", () => {
 
     act(() => backend.emit("ui://open-project", 2));
     expect(await screen.findByRole("heading", { level: 1, name: "Beta" })).toBeInTheDocument();
+  });
+
+  test("a page the tray panel asks for (ui://open-page) opens", async () => {
+    backendReturns(makeSnapshot({ projects: [alpha] }));
+    renderApp();
+    await screen.findByRole("heading", { level: 1, name: "Alpha" });
+
+    act(() => backend.emit("ui://open-page", "/settings"));
+    expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
   });
 
   test("a page opened from a scrolled one starts at the top", async () => {

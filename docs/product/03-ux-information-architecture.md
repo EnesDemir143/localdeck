@@ -4,7 +4,7 @@
 
 One window, two panes:
 
-- the **sidebar** is always there: every project, then the places that are not a project (Ports, Activity, Settings);
+- the **sidebar** is always there: every project, then the places that are not a project (Ports, Tunnels, Activity, Settings);
 - the **page** beside it shows the selected project or place.
 
 LocalDeck opens on the first running project. There is no separate projects page and no top-level Processes page.
@@ -23,9 +23,12 @@ Stopped
   XON CRM
 
 Ports
+Tunnels
 Activity
 Settings
 ```
+
+Tunnels shows a small count of the live ones. Project rows get no tunnel badge.
 
 ### Row rules
 
@@ -109,6 +112,24 @@ Selecting a port should reveal:
 - open/copy/reveal/terminate actions as applicable.
 
 The screen must answer "what owns port 3000?" immediately.
+
+## Sharing a port
+
+`Share…` stands on every HTTP port: on the project page after Open, which stays the main action, and in the port's details on the Ports page. It opens a dialog with the ways to share, each with who can open the address. A way whose tool is missing or not ready stays visible and says why. The dialog is the confirmation; there is no second one.
+
+A shared port shows its address, who can open it, Copy and Stop under the local address.
+
+## Tunnels page
+
+One list, live tunnels first: shares, named tunnels, and tunnels started outside LocalDeck, which are labelled so.
+
+- A row shows the status, the address, who can open it, the project and the port.
+- Copy, Open and Stop or Run are visible. The QR code and the log expand in place.
+- A tunnel LocalDeck started stops at once. Stopping any other asks first.
+- Running a named tunnel that is already connected from another machine asks first, because visitors would be split between both.
+- A tool that is missing or signed out gets one notice, with a command to copy where there is one.
+
+Who can open an address is always said in words: Public, Invited emails only, or Tailnet only. Look and wording are in [`DESIGN.md`](../../DESIGN.md).
 
 ## Status model
 
@@ -202,7 +223,27 @@ Linux uses `Ctrl` instead of `⌘`. Settings lists the shortcuts.
 
 Use a native tray/menu-bar item as a glance/quick-action surface.
 
-A left click opens a compact LocalDeck panel in the app's own look: running projects with their ports or, like in the sidebar, what needs attention, quick actions on hover, and a few projects that can be started. It behaves like a menu: it never takes the user out of the app they are in, and it closes on `Esc` or a click elsewhere. A right click opens the native menu.
+A left click opens a compact LocalDeck panel in the app's own look. It behaves like a menu: it never takes the user out of the app they are in, and it closes on `Esc` or a click elsewhere. Every opening starts clean. A right click opens the native menu.
+
+- **Search** on top has the keyboard when the panel opens. It finds projects, ports, processes and tunnels; the number beside it says how many rows are listed. `Esc` cancels an open question, then clears the search, then closes the panel.
+- **The list** scrolls between search and menu, and shows only sections that have rows:
+  - Running projects with their port or, like in the sidebar, what needs attention. A chevron shows a project's ports under it.
+  - Other ports: listening ports without a project. `⌘T` switches to a list of all listening ports instead of projects; the choice is remembered.
+  - Tunnels: live ones, and named ones that can be started here, each with its address and who can reach it. A new share starts in the main window.
+  - Start: a few stopped projects with a start command.
+- **A row** opens its page in the main window. Its quick actions appear on hover or keyboard focus: open, copy address, restart, stop, terminate.
+- **Confirmation in place**: terminating a process, stopping a tunnel started outside LocalDeck and stopping all projects ask in the row itself before anything happens. All of these are graceful. A port whose owner is not certain can't be terminated here.
+- **The menu** at the bottom:
+
+| Command | Shortcut |
+| --- | --- |
+| Refresh | `⌘R` |
+| Show All Ports / Show Projects | `⌘T` |
+| Stop All Projects | `⌘K` |
+| Open LocalDeck | `⌘O` |
+| Tunnels… | |
+| Settings… | `⌘,` |
+| Quit LocalDeck | `⌘Q` |
 
 ### Linux
 

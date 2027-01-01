@@ -5,6 +5,7 @@ import {
   getSettings,
   getSnapshot,
   listenActionFailed,
+  listenOpenPage,
   listenOpenPalette,
   listenOpenProject,
   listenRuntimeUpdates,
@@ -13,20 +14,20 @@ import { useRuntimeStore } from "@/stores/runtime-store";
 import { useUiStore } from "@/stores/ui-store";
 
 /**
- * Startup sequence: subscribe to `runtime://updated`, `ui://open-project`, `ui://open-palette`
- * (global shortcut → open the palette) and `ui://action-failed` (failed tray quick action →
- * error toast), then load the snapshot and settings. Any failure puts the runtime store into `status: "error"`
+ * Startup sequence: subscribe to `runtime://updated`, `ui://open-project` and `ui://open-page` (tray →
+ * `onOpenRoute`), `ui://open-palette` (global shortcut → open the palette) and `ui://action-failed`
+ * (failed tray quick action → error toast), then load the snapshot and settings. Any failure puts the runtime store into `status: "error"`
  * with the `ErrorPayload`; `retry()` runs the whole sequence again. Listeners are removed
  * on unmount and before every retry.
  */
-export function useRuntimeBootstrap(onOpenProject: (projectId: number) => void): {
+export function useRuntimeBootstrap(onOpenRoute: (route: string) => void): {
   retry: () => void;
 } {
   const [attempt, setAttempt] = useState(0);
-  const openProject = useRef(onOpenProject);
+  const openRoute = useRef(onOpenRoute);
   useEffect(() => {
-    openProject.current = onOpenProject;
-  }, [onOpenProject]);
+    openRoute.current = onOpenRoute;
+  }, [onOpenRoute]);
 
   useEffect(() => {
     let disposed = false;
@@ -42,7 +43,8 @@ export function useRuntimeBootstrap(onOpenProject: (projectId: number) => void):
     void (async () => {
       try {
         track(await listenRuntimeUpdates((snapshot) => store.setSnapshot(snapshot)));
-        track(await listenOpenProject((projectId) => openProject.current(projectId)));
+        track(await listenOpenProject((projectId) => openRoute.current(`/projects/${projectId}`)));
+        track(await listenOpenPage((route) => openRoute.current(route)));
         track(await listenOpenPalette(() => useUiStore.getState().setPaletteOpen(true)));
         track(
           await listenActionFailed((error) => {
