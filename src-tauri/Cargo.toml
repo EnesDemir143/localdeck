@@ -37,6 +37,8 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-window-state = "2"
+rmcp = { version = "3.17", default-features = false, features = ["macros", "server"] }
+tokio = { version = "1", default-features = false, features = ["macros", "net", "rt", "sync", "time"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
@@ -53,6 +55,7 @@ panic = "abort"
 strip = true
 
 [dev-dependencies]
+rmcp = { version = "3.17", default-features = false, features = ["client"] }
 tempfile = "3"
 ts-rs = "12"
 tauri = { version = "2", features = ["test"] }

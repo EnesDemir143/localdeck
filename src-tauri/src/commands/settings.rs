@@ -1,10 +1,11 @@
 use super::blocking;
 use crate::error::{AppError, AppResult};
+use crate::mcp::AgentServer;
 use crate::models::{EditorInfo, Settings, TerminalInfo};
 use crate::platform;
 use crate::services::runtime::Runtime;
 use std::sync::Arc;
-use tauri::{AppHandle, Runtime as TauriRuntime, State};
+use tauri::{AppHandle, Manager, Runtime as TauriRuntime, State};
 use tauri_plugin_autostart::ManagerExt;
 
 type Rt<'a> = State<'a, Arc<Runtime>>;
@@ -16,7 +17,8 @@ pub async fn get_settings(runtime: Rt<'_>) -> AppResult<Settings> {
 
 /// Replaces the settings. OS-level effects (launch at login, global shortcut)
 /// are applied first so the stored value never claims something the OS
-/// refused; if saving then fails they are rolled back.
+/// refused; if saving then fails they are rolled back. Agent access is applied
+/// afterwards: `get_agent_setup` reports a socket that could not be opened.
 #[tauri::command]
 pub async fn update_settings<R: TauriRuntime>(
     app: AppHandle<R>,
@@ -46,7 +48,17 @@ pub async fn update_settings<R: TauriRuntime>(
         }
     }
     let to_save = wanted.clone();
-    match blocking(&runtime, move |rt| rt.update_settings(to_save)).await {
+    let agents = app
+        .try_state::<Arc<AgentServer>>()
+        .map(|agents| agents.inner().clone());
+    let save = move |rt: &Runtime| {
+        let saved = rt.update_settings(to_save)?;
+        if let Some(agents) = agents {
+            agents.sync();
+        }
+        Ok(saved)
+    };
+    match blocking(&runtime, save).await {
         Ok(saved) => {
             crate::appearance::apply(&app, saved.theme);
             Ok(saved)

@@ -248,7 +248,7 @@ impl Runtime {
         if next == current {
             return;
         }
-        match self.update_settings(next) {
+        match self.update_settings_but_access(next) {
             Ok(_) => report.settings_applied = true,
             Err(err) => report.skipped.push(skip("settings", err.to_string())),
         }

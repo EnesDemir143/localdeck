@@ -104,7 +104,7 @@ pub async fn import_overrides<R: TauriRuntime>(
             if let Err(err) = crate::shortcut::apply(&app, before.as_deref(), after.as_deref()) {
                 let mut settings = runtime.settings();
                 settings.global_shortcut = before;
-                let _ = runtime.update_settings(settings);
+                let _ = runtime.update_settings_but_access(settings);
                 report.skipped.push(ImportSkip {
                     subject: "settings".to_string(),
                     reason: err.to_string(),

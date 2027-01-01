@@ -4,6 +4,7 @@
 
 mod actions;
 mod activity;
+mod agent;
 mod processes;
 mod projects;
 mod remotes;
@@ -14,6 +15,7 @@ mod windows;
 
 pub use actions::*;
 pub use activity::*;
+pub use agent::*;
 pub use processes::*;
 pub use projects::*;
 pub use remotes::*;

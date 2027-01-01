@@ -8,6 +8,7 @@ pub mod appearance;
 pub mod commands;
 pub mod engine;
 pub mod error;
+pub mod mcp;
 pub mod models;
 pub mod notify;
 pub mod persistence;
@@ -20,6 +21,7 @@ pub mod windows;
 
 use engine::project_detector::DetectorConfig;
 use engine::Engine;
+use mcp::AgentServer;
 use models::Settings;
 use persistence::Database;
 use services::runtime::Runtime;
@@ -86,12 +88,17 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(notice) = notice {
         runtime.set_persistence_notice(notice);
     }
+    runtime.set_log_dir(data_dir.join("logs"));
     reconcile_autostart(&handle, &runtime);
 
     // First scan before the UI asks, so `get_snapshot` is never empty-but-wrong.
     let mut scanner = Scanner::new();
     let first = scanner.scan_once(&runtime);
     app.manage(runtime.clone());
+
+    let agents = Arc::new(AgentServer::new(runtime.clone(), &data_dir));
+    agents.sync();
+    app.manage(agents);
 
     // Resolve the user's login-shell PATH off the scanner thread, so the first
     // Start click does not wait for it. Looking for the tunnel tools needs it first.
@@ -146,6 +153,7 @@ pub fn register_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri
         commands::get_snapshot,
         commands::get_settings,
         commands::update_settings,
+        commands::get_agent_setup,
         commands::list_editors,
         commands::list_terminals,
         commands::set_project_override,
@@ -245,6 +253,9 @@ pub fn run() {
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => windows::show_main(handle),
         RunEvent::Exit => {
+            if let Some(agents) = handle.try_state::<Arc<AgentServer>>() {
+                agents.close();
+            }
             if let Some(runtime) = handle.try_state::<Arc<Runtime>>() {
                 runtime.end_tunnels();
             }

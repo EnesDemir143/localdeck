@@ -318,9 +318,24 @@ impl Runtime {
     }
 
     pub fn update_settings(&self, settings: Settings) -> AppResult<Settings> {
-        let settings = checked(settings)?;
-        lock(&self.db).save_settings(&settings)?;
-        *lock(&self.settings) = settings.clone();
+        self.store_settings(checked(settings)?, false)
+    }
+
+    /// For changes that don't come from the settings page: the access of agents stays as it is at
+    /// this moment, even if it was changed since `settings` were read.
+    pub fn update_settings_but_access(&self, settings: Settings) -> AppResult<Settings> {
+        self.store_settings(checked(settings)?, true)
+    }
+
+    fn store_settings(&self, mut settings: Settings, keep_access: bool) -> AppResult<Settings> {
+        // In this order everywhere.
+        let mut db = lock(&self.db);
+        let mut current = lock(&self.settings);
+        if keep_access {
+            settings.agent_access = current.agent_access;
+        }
+        db.save_settings(&settings)?;
+        *current = settings.clone();
         Ok(settings)
     }
 }
@@ -580,5 +595,22 @@ mod tests {
             runtime.dismiss_attention(777, "x").unwrap_err().code(),
             crate::error::ErrorCode::ProjectNotFound
         );
+    }
+
+    #[test]
+    fn only_the_settings_page_changes_what_agents_may_do() {
+        use crate::models::AgentAccess;
+        let engine = Engine::with_prober(None, Box::new(NoProbe));
+        let rt = Runtime::new(Database::open_in_memory().unwrap(), engine).unwrap();
+        let with = |agent_access| Settings {
+            agent_access,
+            ..rt.settings()
+        };
+        rt.update_settings(with(AgentAccess::Control)).unwrap();
+        let read_before = rt.settings();
+        rt.update_settings(with(AgentAccess::Off)).unwrap();
+        rt.update_settings_but_access(read_before).unwrap();
+        assert_eq!(rt.settings().agent_access, AgentAccess::Off);
+        assert_eq!(lock(&rt.db).load_settings().unwrap(), rt.settings());
     }
 }
