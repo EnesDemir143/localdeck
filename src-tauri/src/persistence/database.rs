@@ -42,6 +42,13 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE project_overrides ADD COLUMN launch_profiles TEXT;
     ALTER TABLE project_overrides ADD COLUMN auto_restart INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE project_overrides ADD COLUMN preferred_terminal TEXT;",
+    // 3: servers reached over SSH
+    "CREATE TABLE remotes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        target TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+    );",
 ];
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);

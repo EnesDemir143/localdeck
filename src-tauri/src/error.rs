@@ -26,6 +26,8 @@ pub enum ErrorCode {
     ProcessesStillRunning,
     TunnelNotFound,
     ToolUnavailable,
+    RemoteNotFound,
+    RemoteUnavailable,
     EditorNotFound,
     PathNotFound,
     OpenFailed,
@@ -74,6 +76,14 @@ pub enum AppError {
     /// `cloudflared` or `tailscale` is missing, signed out or too old.
     #[error("{0}")]
     ToolUnavailable(String),
+    #[error("This remote is no longer there")]
+    RemoteNotFound { id: i64 },
+    /// A server that can't be reached or read, and a command that may fix it. Shown, never run.
+    #[error("{message}")]
+    RemoteUnavailable {
+        message: String,
+        fix_command: Option<String>,
+    },
     #[error("{0}")]
     EditorNotFound(String),
     #[error("Path does not exist: {0}")]
@@ -101,6 +111,8 @@ impl AppError {
             Self::ProcessesStillRunning { .. } => ErrorCode::ProcessesStillRunning,
             Self::TunnelNotFound { .. } => ErrorCode::TunnelNotFound,
             Self::ToolUnavailable(_) => ErrorCode::ToolUnavailable,
+            Self::RemoteNotFound { .. } => ErrorCode::RemoteNotFound,
+            Self::RemoteUnavailable { .. } => ErrorCode::RemoteUnavailable,
             Self::EditorNotFound(_) => ErrorCode::EditorNotFound,
             Self::PathNotFound(_) => ErrorCode::PathNotFound,
             Self::OpenFailed(_) => ErrorCode::OpenFailed,
@@ -123,6 +135,15 @@ impl AppError {
             }
             Self::TunnelNotFound { id } => {
                 ctx.insert("tunnelId".to_string(), id.clone());
+            }
+            Self::RemoteNotFound { id } => {
+                ctx.insert("remoteId".to_string(), id.to_string());
+            }
+            Self::RemoteUnavailable {
+                fix_command: Some(command),
+                ..
+            } => {
+                ctx.insert("fixCommand".to_string(), command.clone());
             }
             Self::ProcessesStillRunning { remaining } => {
                 ctx.insert("remaining".to_string(), remaining.to_string());

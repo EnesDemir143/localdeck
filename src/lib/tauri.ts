@@ -16,6 +16,9 @@ import type {
   LaunchProfileInput,
   ProjectOverrides,
   ProjectScripts,
+  Remote,
+  RemoteCandidate,
+  RemoteSnapshot,
   Settings,
   ShareRequest,
   StopReport,
@@ -214,6 +217,25 @@ export const openTunnelSetup = (tunnelId: string): Promise<void> => call("open_t
 /** `Tunnel.routes[route]` as a QR code: an SVG `data:` URL. */
 export const getTunnelQr = (tunnelId: string, route = 0): Promise<string> =>
   call("get_tunnel_qr", { tunnelId, route });
+
+/* ── Remotes ───────────────────────────────────────────────────────────── */
+
+export const listRemotes = (): Promise<Remote[]> => call("list_remotes");
+
+/** Hosts from the user's SSH config, with what Tailscale says about them. */
+export const listRemoteCandidates = (): Promise<RemoteCandidate[]> => call("list_remote_candidates");
+
+/** Connects once (seconds). Rejects with `REMOTE_UNAVAILABLE`, maybe with `context.fixCommand`. */
+export const addRemote = (target: string): Promise<Remote> => call("add_remote", { target });
+
+export const removeRemote = (remoteId: number): Promise<void> => call("remove_remote", { remoteId });
+
+/** Connects and reads the server anew (seconds). */
+export const refreshRemote = (remoteId: number): Promise<RemoteSnapshot> => call("refresh_remote", { remoteId });
+
+/** Opens `RemoteSnapshot.addresses[].id` of the last snapshot in the browser. */
+export const openRemoteAddress = (remoteId: number, addressId: string): Promise<void> =>
+  call("open_remote_address", { remoteId, addressId });
 
 /* ── Windows (tray panel) ──────────────────────────────────────────────── */
 

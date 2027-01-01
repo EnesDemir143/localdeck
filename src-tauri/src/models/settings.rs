@@ -1,3 +1,4 @@
+use super::AgentAccess;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,6 +26,8 @@ pub struct Settings {
     pub notifications_enabled: bool,
     /// Accelerator such as `CommandOrControl+Shift+K` that summons the palette.
     pub global_shortcut: Option<String>,
+    /// What coding agents may do through MCP.
+    pub agent_access: AgentAccess,
 }
 
 impl Default for Settings {
@@ -37,6 +40,7 @@ impl Default for Settings {
             preferred_terminal: None,
             notifications_enabled: true,
             global_shortcut: None,
+            agent_access: AgentAccess::Off,
         }
     }
 }

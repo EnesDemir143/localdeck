@@ -14,6 +14,7 @@ const KEY_FORGET_AFTER_DAYS: &str = "forgetAfterDays";
 const KEY_PREFERRED_TERMINAL: &str = "preferredTerminal";
 const KEY_NOTIFICATIONS: &str = "notificationsEnabled";
 const KEY_GLOBAL_SHORTCUT: &str = "globalShortcut";
+const KEY_AGENT_ACCESS: &str = "agentAccess";
 
 /// Decode a stored value; a missing or invalid one yields `default`.
 fn decode<T: DeserializeOwned>(stored: &HashMap<String, String>, key: &str, default: T) -> T {
@@ -56,6 +57,7 @@ impl Database {
                 defaults.notifications_enabled,
             ),
             global_shortcut: decode(&stored, KEY_GLOBAL_SHORTCUT, defaults.global_shortcut),
+            agent_access: decode(&stored, KEY_AGENT_ACCESS, defaults.agent_access),
         })
     }
 
@@ -72,6 +74,7 @@ impl Database {
             ),
             (KEY_NOTIFICATIONS, encode(&settings.notifications_enabled)?),
             (KEY_GLOBAL_SHORTCUT, encode(&settings.global_shortcut)?),
+            (KEY_AGENT_ACCESS, encode(&settings.agent_access)?),
         ];
         let tx = self.conn.transaction()?;
         {
@@ -91,6 +94,7 @@ impl Database {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::AgentAccess;
 
     #[test]
     fn empty_database_yields_defaults() {
@@ -110,6 +114,7 @@ mod tests {
             preferred_terminal: Some("iterm".into()),
             notifications_enabled: false,
             global_shortcut: Some("CommandOrControl+Shift+K".into()),
+            agent_access: AgentAccess::Control,
         };
         {
             let mut db = Database::open(&path).unwrap();
@@ -130,7 +135,7 @@ mod tests {
             .conn
             .query_row("SELECT COUNT(*) FROM settings", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(rows, 7);
+        assert_eq!(rows, 8);
     }
 
     #[test]
@@ -141,6 +146,7 @@ mod tests {
             launch_at_login: true,
             preferred_editor: Some("zed".into()),
             forget_after_days: Some(14),
+            agent_access: AgentAccess::Control,
             ..Settings::default()
         })
         .unwrap();
@@ -148,6 +154,7 @@ mod tests {
             ("theme", "\"neon\""),
             ("launchAtLogin", "\"yes\""),
             ("forgetAfterDays", "-3"),
+            ("agentAccess", "\"everything\""),
         ] {
             db.conn
                 .execute("UPDATE settings SET value = ?2 WHERE key = ?1", [key, raw])

@@ -2,13 +2,16 @@
 //! platform layers. Commands call into [`runtime::Runtime`].
 
 mod action_service;
+pub mod await_project;
 pub mod compose;
 pub mod free_port;
 mod managed;
 pub mod pacing;
 mod process_service;
 mod project_icon;
+pub mod project_log;
 mod project_service;
+pub mod remote;
 pub mod runtime;
 pub mod scanner;
 pub mod tracker;

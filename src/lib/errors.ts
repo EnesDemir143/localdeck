@@ -91,6 +91,8 @@ const TITLES: Record<string, { title: string; hint: string | null }> = {
     hint: "It may have ended in the meantime.",
   },
   TOOL_UNAVAILABLE: { title: "Tool not ready", hint: null },
+  REMOTE_NOT_FOUND: { title: "Remote not found", hint: "It may have been removed in the meantime." },
+  REMOTE_UNAVAILABLE: { title: "Couldn't read the server", hint: null },
   EDITOR_NOT_FOUND: {
     title: "Editor not found",
     hint: "Pick an installed editor in Settings.",

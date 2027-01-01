@@ -61,6 +61,8 @@ describe("describeError", () => {
     INTERNAL: true,
     TUNNEL_NOT_FOUND: true,
     TOOL_UNAVAILABLE: true,
+  REMOTE_NOT_FOUND: true,
+  REMOTE_UNAVAILABLE: true,
     EDITOR_NOT_FOUND: true,
     PATH_NOT_FOUND: true,
     OPEN_FAILED: true,

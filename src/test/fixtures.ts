@@ -239,6 +239,7 @@ export function makeSettings(overrides: Partial<Settings> = {}): Settings {
     preferredTerminal: null,
     notificationsEnabled: true,
     globalShortcut: null,
+    agentAccess: "off",
     ...overrides,
   };
 }
