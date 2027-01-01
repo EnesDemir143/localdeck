@@ -1,4 +1,4 @@
-import { Ellipsis, Play, Settings2 } from "lucide-react";
+import { Ellipsis, Play, RotateCw, Settings2 } from "lucide-react";
 import { useState } from "react";
 import { ActionItems, CopyButton, StatusBadge, StatusDot } from "@/components/shared";
 import { ActionButton } from "@/components/shared/action-button";
@@ -10,11 +10,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { PortDialog, type FreePortSource } from "@/features/project-detail/free-port-dialog";
+import { PortDialog, type FreePortMode, type FreePortSource } from "@/features/project-detail/free-port-dialog";
 import { LifecycleMenu } from "@/features/project-detail/lifecycle-menu";
 import { Limits } from "@/features/services/limits";
 import { StopWaiting } from "@/features/services/service-list";
-import { fixesOf, UNDER_WAY } from "@/features/services/service-model";
+import { fixesOf, UNDER_WAY, WAITS } from "@/features/services/service-model";
 import { useConfirmedActions } from "@/hooks/use-confirmed-actions";
 import { shortenHome } from "@/lib/format";
 import type { ProjectAction, ProjectActionId } from "@/lib/project-actions";
@@ -51,8 +51,9 @@ export function RemoteProjectHeader({
   const { id, name, status, rootPath, primaryCommand, launchProfiles } = project;
   const pending = useRemoteStore(selectProjectPending(remote.id, id));
   const { invoke, dialog } = useConfirmedActions();
-  /** The profile to start on another port; `null` for the start command. */
+  /** The profile to run on another port; `null` for the primary command. */
   const [portFor, setPortFor] = useState<string | null>(null);
+  const [portMode, setPortMode] = useState<FreePortMode>("start");
   const [portOpen, setPortOpen] = useState(false);
 
   const stopped = status === "stopped";
@@ -73,7 +74,8 @@ export function RemoteProjectHeader({
   const menu = actions.filter(
     (action) => !OUTSIDE_MENU.has(action.id) && action.profileId === undefined && !(stopped && action.id === "start"),
   );
-  const openPort = (profileId: string | null) => {
+  const openPort = (mode: FreePortMode, profileId: string | null) => {
+    setPortMode(mode);
     setPortFor(profileId);
     setPortOpen(true);
   };
@@ -83,14 +85,36 @@ export function RemoteProjectHeader({
     suggest: (from) => suggestRemoteFreePort(remote.id, from),
     holder: (number) => {
       const port = snapshot.ports.find((candidate) => candidate.port === number);
-      return port ? (port.owner ?? "something LocalDeck can't see") : null;
+      // A restart frees the project's own ports first, so they are not a conflict.
+      const own = portMode === "restart" && port?.projectId === project.id;
+      return port && !own ? (port.owner ?? "something LocalDeck can't see") : null;
     },
     // The page shows how it goes on.
     run: async (port) => {
-      void startProject(remote.id, project, { profileId: portFor, port });
+      void startProject(remote.id, project, {
+        profileId: portFor,
+        port,
+        restart: portMode === "restart",
+      });
       return true;
     },
   };
+  const startAction = byId("start");
+  const restartAction = byId("restart");
+  const freePortDisabled =
+    pending !== undefined ||
+    !snapshot.capabilities.startCommands.available ||
+    (stopped
+      ? startAction === undefined || startAction.disabled === true
+      : restartAction === undefined || restartAction.disabled === true);
+  const freePortReason =
+    pending !== undefined
+      ? WAITS
+      : !snapshot.capabilities.startCommands.available
+        ? (snapshot.capabilities.startCommands.reason ?? "Starting commands on the server isn't allowed.")
+        : stopped
+          ? startAction?.disabledReason
+          : restartAction?.disabledReason;
 
   return (
     <header className="space-y-3">
@@ -135,13 +159,27 @@ export function RemoteProjectHeader({
                   primaryLabel={runsServices(project) ? "Containers and services" : undefined}
                   actions={actions}
                   onInvoke={invoke}
-                  onFreePort={openPort}
+                  onFreePort={(profileId) => openPort("start", profileId)}
                 />
               )}
             </div>
           )}
           {!stopped && button(byId("open-url"), true)}
-          {button(byId("restart"))}
+          {!stopped && (
+            <div className="inline-flex items-center gap-0.5">
+              {button(byId("restart"))}
+              {launchProfiles.length > 0 && (
+                <LifecycleMenu
+                  mode="restart"
+                  project={project}
+                  primaryLabel={runsServices(project) ? "Containers and services" : undefined}
+                  actions={actions}
+                  onInvoke={invoke}
+                  onFreePort={(profileId) => openPort("restart", profileId)}
+                />
+              )}
+            </div>
+          )}
           {button(byId("stop"))}
           <RefreshButton remoteId={remote.id} />
           <DropdownMenu>
@@ -153,13 +191,14 @@ export function RemoteProjectHeader({
             <DropdownMenuContent align="end" className="w-64">
               <ActionItems explain actions={menu} onInvoke={invoke} />
               <DropdownMenuSeparator />
-              {stopped && launchProfiles.length === 0 && primaryCommand !== null && (
+              {launchProfiles.length === 0 && primaryCommand !== null && (
                 <DropdownMenuItem
-                  disabled={pending !== undefined || !snapshot.capabilities.startCommands.available}
-                  onSelect={() => openPort(null)}
+                  disabled={freePortDisabled}
+                  title={freePortDisabled ? freePortReason : undefined}
+                  onSelect={() => openPort(stopped ? "start" : "restart", null)}
                 >
-                  <Play aria-hidden />
-                  Start on a free port…
+                  {stopped ? <Play aria-hidden /> : <RotateCw aria-hidden />}
+                  {stopped ? "Start on a free port…" : "Restart on a free port…"}
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem onSelect={onOpenSettings}>
@@ -183,7 +222,7 @@ export function RemoteProjectHeader({
       <Limits label="What is limited for this project" limits={fixesOf([project.controls])} where={where} />
       <PortDialog
         source={portSource}
-        mode="start"
+        mode={portMode}
         profileName={launchProfiles.find((profile) => profile.id === portFor)?.name}
         open={portOpen}
         onOpenChange={setPortOpen}

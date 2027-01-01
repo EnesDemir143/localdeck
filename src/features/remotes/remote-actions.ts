@@ -19,10 +19,17 @@ export const controlTarget = (
 /** With neither a profile nor a port: as the project was last started. */
 export const startProject = (
   remoteId: number,
-  { id, name }: RemoteProject,
-  options: { profileId?: string | null; port?: number | null } = {},
-): Promise<void> =>
-  announceOutcome(`Start ${name}`, () => useRemoteStore.getState().startRemoteProject(remoteId, id, options));
+  { id, name, launchProfiles }: RemoteProject,
+  options: { profileId?: string | null; port?: number | null; restart?: boolean } = {},
+): Promise<void> => {
+  const profile = options.profileId
+    ? launchProfiles.find(({ id }) => id === options.profileId)?.name
+    : undefined;
+  const label = options.restart
+    ? `Restart ${name}${profile === undefined ? "" : ` (${profile})`}`
+    : `Start ${name}`;
+  return announceOutcome(label, () => useRemoteStore.getState().startRemoteProject(remoteId, id, options));
+};
 
 /** The action that was waited for says itself that it was given up. */
 export async function stopWaiting(remoteId: number, target: ControlTarget, name: string): Promise<void> {

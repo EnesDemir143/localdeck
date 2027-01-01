@@ -173,9 +173,17 @@ pub async fn start_remote_project(
     project_id: String,
     profile_id: Option<String>,
     port: Option<u16>,
+    restart: Option<bool>,
 ) -> AppResult<ActionOutcome> {
     blocking(&runtime, move |rt| {
-        rt.start_remote_project(Actor::User, remote_id, &project_id, profile_id, port)
+        rt.start_or_restart_remote_project(
+            Actor::User,
+            remote_id,
+            &project_id,
+            profile_id,
+            port,
+            restart.unwrap_or(false),
+        )
     })
     .await
 }

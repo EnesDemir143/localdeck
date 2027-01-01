@@ -118,17 +118,35 @@ export function getRemoteProjectActions(
         ...gate(controls.stop),
         run: () => controlTarget(remoteId, target, name, "stop"),
       },
-      {
-        id: "force-stop",
-        group: "lifecycle",
-        label: "Force stop…",
-        icon: OctagonX,
-        destructive: true,
-        ...gate(controls.forceStop),
-        confirm: forceStopConfirmation(name, remoteName(remote)),
-        run: () => controlTarget(remoteId, target, name, "forceStop"),
-      },
     );
+    for (const profile of project.launchProfiles) {
+      const empty = profile.commands.length === 0;
+      actions.push({
+        id: `restart-profile:${profile.id}`,
+        profileId: profile.id,
+        group: "lifecycle",
+        label: `Restart “${profile.name}”`,
+        icon: RotateCw,
+        ...gate(
+          empty
+            ? { available: false, reason: "This profile has no commands", fixCommand: null }
+            : !controls.restart.available
+              ? controls.restart
+              : capabilities.startCommands,
+        ),
+        run: () => startProject(remoteId, project, { profileId: profile.id, restart: true }),
+      });
+    }
+    actions.push({
+      id: "force-stop",
+      group: "lifecycle",
+      label: "Force stop…",
+      icon: OctagonX,
+      destructive: true,
+      ...gate(controls.forceStop),
+      confirm: forceStopConfirmation(name, remoteName(remote)),
+      run: () => controlTarget(remoteId, target, name, "forceStop"),
+    });
   }
 
   actions.push(

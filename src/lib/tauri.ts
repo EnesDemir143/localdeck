@@ -297,13 +297,14 @@ export const setRemoteLaunchProfiles = (
 export const startRemoteProject = (
   remoteId: number,
   projectId: string,
-  options: { profileId?: string | null; port?: number | null } = {},
+  options: { profileId?: string | null; port?: number | null; restart?: boolean } = {},
 ): Promise<ActionOutcome> =>
   call("start_remote_project", {
     remoteId,
     projectId,
     profileId: options.profileId ?? null,
     port: options.port ?? null,
+    ...(options.restart ? { restart: true } : {}),
   });
 
 export const controlRemote = (

@@ -189,9 +189,30 @@ impl Runtime {
         profile_id: Option<String>,
         port: Option<u16>,
     ) -> AppResult<ActionOutcome> {
+        self.start_or_restart_remote_project(actor, id, project_id, profile_id, port, false)
+    }
+
+    /// Starts a project, or with `restart` stops LocalDeck's own command and starts what `profile_id`
+    /// and `port` ask for. Containers and services that are not LocalDeck's are left alone.
+    pub fn start_or_restart_remote_project(
+        &self,
+        actor: Actor,
+        id: RemoteId,
+        project_id: &str,
+        profile_id: Option<String>,
+        port: Option<u16>,
+        restart: bool,
+    ) -> AppResult<ActionOutcome> {
         let target = ControlTarget::Project(project_id.to_string());
+        let wanted = LastStart { profile_id, port };
         self.with_turn(actor, id, &target, |begun| {
-            self.start_in(begun, project_id, LastStart { profile_id, port })
+            if !restart {
+                self.start_in(begun, project_id, wanted)
+            } else if wanted.profile_id.is_none() && wanted.port.is_none() {
+                self.restart_in(begun, project_id)
+            } else {
+                self.restart_start_in(begun, project_id, wanted)
+            }
         })
     }
 
@@ -431,6 +452,55 @@ impl Runtime {
                 }
             }
             Ok(done(format!("{name} was restarted.")))
+        })
+    }
+
+    /// Restarts a project's own command with the chosen profile or port. Services, containers and
+    /// units LocalDeck did not start are left alone; one that runs only those is not started as a
+    /// command.
+    fn restart_start_in(
+        &self,
+        begun: &Action,
+        id: &str,
+        wanted: LastStart,
+    ) -> AppResult<ActionOutcome> {
+        let project = project(begun.snapshot, id)?;
+        // Everything that can be refused is checked before anything is stopped.
+        allowed(&project.controls.restart)?;
+        allowed(&begun.snapshot.capabilities.start_commands)?;
+        let known = self.known_project(begun.remote.id, id)?;
+        let root = root(project)?;
+        let commands = self.resolve_remote_start(begun.remote, root, known.as_ref(), &wanted)?;
+        let own = own_units(project, |controls| controls.stop.available)?;
+        if own.is_empty() {
+            return Err(AppError::Unsupported(
+                "This project is not running a LocalDeck command. Restart it from Restart instead."
+                    .into(),
+            ));
+        }
+        begun.turn.claim(belongings(project))?;
+        let units = unit_names(id, commands.len());
+        begun
+            .turn
+            .claim(units.iter().map(|name| unit_target(name)))?;
+        let entry = Entry {
+            action: ControlAction::Restart,
+            target: &project.name,
+            project_id: Some(id),
+        };
+        let name = &project.name;
+        self.recorded(begun, entry, |job| {
+            let mut end = self.control_parts(job, name, &own, ControlAction::Stop)?;
+            if end.result != ActionResult::Done {
+                end.message += " It was not started again.";
+                return Ok(end);
+            }
+            let outcome = self.run_on_remote(job, project, root, &commands)?;
+            self.keep_last_start(begun.remote.id, id, &wanted);
+            Ok(match outcome.result {
+                ActionResult::Done => done(format!("{name} was restarted.")),
+                _ => outcome,
+            })
         })
     }
 

@@ -93,7 +93,7 @@ export interface RemoteState {
   startRemoteProject: (
     remoteId: number,
     projectId: string,
-    options?: { profileId?: string | null; port?: number | null },
+    options?: { profileId?: string | null; port?: number | null; restart?: boolean },
   ) => Promise<ActionOutcome>;
   controlRemote: (remoteId: number, target: ControlTarget, action: ControlAction) => Promise<ActionOutcome>;
   /** Stops waiting for what goes on with `target`. */
