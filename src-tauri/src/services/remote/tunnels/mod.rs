@@ -12,7 +12,7 @@ use super::access::{Actor, Permission};
 use super::activity::NewRemoteActivity;
 use crate::error::{AppError, AppResult};
 use crate::models::{
-    ActionResult, Remote, RemoteActivityKind, RemoteId, RemotePort, RemoteShareRequest,
+    ActionResult, Remote, RemoteActivityKind, RemoteId, RemotePort, RemoteShareRequest, Tunnel,
     TunnelProvider, TunnelStatus,
 };
 use crate::services::runtime::{lock, unix_ms, Runtime};
@@ -248,6 +248,15 @@ impl Runtime {
             .find(|known| known.id == address)
             .ok_or_else(|| AppError::InvalidInput("This address is no longer published".into()))?;
         qr::data_url(&known.url)
+    }
+
+    /// One of the last snapshots' own tunnels, by its id.
+    pub(crate) fn tunnel_seen_on_remote(&self, id: &str) -> Option<Tunnel> {
+        let visits: Vec<_> = lock(&self.remotes.visits).values().cloned().collect();
+        visits.iter().find_map(|visit| {
+            let snapshot = lock(&visit.state).snapshot.clone()?;
+            snapshot.tunnels.iter().find(|t| t.id == id).cloned()
+        })
     }
 
     fn note(

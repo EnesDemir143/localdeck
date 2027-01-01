@@ -264,6 +264,12 @@ describe("questions in place", () => {
 });
 
 describe("tunnels", () => {
+  test("what runs on a remote is not listed as if it were here", async () => {
+    await open({ tunnels: [makeTunnel({ id: "share:9", remoteId: 1, name: "on-box" }), named({ name: "here" })] });
+    expect(screen.getByText("here")).toBeInTheDocument();
+    expect(screen.queryByText("on-box")).not.toBeInTheDocument();
+  });
+
   test("only one started outside LocalDeck asks before it stops", async () => {
     const { user } = await open({ tunnels: [makeTunnel(), named({ managed: false })] });
     await user.click(button("Stop :3000"));

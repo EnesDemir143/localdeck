@@ -8,13 +8,12 @@ import type { Tunnel } from "@/types";
 import { ReachLabel } from "./reach-label";
 import { stopSharing } from "./tunnel-actions";
 import { PROVIDER_LABEL, STATUS, stripScheme, type PortShare } from "./tunnel-model";
-import { useIsOpenable, usePortShares } from "./use-tunnels";
+import { usePortShares } from "./use-tunnels";
 
 /** The tailnet has to allow it before it can connect. */
 const waitsForSetup = ({ needsSetup, status }: Tunnel): boolean => needsSetup && status === "connecting";
 
 function ShareStatus({ share: { tunnel, route, routeIndex } }: { share: PortShare }) {
-  const openable = useIsOpenable(tunnel);
   if (waitsForSetup(tunnel)) return <>Your tailnet has to allow {PROVIDER_LABEL[tunnel.provider]} first.</>;
   const address = route && stripScheme(route.url);
   if (tunnel.status !== "active" || !route) {
@@ -25,7 +24,6 @@ function ShareStatus({ share: { tunnel, route, routeIndex } }: { share: PortShar
       </>
     );
   }
-  if (!openable) return <span className="break-all">{address}</span>;
   return (
     <>
       <span className="sr-only">{STATUS.active.label}: </span>

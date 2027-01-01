@@ -84,13 +84,13 @@ describe("the same port number on a remote", () => {
     expect(backend.callsTo("stop_tunnel")).toEqual([]);
   });
 
-  test("one only the server told about can't be opened from here, and is listed once when LocalDeck runs it", () => {
+  test("one the server told about is listed too, and once when LocalDeck runs it", () => {
     const found = makeTunnel({ ...there, id: "named:a", name: "web", provider: "cloudflareNamed" });
     useRemoteStore.setState({
       views: { 1: { snapshot: makeRemoteSnapshot({ tunnels: [found, there] }), error: null, asked: false, reading: null } },
     });
     renderWithProviders(<PortShares port={3000} remoteId={1} />, { snapshot });
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
-    expect(screen.getAllByRole("button", { name: "box-fox.trycloudflare.com" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "box-fox.trycloudflare.com" })).toHaveLength(2);
   });
 });

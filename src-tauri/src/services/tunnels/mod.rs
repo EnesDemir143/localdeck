@@ -333,8 +333,10 @@ impl Runtime {
 
     fn tunnel_url(&self, id: &str, route: usize) -> AppResult<String> {
         let tunnels = lock(&self.tunnels.state).overview().tunnels;
-        let tunnel = tunnels.iter().find(|tunnel| tunnel.id == id);
-        let routes = &tunnel.ok_or_else(|| not_found(id))?.routes;
+        let tunnel = tunnels.into_iter().find(|tunnel| tunnel.id == id);
+        // One that is set up on a remote is only known from looking there.
+        let tunnel = tunnel.or_else(|| self.tunnel_seen_on_remote(id));
+        let routes = tunnel.ok_or_else(|| not_found(id))?.routes;
         let route = routes.get(route).ok_or_else(|| {
             AppError::InvalidInput("This tunnel doesn't have this address any more".to_string())
         })?;

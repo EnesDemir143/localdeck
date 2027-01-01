@@ -28,13 +28,6 @@ export function usePortShares(port: number, remoteId: number | null = null): Por
   return useMemo(() => sharesOfPort(tunnels, port, remoteId), [tunnels, port, remoteId]);
 }
 
-/** Whether LocalDeck can open it and make its QR code. Those a server only told about have a copy button. */
-export const useIsOpenable = ({ id, remoteId }: Tunnel): boolean =>
-  useRuntimeStore(
-    (state) =>
-      remoteId === null || selectTunnels(state).some((tunnel) => tunnel.id === id && tunnel.remoteId === remoteId),
-  );
-
 /** Who listens on this machine, for `TunnelRow`. */
 export function useLocalPorts(): LocalPorts {
   const ports = useRuntimeStore(selectPorts);

@@ -12,7 +12,6 @@ import { dismiss, openAddress, openSetup, run, runConfirmation, stop, stopConfir
 import { TunnelLog } from "./tunnel-log";
 import { describeStatus, isLive, PROVIDER_LABEL, stripScheme, tunnelTitle } from "./tunnel-model";
 import { TunnelQr } from "./tunnel-qr";
-import { useIsOpenable } from "./use-tunnels";
 
 /** What the rest of the tunnel's machine says about the ports behind it. See `useLocalPorts` and `useRemotePorts`. */
 interface PortProject {
@@ -155,8 +154,7 @@ function RouteLine({
   const { url } = route;
   const address = stripScheme(url);
   // A stopped tunnel's address answers only where another machine runs it.
-  const openable = useIsOpenable(tunnel);
-  const reachable = openable && (isLive(tunnel) || tunnel.runsElsewhere);
+  const reachable = isLive(tunnel) || tunnel.runsElsewhere;
   return (
     <li className="space-y-2">
       <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">

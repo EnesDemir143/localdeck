@@ -59,7 +59,9 @@ function PanelContent({
   const loadError = useRuntimeStore((state) => state.error);
   const projects = useRuntimeStore(selectProjects);
   const ports = useRuntimeStore(selectPorts);
-  const tunnels = useRuntimeStore(selectTunnels);
+  const everywhere = useRuntimeStore(selectTunnels);
+  // The panel is about this machine; what runs on a remote is on that remote's pages.
+  const tunnels = useMemo(() => everywhere.filter(({ remoteId }) => remoteId === null), [everywhere]);
   const list = useMemo(
     () => buildTrayList({ projects, ports, tunnels }, view, query),
     [projects, ports, tunnels, view, query],
