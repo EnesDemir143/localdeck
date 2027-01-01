@@ -8,6 +8,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { isErrorPayload, toErrorPayload } from "./errors";
 import type {
   ActivityEvent,
+  AgentSetup,
   AppSnapshot,
   ComponentKind,
   EditorInfo,
@@ -55,6 +56,9 @@ export const getSettings = (): Promise<Settings> => call("get_settings");
 /** Full replace; the backend validates and syncs autostart. */
 export const updateSettings = (settings: Settings): Promise<Settings> =>
   call("update_settings", { settings });
+
+/** What connects a coding agent, and whether one can connect now. */
+export const getAgentSetup = (): Promise<AgentSetup> => call("get_agent_setup");
 
 export const listEditors = (): Promise<EditorInfo[]> => call("list_editors");
 

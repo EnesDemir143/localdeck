@@ -6,6 +6,7 @@ import { backend } from "@/test/backend";
 import { makeProject, makeScanner, makeSettings, makeSnapshot } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import type { AppSnapshot, EditorInfo, ImportReport, Settings, TerminalInfo } from "@/types";
+import { version } from "../../../package.json";
 import { SettingsPage } from "./SettingsPage";
 
 // Sonner keeps toasts in module state and replays them to the next <Toaster>.
@@ -557,10 +558,11 @@ describe("system access", () => {
 });
 
 describe("about", () => {
-  test("states the version and the local-only promise", async () => {
+  test("states the version and when other computers are reached", async () => {
     await setup();
     const about = screen.getByRole("region", { name: "About" });
-    expect(about).toHaveTextContent("LocalDeck v0.1");
+    expect(about).toHaveTextContent(`LocalDeck v${version}`);
     expect(about).toHaveTextContent("no telemetry");
+    expect(about).toHaveTextContent("only when you share a port or use a remote");
   });
 });

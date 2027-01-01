@@ -14,6 +14,8 @@ import { describeError, toErrorPayload } from "@/lib/errors";
 import { forgetStoppedProjects, listEditors, updateSettings } from "@/lib/tauri";
 import { selectProjects, selectSettings, useRuntimeStore } from "@/stores/runtime-store";
 import type { EditorInfo, ErrorPayload, Settings, Theme } from "@/types";
+import { version } from "../../../package.json";
+import { AgentAccessSection } from "./AgentAccessSection";
 import { BackupSection } from "./BackupSection";
 import { IgnoredProjectsSection } from "./IgnoredProjectsSection";
 import { KeyboardSection } from "./KeyboardSection";
@@ -317,6 +319,13 @@ export function SettingsPage() {
         />
       </SettingsSection>
 
+      <AgentAccessSection
+        access={settings.agentAccess}
+        onChange={(agentAccess, label) =>
+          void save({ agentAccess }, "Change agent access", `Agent access: ${label}`)
+        }
+      />
+
       <SettingsSection title="Remembered projects">
         <SettingRow
           label="Forget stopped projects after"
@@ -379,10 +388,10 @@ export function SettingsPage() {
 
       <SettingsSection title="About">
         <div className="space-y-1">
-          <p className="font-medium">LocalDeck v0.1</p>
+          <p className="font-medium">LocalDeck v{version}</p>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Everything stays on this machine: no account, no telemetry. The only network traffic is
-            probing localhost ports to tell which ones speak HTTP.
+            No account, no telemetry. LocalDeck probes localhost ports to tell which ones speak HTTP,
+            and reaches other computers only when you share a port or use a remote.
           </p>
         </div>
       </SettingsSection>
