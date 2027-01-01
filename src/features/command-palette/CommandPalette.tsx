@@ -16,6 +16,7 @@ import { listEditors } from "@/lib/tauri";
 import {
   selectPorts,
   selectSettings,
+  selectTunnels,
   selectVisibleProjects,
   useRuntimeStore,
 } from "@/stores/runtime-store";
@@ -39,6 +40,7 @@ function PaletteBody({
 }) {
   const projects = useRuntimeStore(selectVisibleProjects);
   const ports = useRuntimeStore(selectPorts);
+  const tunnels = useRuntimeStore(selectTunnels);
   const defaultEditorId = useRuntimeStore((state) => selectSettings(state)?.preferredEditor ?? null);
   const platform = usePlatform();
   const navigate = useNavigate();
@@ -58,8 +60,8 @@ function PaletteBody({
     [navigate],
   );
   const items = useMemo(
-    () => buildPaletteItems({ projects, ports, editors, defaultEditorId }, context),
-    [projects, ports, editors, defaultEditorId, context],
+    () => buildPaletteItems({ projects, ports, tunnels, editors, defaultEditorId }, context),
+    [projects, ports, tunnels, editors, defaultEditorId, context],
   );
   const matches = useMemo(() => filterPaletteItems(items, ports, query), [items, ports, query]);
 

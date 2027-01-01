@@ -4,6 +4,7 @@ import {
   History,
   Network,
   Settings as SettingsIcon,
+  Waypoints,
   type LucideIcon,
 } from "lucide-react";
 import { hostPort, isOwned, portDigits } from "@/features/ports/port-model";
@@ -12,9 +13,10 @@ import { formatPortList } from "@/lib/format";
 import { getProjectActions, type ProjectActionConfirmation, type ProjectActionId } from "@/lib/project-actions";
 import { matchProject } from "@/lib/search";
 import { openPortUrl, pickAndAddProject } from "@/lib/tauri";
-import type { EditorInfo, PortInfo, Project } from "@/types";
+import type { EditorInfo, PortInfo, Project, Tunnel } from "@/types";
+import { tunnelItems } from "./tunnel-items";
 
-export type PaletteGroup = "navigate" | "projects" | "actions" | "ports";
+export type PaletteGroup = "navigate" | "projects" | "actions" | "tunnels" | "ports";
 
 /** Prefix of the launch-profile actions `getProjectActions` emits; the palette lists them itself. */
 const START_PROFILE_PREFIX = "start-profile:";
@@ -23,10 +25,11 @@ export const PALETTE_GROUP_HEADINGS: Record<PaletteGroup, string> = {
   navigate: "Navigate",
   projects: "Projects",
   actions: "Actions",
+  tunnels: "Tunnels",
   ports: "Ports",
 };
 
-export const PALETTE_GROUP_ORDER: readonly PaletteGroup[] = ["navigate", "projects", "actions", "ports"];
+export const PALETTE_GROUP_ORDER: readonly PaletteGroup[] = ["navigate", "projects", "actions", "tunnels", "ports"];
 
 /** What the palette needs from the app to carry out navigation-flavoured items. */
 export interface PaletteContext {
@@ -46,7 +49,7 @@ export interface PaletteItem {
   icon?: LucideIcon;
   /** Whose ports / root path / components / stack the query may also match. */
   project?: Project;
-  /** For port entries: the port number (prefix-matched by `3000`, `:3000`, `localhost:3000`). */
+  /** For port and tunnel entries: the port number (prefix-matched by `3000`, `:3000`, `localhost:3000`). */
   portNumber?: number;
   /** Extra lowercase text the query may match (process names …). */
   extra?: string;
@@ -59,12 +62,14 @@ export interface PaletteItem {
 export interface PaletteInput {
   projects: readonly Project[];
   ports: readonly PortInfo[];
+  tunnels: readonly Tunnel[];
   editors: readonly EditorInfo[];
   defaultEditorId: string | null;
 }
 
 const NAVIGATION: ReadonlyArray<{ to: string; label: string; icon: LucideIcon }> = [
   { to: "/ports", label: "Go to Ports", icon: Network },
+  { to: "/tunnels", label: "Go to Tunnels", icon: Waypoints },
   { to: "/activity", label: "Open Activity", icon: History },
   { to: "/settings", label: "Go to Settings", icon: SettingsIcon },
 ];
@@ -91,9 +96,9 @@ function sortProjects(projects: readonly Project[]): Project[] {
   );
 }
 
-/** Every palette entry, in display order (navigate → projects → actions → ports). */
+/** Every palette entry, in display order (navigate → projects → actions → tunnels → ports). */
 export function buildPaletteItems(input: PaletteInput, context: PaletteContext): PaletteItem[] {
-  const { projects, ports, editors, defaultEditorId } = input;
+  const { projects, ports, tunnels, editors, defaultEditorId } = input;
   const ordered = sortProjects(projects);
   const items: PaletteItem[] = [];
 
@@ -157,6 +162,8 @@ export function buildPaletteItems(input: PaletteInput, context: PaletteContext):
       });
     }
   }
+
+  items.push(...tunnelItems(tunnels));
 
   const projectById = new Map(projects.map((project) => [project.id, project]));
   for (const port of [...ports].sort((a, b) => a.port - b.port || a.id.localeCompare(b.id))) {

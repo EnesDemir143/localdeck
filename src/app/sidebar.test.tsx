@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { backend } from "@/test/backend";
-import { makeAttention, makeCommand, makeProject, makeRunningProject, makeSnapshot } from "@/test/fixtures";
+import { makeAttention, makeCommand, makeProject, makeRunningProject, makeSnapshot, makeTunnel, makeTunnels } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import type { Project } from "@/types";
 import { Sidebar } from "./sidebar";
@@ -78,6 +78,17 @@ describe("the project list", () => {
     await user.click(screen.getByRole("button", { name: "Start Alpha" }));
     expect(backend.callsTo("start_project")).toEqual([{ projectId: 1, profileId: null, port: null }]);
   });
+});
+
+test("Tunnels counts the live ones only", () => {
+  const tunnels = [
+    makeTunnel({ id: "share:1" }),
+    makeTunnel({ id: "share:2", status: "connecting" }),
+    makeTunnel({ id: "share:3", status: "failed" }),
+    makeTunnel({ id: "named:a", status: "stopped" }),
+  ];
+  renderWithProviders(<Sidebar />, { snapshot: makeSnapshot({ tunnels: makeTunnels({ tunnels }) }) });
+  expect(screen.getByRole("link", { name: "Tunnels 2 running" })).toHaveAttribute("href", "/tunnels");
 });
 
 describe("search", () => {

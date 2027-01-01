@@ -1,19 +1,33 @@
-import { History, Plug, Search, Settings, ShieldAlert, X, type LucideIcon } from "lucide-react";
-import type { KeyboardEvent } from "react";
+import { History, Plug, Search, Settings, ShieldAlert, Waypoints, X, type LucideIcon } from "lucide-react";
+import type { ComponentType, KeyboardEvent } from "react";
 import { Link, useLocation } from "react-router";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { isLive } from "@/features/tunnels/tunnel-model";
 import { usePlatform } from "@/hooks/use-platform";
 import { shortcutLabel } from "@/lib/platform";
 import { getLimitedAccessReasons } from "@/lib/scanner";
 import { cn } from "@/lib/utils";
-import { useRuntimeStore } from "@/stores/runtime-store";
+import { selectTunnels, useRuntimeStore } from "@/stores/runtime-store";
 import { useUiStore } from "@/stores/ui-store";
 import { ITEM, ON_ACCENT } from "./sidebar-item";
 import { SidebarProjects } from "./sidebar-projects";
 
-const PLACES: readonly { to: string; label: string; icon: LucideIcon }[] = [
+/** How many tunnels are up right now; nothing when there are none. */
+function LiveTunnels() {
+  const count = useRuntimeStore((state) => selectTunnels(state).filter(isLive).length);
+  if (count === 0) return null;
+  return (
+    <span className={cn("ml-auto text-xs text-muted-foreground tabular-nums", ON_ACCENT)}>
+      {count}
+      <span className="sr-only"> running</span>
+    </span>
+  );
+}
+
+const PLACES: readonly { to: string; label: string; icon: LucideIcon; Note?: ComponentType }[] = [
   { to: "/ports", label: "Ports", icon: Plug },
+  { to: "/tunnels", label: "Tunnels", icon: Waypoints, Note: LiveTunnels },
   { to: "/activity", label: "Activity", icon: History },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
@@ -133,11 +147,13 @@ export function Sidebar() {
       <div className="min-h-0 flex-1 overflow-y-auto px-2.5">{ready && <SidebarProjects />}</div>
       <ul className="space-y-px border-t px-2.5 py-2">
         <LimitedAccess />
-        {PLACES.map(({ to, label, icon: Icon }) => (
+        {PLACES.map(({ to, label, icon: Icon, Note }) => (
           <li key={to}>
             <Link to={to} draggable={false} aria-current={pathname === to ? "page" : undefined} className={ITEM}>
               <Icon aria-hidden className={cn("mx-0.5 size-4 shrink-0 text-muted-foreground", ON_ACCENT)} />
               {label}
+              {Note && " "}
+              {Note && <Note />}
             </Link>
           </li>
         ))}

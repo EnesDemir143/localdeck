@@ -4,6 +4,7 @@ import { ProjectDetailPage } from "@/features/project-detail/ProjectDetailPage";
 import { PortsPage } from "@/features/ports/PortsPage";
 import { HomePage } from "@/features/projects/HomePage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
+import { TunnelsPage } from "@/features/tunnels/TunnelsPage";
 import { Providers } from "./providers";
 import { Shell } from "./shell";
 
@@ -15,6 +16,7 @@ export function AppRoutes() {
         <Route index element={<HomePage />} />
         <Route path="projects/:projectId" element={<ProjectDetailPage />} />
         <Route path="ports" element={<PortsPage />} />
+        <Route path="tunnels" element={<TunnelsPage />} />
         <Route path="activity" element={<ActivityPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

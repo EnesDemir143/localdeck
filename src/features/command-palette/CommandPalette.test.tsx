@@ -13,6 +13,8 @@ import {
   makeRunningProject,
   makeSnapshot,
   makeSettings,
+  makeTunnel,
+  makeTunnels,
 } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import type { AppSnapshot, EditorInfo, Settings } from "@/types";
@@ -436,5 +438,49 @@ describe("port entries", () => {
       selectedPortId: "tcp:5173",
       paletteOpen: false,
     });
+  });
+});
+
+describe("tunnel entries", () => {
+  const own = makeTunnel({ id: "share:1" });
+  const foreign = makeTunnel({
+    id: "named:a",
+    provider: "cloudflareNamed",
+    name: "plane",
+    managed: false,
+    localPort: null,
+    routes: [
+      { url: "https://plane.example.com", service: "http://localhost:3000", localPort: 3000 },
+      { url: "https://api.example.com", service: "http://localhost:4000", localPort: 4000 },
+    ],
+  });
+  const ended = makeTunnel({ id: "named:b", name: "old", status: "stopped" });
+  const snapshot = makeSnapshot({ tunnels: makeTunnels({ tunnels: [own, foreign, ended] }) });
+
+  test("each address of a live tunnel can be opened and copied; stopped tunnels aren't listed", async () => {
+    backend.reply("open_tunnel_url", null);
+    const { user } = await setup({ snapshot });
+    expect(queryOption(/old/)).not.toBeInTheDocument();
+    await user.click(option("Copy api.example.com plane"));
+    expect(await screen.findByText("Address copied")).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe("https://api.example.com");
+
+    act(() => useUiStore.getState().setPaletteOpen(true));
+    await user.click(await screen.findByRole("option", { name: "Open api.example.com plane" }));
+    await waitFor(() => expect(backend.callsTo("open_tunnel_url")).toEqual([{ tunnelId: "named:a", route: 1 }]));
+  });
+
+  test("stopping asks first when LocalDeck didn't start the tunnel", async () => {
+    backend.reply("stop_tunnel", null);
+    const { user } = await setup({ snapshot });
+    await user.click(option("Stop tunnel :3000"));
+    await waitFor(() => expect(backend.callsTo("stop_tunnel")).toEqual([{ tunnelId: "share:1" }]));
+
+    act(() => useUiStore.getState().setPaletteOpen(true));
+    await user.click(await screen.findByRole("option", { name: "Stop tunnel plane" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Stop plane?" });
+    expect(backend.callsTo("stop_tunnel")).toHaveLength(1);
+    await user.click(within(dialog).getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(backend.callsTo("stop_tunnel")).toHaveLength(2));
   });
 });
