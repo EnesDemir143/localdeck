@@ -35,19 +35,65 @@ impl Drop for StartTurn<'_> {
     }
 }
 
+/// Validate and build launch profiles. Commands come only from option ids that `derive` finds in the
+/// project's files right now. `existing` are the ids of the profiles the project has.
+pub(super) fn checked_profiles(
+    inputs: &[LaunchProfileInput],
+    existing: &[String],
+    derive: impl Fn(&str) -> AppResult<PrimaryCommand>,
+) -> AppResult<Vec<LaunchProfile>> {
+    if inputs.len() > MAX_PROFILES {
+        return Err(AppError::InvalidInput(format!(
+            "At most {MAX_PROFILES} launch profiles per project"
+        )));
+    }
+    let base = super::runtime::unix_ms();
+    let mut seen_names: Vec<String> = Vec::new();
+    let mut used_ids: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for (index, input) in inputs.iter().enumerate() {
+        let name = input.name.trim().to_string();
+        if name.is_empty() || name.chars().count() > MAX_PROFILE_NAME {
+            return Err(AppError::InvalidInput(format!(
+                "Profile names must be 1–{MAX_PROFILE_NAME} characters"
+            )));
+        }
+        if seen_names.contains(&name.to_lowercase()) {
+            return Err(AppError::InvalidInput(format!(
+                "Duplicate profile name '{name}'"
+            )));
+        }
+        seen_names.push(name.to_lowercase());
+        if input.options.is_empty() || input.options.len() > MAX_PROFILE_OPTIONS {
+            return Err(AppError::InvalidInput(format!(
+                "A profile needs 1–{MAX_PROFILE_OPTIONS} commands"
+            )));
+        }
+        let mut commands = Vec::new();
+        for option in &input.options {
+            commands.push(derive(option)?);
+        }
+        let profile_id = input
+            .id
+            .clone()
+            .filter(|pid| existing.contains(pid) && !used_ids.contains(pid))
+            .unwrap_or_else(|| format!("lp-{:x}-{index}", base));
+        used_ids.push(profile_id.clone());
+        out.push(LaunchProfile {
+            id: profile_id,
+            name,
+            commands,
+        });
+    }
+    Ok(out)
+}
+
 impl Runtime {
-    /// Validate and build launch profiles. Commands come only from option ids
-    /// that exist in the project's files right now.
     pub fn build_profiles(
         &self,
         id: ProjectId,
         inputs: &[LaunchProfileInput],
     ) -> AppResult<Vec<LaunchProfile>> {
-        if inputs.len() > MAX_PROFILES {
-            return Err(AppError::InvalidInput(format!(
-                "At most {MAX_PROFILES} launch profiles per project"
-            )));
-        }
         let existing: Vec<String> = lock(&self.state)
             .registry
             .get(&id)
@@ -59,45 +105,7 @@ impl Runtime {
                     .collect()
             })
             .unwrap_or_default();
-        let base = super::runtime::unix_ms();
-        let mut seen_names: Vec<String> = Vec::new();
-        let mut used_ids: Vec<String> = Vec::new();
-        let mut out = Vec::new();
-        for (index, input) in inputs.iter().enumerate() {
-            let name = input.name.trim().to_string();
-            if name.is_empty() || name.chars().count() > MAX_PROFILE_NAME {
-                return Err(AppError::InvalidInput(format!(
-                    "Profile names must be 1–{MAX_PROFILE_NAME} characters"
-                )));
-            }
-            if seen_names.contains(&name.to_lowercase()) {
-                return Err(AppError::InvalidInput(format!(
-                    "Duplicate profile name '{name}'"
-                )));
-            }
-            seen_names.push(name.to_lowercase());
-            if input.options.is_empty() || input.options.len() > MAX_PROFILE_OPTIONS {
-                return Err(AppError::InvalidInput(format!(
-                    "A profile needs 1–{MAX_PROFILE_OPTIONS} commands"
-                )));
-            }
-            let mut commands = Vec::new();
-            for option in &input.options {
-                commands.push(self.derive_command(id, option)?);
-            }
-            let profile_id = input
-                .id
-                .clone()
-                .filter(|pid| existing.contains(pid) && !used_ids.contains(pid))
-                .unwrap_or_else(|| format!("lp-{:x}-{index}", base));
-            used_ids.push(profile_id.clone());
-            out.push(LaunchProfile {
-                id: profile_id,
-                name,
-                commands,
-            });
-        }
-        Ok(out)
+        checked_profiles(inputs, &existing, |option| self.derive_command(id, option))
     }
 
     pub fn set_launch_profiles(

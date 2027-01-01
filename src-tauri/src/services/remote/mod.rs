@@ -20,8 +20,6 @@ mod discovery_tests;
 mod logs;
 mod probe;
 mod projects;
-// Until every slice that uses it is there.
-#[allow(dead_code)]
 mod script;
 mod sharing;
 mod ssh;
@@ -30,8 +28,8 @@ mod units;
 mod usage;
 
 pub use access::{Actor, Permission};
+pub use actions::Waits;
 pub use activity::NewRemoteActivity;
-#[allow(unused_imports)]
 pub(crate) use script::{Answer, Host, Sections};
 
 use super::runtime::{lock, unix_ms, Runtime};
@@ -60,6 +58,7 @@ pub(super) struct Remotes {
     paths: Mutex<Option<SshPaths>>,
     visits: Mutex<HashMap<RemoteId, Arc<Visit>>>,
     connections: connection::Connections,
+    actions: actions::Actions,
 }
 
 type Look = Result<Arc<RemoteSnapshot>, Failure>;

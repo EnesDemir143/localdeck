@@ -79,7 +79,7 @@ const COMPOSE_FILES: &[&str] = &[
 ];
 
 /// Files whose metadata decides whether a cached fingerprint is still valid.
-const SIGNATURE_FILES: &[&str] = &[
+pub const SIGNATURE_FILES: &[&str] = &[
     "package.json",
     "bun.lock",
     "bun.lockb",

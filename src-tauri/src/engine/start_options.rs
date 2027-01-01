@@ -13,8 +13,8 @@ use std::path::Path;
 const MAX_NAME_LEN: usize = 64;
 const MAX_PER_SOURCE: usize = 50;
 
-const MAKEFILES: &[&str] = &["Makefile", "GNUmakefile", "makefile"];
-const JUSTFILES: &[&str] = &["justfile", "Justfile", ".justfile"];
+pub const MAKEFILES: &[&str] = &["Makefile", "GNUmakefile", "makefile"];
+pub const JUSTFILES: &[&str] = &["justfile", "Justfile", ".justfile"];
 const COMPOSE_FILES: &[&str] = &[
     "docker-compose.yml",
     "docker-compose.yaml",

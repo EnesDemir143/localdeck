@@ -1,0 +1,150 @@
+#!/bin/sh
+# Stands in for systemctl, systemd-run, journalctl and podman of a server in tests/remote_actions.rs.
+# It is a link by each of these names in one folder, next to what it remembers:
+#   part.NAME      a unit or a container: what it does, and another number for every start
+#   fails.NAME     the status it ends with as soon as it is started
+#   stubborn.NAME  it ignores being asked to stop
+#   refuses.N      systemd doesn't start the Nth command of a project
+#   labels.NAME    Compose project, service and dependencies of a container, as JSON texts
+here=$(cd "$(dirname "$0")" && pwd)
+tool=${0##*/}
+echo "$tool $*" >>"$here/calls"
+
+load() {
+	state=none run=0 code=0
+	[ ! -f "$here/part.$1" ] || . "$here/part.$1"
+}
+save() {
+	echo "state=$state run=$run code=$code" >"$here/part.$1.new"
+	mv "$here/part.$1.new" "$here/part.$1"
+}
+begin() {
+	load "$1"
+	state=up run=$$ code=0
+	[ ! -f "$here/fails.$1" ] || { state=down; code=$(cat "$here/fails.$1"); }
+	save "$1"
+}
+finish() {
+	load "$1"
+	[ "$state" = up ] || return 1
+	[ "$2" = 9 ] || [ ! -f "$here/stubborn.$1" ] || return 0
+	state=down code=$3
+	save "$1"
+	# The process of a command, which LocalDeck's own unit ends with.
+	[ ! -f "$here/pid.$1" ] || { rm "$here/part.$1"; kill "$(cat "$here/pid.$1")"; }
+}
+
+case "$tool" in
+systemctl)
+	verb= value=
+	while [ "$1" != -- ]; do
+		case "$1" in
+		-p) shift ;;
+		--value) value=yes ;;
+		-*) ;;
+		*) verb=$1 ;;
+		esac
+		shift
+	done
+	shift
+	for unit; do
+		load "$unit"
+		case "$verb" in
+		show)
+			if [ -n "$value" ]; then cat "$here/pid.$unit"; continue; fi
+			case "$state$code" in
+			none*) loaded=not-found active=inactive result=success ;;
+			up*) loaded=loaded active=active result=success ;;
+			down0) loaded=loaded active=inactive result=success ;;
+			*) loaded=loaded active=failed result=exit-code ;;
+			esac
+			echo "Id=$unit"
+			echo "LoadState=$loaded"
+			echo "ActiveState=$active"
+			echo "Result=$result"
+			echo "ExecMainStatus=$code"
+			echo "InvocationID=${run#0}"
+			echo
+			;;
+		start) begin "$unit" ;;
+		restart) begin "$unit" ;;
+		stop) finish "$unit" 15 0 || { echo "Unit $unit not loaded." >&2; exit 5; } ;;
+		kill) finish "$unit" 9 0 ;;
+		reset-failed)
+			# A pattern.
+			for file in "$here"/part.$unit; do
+				load "${file##*/part.}"
+				[ "$state" != down ] || rm "$file"
+			done
+			;;
+		esac
+	done
+	;;
+systemd-run)
+	while [ "$1" != -- ]; do
+		case "$1" in
+		--unit=*) unit=${1#*=} ;;
+		--working-directory=*) folder=${1#*=} ;;
+		esac
+		shift
+	done
+	if [ -f "$here/refuses.${unit##*-}" ]; then
+		echo "Failed to start transient service unit: Access denied" >&2
+		exit 1
+	fi
+	load "$unit"
+	if [ "$state" = up ]; then
+		echo "Failed to start transient service unit: Unit $unit was already loaded or has a fragment file." >&2
+		exit 1
+	fi
+	state=up run=$$ code=0
+	save "$unit"
+	shell=$2 options=$3
+	code=$(printf "%s" "$4" | sed "s/\\$\\$/$/g")
+	shift 4
+	cd "$folder" || exit
+	{
+		env -i HOME="$HOME" PATH=/usr/bin:/bin "$shell" "$options" "$code" "$@" >"$here/log.$unit" 2>&1 &
+		echo "$!" >"$here/pid.$unit"
+		wait "$!"
+		code=$?
+		# Stopped on purpose, it is gone already.
+		if [ -f "$here/part.$unit" ]; then
+			state=down
+			save "$unit"
+			[ "$code" != 0 ] || rm "$here/part.$unit"
+		fi
+	} </dev/null >/dev/null 2>&1 &
+	while [ ! -s "$here/pid.$unit" ]; do sleep 0.01; done
+	;;
+journalctl)
+	for match; do
+		case "$match" in SYSLOG_IDENTIFIER=*) tail -n 8 "$here/log.${match#*=}" 2>/dev/null ;; esac
+	done
+	;;
+podman)
+	verb=$1
+	shift
+	case "$verb" in
+	inspect) shift 4 ;;
+	logs) shift 2; cat "$here/log.$1"; exit ;;
+	esac
+	for id; do
+		load "$id"
+		case "$verb" in
+		inspect)
+			case "$state" in up) word=running ;; *) word=exited ;; esac
+			if [ "$state" = none ]; then
+				echo "Error: no such container $id" >&2
+			else
+				echo "$id \"$word\" $code \"$run\" $(cat "$here/labels.$id")"
+			fi
+			;;
+		start | restart) begin "$id" ;;
+		stop) finish "$id" 15 143 ;;
+		kill) finish "$id" 9 137 ;;
+		esac
+	done
+	;;
+esac
+exit 0

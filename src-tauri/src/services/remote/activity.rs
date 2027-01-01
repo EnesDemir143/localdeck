@@ -25,7 +25,6 @@ fn shown(text: &str) -> String {
 impl Runtime {
     /// Never fails the action it is about: what can't be stored is only logged.
     // Until the actions that use it are there.
-    #[allow(dead_code)]
     pub(crate) fn record_remote_activity(&self, id: RemoteId, activity: NewRemoteActivity) {
         let event = RemoteActivityEvent {
             id: 0,

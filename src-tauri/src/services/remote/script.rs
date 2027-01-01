@@ -36,6 +36,7 @@ const END: &str = "\necho \"$mark end\"\n";
 /// Where a script runs.
 #[derive(Debug, Clone, Copy)]
 pub enum Host<'a> {
+    #[allow(dead_code)] // `local_services` is its first user.
     Here,
     Remote(&'a Remote),
 }
